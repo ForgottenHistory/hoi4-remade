@@ -1,0 +1,36 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- HOI4 national focus screen (interface/nationalfocusview.gui), positions in HOI4 pixels.
+         Prototype: Tools/prototypes/focus/render_focus.py -->
+    <ui:VisualElement name="focus-panel" class="fc-window" picking-mode="Position">
+        <ui:VisualElement class="spr fc-window-bg" picking-mode="Ignore" />
+        <ui:Label name="fc-title" class="hoi4-label fc-title" picking-mode="Ignore" />
+
+        <!-- the tree: margins 13 / 13 / 25 / 24 of the gui; the ScrollView's content is built in code -->
+        <ui:VisualElement class="fc-tree" picking-mode="Ignore">
+            <ui:VisualElement class="spr fc-tree-bg" picking-mode="Ignore" />
+            <ui:VisualElement class="spr fc-tree-frame" picking-mode="Ignore" />
+            <ui:ScrollView name="fc-scroll" class="fc-scroll" mode="VerticalAndHorizontal" />
+        </ui:VisualElement>
+
+        <!-- filter_container: one button per filter the tree uses, built in code -->
+        <ui:VisualElement name="fc-filters" class="fc-filters" picking-mode="Ignore" />
+
+        <!-- find_view -->
+        <ui:Label name="fc-found" class="hoi4-label right fc-found" picking-mode="Ignore" />
+        <ui:VisualElement class="fc-find" picking-mode="Ignore">
+            <ui:VisualElement class="spr fc-find-bg" picking-mode="Ignore" />
+            <ui:Label name="fc-find-hint" class="hoi4-label fc-find-hint" text="Type to Search" picking-mode="Ignore" />
+            <ui:TextField name="fc-find-text" class="fc-find-text" />
+            <ui:VisualElement name="fc-find-clear" class="spr hoi4-button fc-find-clear" picking-mode="Position" />
+        </ui:VisualElement>
+
+        <!-- zoom_slider_container: minus zooms out, plus zooms in -->
+        <ui:VisualElement name="fc-zoom-out" class="spr hoi4-button fc-zoom-out" picking-mode="Position" />
+        <ui:VisualElement name="fc-zoom-in" class="spr hoi4-button fc-zoom-in" picking-mode="Position" />
+
+        <ui:VisualElement name="fc-close" class="spr hoi4-button fc-close" picking-mode="Position" />
+
+        <!-- hover box: name, days, why it cannot start -->
+        <ui:Label name="fc-hover" class="fc-hover" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

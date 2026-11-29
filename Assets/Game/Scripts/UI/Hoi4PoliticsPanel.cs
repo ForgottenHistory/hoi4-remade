@@ -13,7 +13,7 @@ namespace Hoi4.UI
     /// top bar. Structure is Resources/Hoi4UI/PoliticsPanel.uxml, look is PoliticsPanelStyle.uss + Hoi4Theme.uss.
     /// - Leader: the country's leader under the ruling ideology, with the portrait (Hoi4Politics).
     /// - National focus: the one in progress with its progress, else "Select a National Focus" and the days saved
-    ///   while idle (Hoi4Focus). There is no focus tree screen yet, so the button does nothing.
+    ///   while idle (Hoi4Focus). Its button opens the focus tree (Hoi4FocusPanel).
     /// - National spirits: the country's ideas of a national spirit category (Hoi4Modifiers), six a row; more
     ///   than six are drawn at half size in two rows, like HOI4.
     /// - Faction, ruling ideology, elections, the popularity pie and the parties (Hoi4Politics).
@@ -117,6 +117,7 @@ namespace Hoi4.UI
             BuildParties();
 
             panel.Q("pol-close").RegisterCallback<ClickEvent>(_ => Close());
+            panel.Q("pol-goal-button").RegisterCallback<ClickEvent>(_ => Hoi4FocusPanel.Instance?.Open()); // the focus tree
 
             // selecting divisions closes the screen, like the other left-side ones: their panel takes the left
             while (Hoi4.Units.Hoi4UnitSelection.Instance == null) yield return null;
@@ -265,7 +266,7 @@ namespace Hoi4.UI
                 var current = focus.Focus(focus.Current(country));
                 if (current != null)
                 {
-                    title = Pretty(current.Id);
+                    title = Hoi4FocusPanel.Instance != null ? Hoi4FocusPanel.Instance.FocusName(country, current.Id) : Pretty(current.Id);
                     fill = current.Days > 0 ? Mathf.Clamp01(focus.Progress(country) / (float)current.Days) : 0f;
                 }
                 else fill = Mathf.Clamp01(focus.Saved(country) / (float)Hoi4Focus.MaxSavedDays); // saved while idle

@@ -39,11 +39,13 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `common/hoi4_technologies.json5` | Tech tree: costs, positions, links, modifiers, AI weights |
 | `common/hoi4_ideas.json5` | Ideas and laws with their category (slot), name, picture and modifiers (the starting ones, every law, every idea a focus names) |
 | `common/hoi4_country_economy.json5`, `hoi4_country_stats.json5` | Per country: research slots, laws, starting ideas; stability, war support, population, ideology |
-| `common/hoi4_politics.json5` | Per country: the ruling ideology and each ideology's popularity (shares adding up to 1), party names, the leader under each ideology, the starting faction, election dates; `ideologies`: each ideology's name, colour, and whether it hosts governments in exile or collaborates |
+| `common/hoi4_politics.json5` | Per country: the ruling ideology and each ideology's popularity (shares adding up to 1), party names, the country's name under each ideology, the leader under each ideology, the starting faction, election dates; `ideologies`: each ideology's name, colour, and whether it hosts governments in exile or collaborates |
 | `common/hoi4_idea_categories.json5` | The political screen's idea categories with their slots (laws, advisors, organisations), and which categories hold national spirits |
 | `gfx/leaders/TAG_ideology.png` | The portrait of a country's leader under an ideology |
 | `gfx/interface/ideas/*.png` | The pictures of laws and national spirits (an idea's `picture` in `hoi4_ideas.json5`) |
 | `gfx/interface/politics/*.png` | The political screen's sprites |
+| `common/hoi4_focus_view.json5` | The focus screen's text: every focus's name (scripted localisation resolved, per ideology where it differs; `{ROOT_NAME}`, `{ROOT_PLAIN}`, `{ROOT_DEF}`, `{ROOT_ADJ}` stand for the country's own names), the search filters (priority, name), the icon shown for a focus whose icon is chosen by triggers |
+| `gfx/interface/focus/*.png`, `gfx/interface/focus/goals/*.png` | The focus screen's sprites and every focus icon (by GFX name) |
 | `common/hoi4_equipment.json5`, `hoi4_tank_designs.json5` | Equipment catalogue (with the variant upgrades and the countries' short names) and tank designs (chassis, modules, upgrades, AI designs, and the designer screen's names, experience costs and slot places) |
 | `common/hoi4_dlc.json5` | The DLC counted as not owned (everything after Expansion Pass 1; master list: `Tools/hoi4_dlc.py`), for the game's `has_dlc` |
 | `common/hoi4_static_modifiers.json5`, `hoi4_landmarks.json5` | Stability modifiers, landmark buildings |

@@ -1,0 +1,77 @@
+/* HOI4 national focus screen (interface/nationalfocusview.gui). Positions and sizes are HOI4's, in HOI4 pixels.
+   Sprites from gfx/interface/focus/ (converter: convert_focus_gfx); tiled ones are 9-sliced with their borderSize.
+   Prototype: Tools/prototypes/focus/render_focus.py */
+
+/* nationalfocusview: (-3, 78), the whole screen under the top bar */
+.fc-window { position: absolute; left: -3px; top: 78px; right: 3px; bottom: 0; display: none; }
+.fc-window-bg {
+    --sprite: "gfx/interface/focus/window_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.fc-title { left: 45px; top: 6px; height: 36px; font-size: 20px; letter-spacing: 4px; }
+
+/* tree (0, 47) with margins: GFX_tiled_bg under GFX_tiled_focus_bg (the laurel corners, 495 px borders) */
+.fc-tree { position: absolute; left: 13px; top: 60px; right: 25px; bottom: 24px; }
+.fc-tree-bg {
+    --sprite: "gfx/interface/focus/tree_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.fc-tree-frame {
+    --sprite: "gfx/interface/focus/tree_frame.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 495; -unity-slice-right: 495; -unity-slice-top: 495; -unity-slice-bottom: 495;
+}
+.fc-scroll { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.fc-sizer { position: relative; flex-shrink: 0; }
+.fc-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+/* filter_container (-770, 7): GFX_FOCUS_FILTER_ICON_BG every 37 px, the icon at (8, 7); width and right set in code */
+.fc-filters { position: absolute; top: 7px; height: 42px; flex-direction: row; }
+.fc-filter { --sprite: "gfx/interface/focus/filter_bg_0.png"; position: relative; width: 37px; height: 42px; flex-shrink: 0; }
+.fc-filter.on { --sprite: "gfx/interface/focus/filter_bg_1.png"; }
+.fc-filter-bg { left: 0; top: 0; width: 42px; height: 42px; }
+.fc-filter-icon { left: 8px; top: 7px; width: 27px; height: 27px; }
+
+/* find_view (-344, 8): the box at (1, 1), the text at (41, 14), the clear button centred at (185, 21) */
+.fc-find { position: absolute; right: 143px; top: 9px; width: 200px; height: 39px; }
+.fc-find-bg { --sprite: "gfx/interface/focus/find_bg.png"; left: 0; top: 0; width: 200px; height: 39px; }
+.fc-find-hint { left: 39px; top: 5px; width: 150px; height: 28px; font-size: 15px; -unity-font-style: bold; color: rgb(170, 170, 160); }
+.fc-find-text { position: absolute; left: 36px; top: 6px; width: 132px; height: 26px; margin: 0; padding: 0; }
+.fc-find-text > .unity-base-text-field__input {
+    background-color: rgba(0, 0, 0, 0); border-width: 0; color: var(--hoi4-text);
+    font-size: 15px; -unity-font-style: bold; padding: 2px 3px; margin: 0;
+}
+.fc-find-clear { --sprite: "gfx/interface/focus/clear_search.png"; left: 172px; top: 8px; width: 24px; height: 24px; display: none; }
+.fc-found { right: 350px; top: 12px; width: 150px; height: 28px; font-size: 15px; -unity-font-style: bold; }
+
+/* zoom_slider_container (-233, 10): minus centred on (122, 18), plus 35 px right of it */
+.fc-zoom-out { --sprite: "gfx/interface/focus/zoom_out.png"; right: 90px; top: 11px; width: 42px; height: 35px; }
+.fc-zoom-in { --sprite: "gfx/interface/focus/zoom_in.png"; right: 55px; top: 11px; width: 42px; height: 35px; }
+
+.fc-close { --sprite: "gfx/interface/focus/close.png"; right: 13px; top: 13px; width: 32px; height: 33px; }
+
+/* national_focus_item: 165 x 128 */
+.fc-item { position: absolute; width: 165px; height: 128px; }
+.fc-glow { position: absolute; left: 17px; top: -40px; width: 141px; height: 115px; display: none; }
+.fc-plate { position: absolute; left: 5px; top: 40px; width: 164px; height: 50px; }
+.fc-item:hover .fc-plate { -unity-background-image-tint-color: rgb(255, 245, 215); }
+.fc-plate { -unity-background-image-tint-color: rgb(232, 232, 232); }
+.fc-icon { position: absolute; }
+/* the name centred on the plate (y 65), wrapping onto a second line when too long */
+.fc-name {
+    left: 19px; top: 45px; width: 137px; height: 40px; font-size: 12px; -unity-font-style: bold;
+    -unity-text-align: middle-center; white-space: normal; overflow: hidden;
+    -unity-paragraph-spacing: 0; margin: 0; padding: 0;
+}
+
+/* links: GFX_focus_link_* tiles of 16 px repeated; the frame (green, green dotted, grey, grey dotted) set in code */
+.fc-hline { position: absolute; height: 16px; background-repeat: repeat-x; background-size: 16px 16px; }
+.fc-vline { position: absolute; width: 16px; background-repeat: repeat-y; background-size: 16px 16px; }
+.fc-tile { position: absolute; height: 16px; }
+.fc-exclusive { position: absolute; width: 32px; height: 32px; }
+.fc-exclusive-line { position: absolute; height: 16px; background-repeat: repeat-x; background-size: 16px 16px; }
+
+.fc-hover {
+    position: absolute; display: none; max-width: 340px; padding: 6px 9px;
+    background-color: rgba(16, 16, 14, 0.94); border-width: 1px; border-color: rgb(110, 100, 80);
+    color: var(--hoi4-text); font-size: 14px; white-space: normal; -unity-font-style: bold;
+}

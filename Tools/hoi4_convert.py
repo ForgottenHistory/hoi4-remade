@@ -548,6 +548,7 @@ def convert(hoi4: Path, out: Path):
     convert_politics_gfx(hoi4, out, idea_categories)
     write_technologies(hoi4, out, tags, loc)
     convert_techtree_gfx(hoi4, out, loc)
+    convert_focus_gfx(hoi4, out, loc)
     convert_scrollbar_gfx(hoi4, out)
     convert_topbar(hoi4, out, {t: ruling_party.get(t) or "neutrality" for t in tags})
 
@@ -2321,6 +2322,9 @@ def write_politics(hoi4: Path, out: Path, tags, loc=None):
     popularity as a share (set_popularities, percent in HOI4), at the 1936 start. A country without them is fully
     non-aligned, as in HOI4. For the political screen it also has:
     - parties: each ideology's party name (TAG_ideology_party, else the ideology's own name);
+    - names: the country's name, under each ideology where it has its own (TAG_ideology: "Sultanate of Muscat and
+      Oman") and plain ("" key: TAG); likewise its definite name (def, ideology_def: TAG_DEF, "the Sultanate...")
+      and adjective (adj, ideology_adj: TAG_ADJ, "Omani");
     - leaders: per ideology the name of the country's leader under it, the first recruited character
       (recruit_character, common/characters; of a character with instances the one our DLC allows,
       character_block) with a country_leader role of that ideology group; the portrait (large civilian) is written
@@ -2380,7 +2384,12 @@ def write_politics(hoi4: Path, out: Path, tags, loc=None):
         total = sum(shares.values())
         shares = {i: round(v / total, 4) for i, v in shares.items()} if total > 0 else {i: float(i == "neutrality") for i in IDEOLOGIES}
         e = {"ruling": ruling if ruling in IDEOLOGIES else "neutrality", "popularity": shares,
-             "parties": {i: loc.get(f"{tag}_{i}_party") or loc.get(i, i) for i in IDEOLOGIES}}
+             "parties": {i: loc.get(f"{tag}_{i}_party") or loc.get(i, i) for i in IDEOLOGIES},
+             "names": {"": loc.get(tag, tag), "def": loc.get(f"{tag}_DEF") or loc.get(tag, tag),
+                       "adj": loc.get(f"{tag}_ADJ") or loc.get(tag, tag),
+                       **{k: loc[key] for i in IDEOLOGIES
+                          for k, key in ((i, f"{tag}_{i}"), (f"{i}_def", f"{tag}_{i}_DEF"), (f"{i}_adj", f"{tag}_{i}_ADJ"))
+                          if key in loc}}}
         leaders = {}
         for c in history_values(root, "recruit_character", []):
             body = character_block(characters.get(c))
@@ -3527,6 +3536,195 @@ TECHTREE_LINE_SPRITES = {"line_up": "GFX_techtree_line_up_states", "line_down": 
                          "line_center": "GFX_techline_center_all_states"}
 TECHTREE_SPRITES = {"window_bg": "GFX_tiled_plain_bg2", "folder_bg": "GFX_tiled_window_2b_border",
                     "close": "GFX_closebutton"}
+
+
+# The national focus screen (interface/nationalfocusview.gui): file name -> GFX sprite (frames as name_N.png)
+FOCUS_SPRITES = {
+    "window_bg": "GFX_tiled_plain_bg2", "tree_bg": "GFX_tiled_bg", "tree_frame": "GFX_tiled_focus_bg",
+    "close": "GFX_closebutton", "unavailable": "GFX_focus_unavailable", "can_start": "GFX_focus_can_start",
+    "completed": "GFX_focus_completed",
+    # link tiles (16 px, 4 frames each): runs, corners, T junctions and the cross
+    **{f"link_{t}": f"GFX_focus_link_{t}" for t in (
+        "up_down", "left_right", "down_left", "down_right", "up_left", "up_right", "down_left_right",
+        "up_down_left", "up_down_right", "up_left_right", "up_down_left_right")},
+    "exclusive": "GFX_focus_link_exclusive", "exclusive_line": "GFX_focus_exclusive_line1", "ongoing": "GFX_ongoing_focus_goal", "highlight": "GFX_highlight_focus_goal",
+    "filter_bg": "GFX_FOCUS_FILTER_ICON_BG", "zoom_in": "GFX_focus_zoom_in", "zoom_out": "GFX_focus_zoom_out",
+    "find_bg": "GFX_FOCUS_FILTER_FIND_BG", "clear_search": "GFX_focus_clear_text", "goal_unknown": "GFX_goal_unknown",
+}
+
+
+def load_scripted_loc(hoi4: Path):
+    """common/scripted_localisation: {name: [(trigger block or None, localization key)]} of every defined_text."""
+    out = {}
+    for f in sorted((hoi4 / "common" / "scripted_localisation").glob("*.txt")):
+        for k, _, v in parse_pdx(read_text(f)):
+            if k != "defined_text" or not isinstance(v, list) or not get(v, "name"):
+                continue
+            texts = []
+            for tk, _, t in v:
+                if tk == "text" and isinstance(t, list) and get(t, "localization_key"):
+                    texts.append((get(t, "trigger"), get(t, "localization_key")))
+            out[get(v, "name")] = texts
+    return out
+
+
+def _holds_for(trigger, ideology):
+    """A scripted localisation trigger for a country of `ideology`: has_government and has_dlc are known; any other
+    trigger counts as not holding (the text that has no trigger, or the last, is then used)."""
+    import hoi4_dlc
+    if trigger is None:
+        return True
+
+    def ev(items, any_of=False):
+        results = []
+        for k, _, v in items if isinstance(items, list) else []:
+            key = k.lower() if isinstance(k, str) else ""
+            if key == "has_government":
+                results.append(v == ideology)
+            elif key == "has_dlc":
+                results.append(hoi4_dlc.owned(v))
+            elif key == "not" and isinstance(v, list):
+                results.append(not ev(v, any_of=True))
+            elif key == "or" and isinstance(v, list):
+                results.append(ev(v, any_of=True))
+            elif key == "and" and isinstance(v, list):
+                results.append(ev(v))
+            else:
+                results.append(False)
+        return any(results) if any_of else bool(results) and all(results)
+    return ev(trigger)
+
+
+def resolve_loc(text, loc, scripted, ideology, depth=0):
+    """A localisation text with its $KEY$ references and [GetX] / [Root.GetX] scripted texts filled in, for a
+    country of `ideology`: of a defined_text, the first text whose trigger holds (_holds_for), else the last.
+    A named country's [TAG.GetName], GetNameDef, GetNameDefCap, GetNonIdeologyName, GetAdjective and a state's
+    [123.GetName] are filled from the localisation (TAG, TAG_DEF, TAG_ADJ, STATE_123). The focus tree's own
+    country ([ROOT.GetName], Root., THIS.) becomes a token the game fills: {ROOT_NAME} (its name under its ideology),
+    {ROOT_PLAIN} (GetNonIdeologyName), {ROOT_DEF}, {ROOT_ADJ}. Other bracketed code (leaders, capitals) is left."""
+    if depth > 4 or not text:
+        return text
+
+    def dollar(m):
+        k = m.group(1)
+        return resolve_loc(loc[k], loc, scripted, ideology, depth + 1) if k in loc else m.group(0)
+
+    def bracket(m):
+        texts = scripted.get(m.group(1))
+        if not texts:
+            return m.group(0)
+        key = next((k for t, k in texts if _holds_for(t, ideology)), texts[-1][1])
+        return resolve_loc(loc.get(key, key), loc, scripted, ideology, depth + 1)
+    root_tokens = {"GetName": "{ROOT_NAME}", "GetNonIdeologyName": "{ROOT_PLAIN}", "GetNameDef": "{ROOT_DEF}",
+                   "GetNameDefCap": "{ROOT_DEF}", "GetAdjective": "{ROOT_ADJ}"}
+
+    def scope(m):
+        who, what = m.group(1), m.group(2)
+        if who.upper() in ("ROOT", "THIS"):
+            return root_tokens.get(what, m.group(0))
+        if who.isdigit():
+            return loc.get(f"STATE_{who}", m.group(0)) if what == "GetName" else m.group(0)
+        if not re.fullmatch(r"[A-Z][A-Z0-9]{2}", who):
+            return m.group(0)
+        value = {"GetName": loc.get(who), "GetNonIdeologyName": loc.get(who),
+                 "GetNameDef": loc.get(f"{who}_DEF") or loc.get(who), "GetAdjective": loc.get(f"{who}_ADJ")}.get(what)
+        if what == "GetNameDefCap":
+            d = loc.get(f"{who}_DEF") or loc.get(who)
+            value = d[:1].upper() + d[1:] if d else None
+        return value if value else m.group(0)
+    text = re.sub(r"\$([A-Za-z0-9_.]+)\$", dollar, text)
+    text = re.sub(r"\[(?:Root\.|ROOT\.)?(Get[A-Za-z0-9_]+)\]", bracket, text)
+    return re.sub(r"\[([A-Za-z0-9]+)\.(Get[A-Za-z]+)\]", scope, text)
+
+
+def convert_focus_gfx(hoi4: Path, out: Path, loc):
+    """The national focus screen (Hoi4FocusPanel), under gfx/interface/focus/: the window's sprites (FOCUS_SPRITES),
+    filter_<FILTER>.png (a search filter's icon, GFX_<FILTER>) and goals/<GFX_goal_...>.png, the icon of every focus.
+    common/hoi4_focus_view.json5: "names", each focus's name (its `text` key's localisation, else its id's) by id,
+    with scripted localisation resolved (resolve_loc): a string, or {ideology: name} when it differs by ideology;
+    "filters", every search filter with its priority (search_filter_prios: higher first on the screen, 0 when
+    unlisted) and name; "icons", for a focus whose icon is chosen by triggers (icon = { GFX_a = { trigger }
+    GFX_b = yes }, or blocks of trigger and value), the one shown: the unconditional one, else the last. The tree's
+    layout comes from the focus Lua (Hoi4Focus).
+    Prototype: Tools/prototypes/focus/render_focus.py"""
+    import hoi4_gui as gui
+    dst = out / "gfx" / "interface" / "focus"
+    (dst / "goals").mkdir(parents=True, exist_ok=True)
+    sprites = gui.load_sprites(hoi4)
+    for name, spr in FOCUS_SPRITES.items():
+        frames = gui.sprite_frames(hoi4, sprites, spr)
+        if not frames:
+            print(f"  focus: no sprite {spr}")
+            continue
+        for i, fr in enumerate(frames):
+            fr.save(dst / (f"{name}.png" if len(frames) == 1 else f"{name}_{i}.png"))
+
+    names, icons, prios, filters, chosen = {}, set(), {}, set(), {}
+    scripted = load_scripted_loc(hoi4)
+    for f in sorted((hoi4 / "common" / "national_focus").glob("*.txt")):
+        root = parse_pdx(read_text(f))
+
+        def focuses(items):
+            for k, _, v in items:
+                if k in ("focus", "shared_focus", "joint_focus") and isinstance(v, list):
+                    yield v
+                elif k == "focus_tree" and isinstance(v, list):
+                    yield from focuses(v)
+        for k, _, v in root:
+            if k == "search_filter_prios" and isinstance(v, list):
+                for name, _, prio in v:
+                    try:
+                        prios[name] = max(prios.get(name, 0.0), float(prio))
+                    except (TypeError, ValueError):
+                        pass
+        for b in focuses(root):
+            fid = get(b, "id")
+            if not fid:
+                continue
+            key = get(b, "text") or fid
+            raw = loc.get(key) or loc.get(fid) or fid
+            if "[" in raw or "$" in raw:
+                per = {i: resolve_loc(raw, loc, scripted, i) for i in IDEOLOGIES}
+                names[fid] = per[IDEOLOGIES[0]] if len(set(per.values())) == 1 else per
+            else:
+                names[fid] = raw
+            icon = get(b, "icon")
+            if isinstance(icon, str):
+                icons.add(icon)
+            options = []  # (gfx, unconditional) of every icon of the focus, in order
+            for k, _, v in b:
+                if k != "icon" or not isinstance(v, list):
+                    continue
+                if get(v, "value"):  # icon = { trigger = { ... } value = GFX }
+                    options.append((get(v, "value"), get(v, "trigger") is None))
+                else:                # icon = { GFX_a = { trigger } GFX_b = yes }
+                    options += [(ik, iv == "yes") for ik, _, iv in v if isinstance(ik, str) and ik.startswith("GFX")]
+            if options:
+                icons.update(o for o, _ in options)
+                chosen[fid] = next((o for o, plain in options if plain), options[-1][0])
+            filters.update(values(get(b, "search_filters", []) or []))
+    written = 0
+    for icon in sorted(icons):
+        target = dst / "goals" / f"{icon}.png"
+        if target.exists():
+            written += 1
+            continue
+        frames = gui.sprite_frames(hoi4, sprites, icon)
+        if frames:
+            frames[0].save(target)
+            written += 1
+    shown = {}
+    for flt in sorted(filters | set(prios)):
+        frames = gui.sprite_frames(hoi4, sprites, "GFX_" + flt)
+        if not frames:
+            continue
+        frames[0].save(dst / f"filter_{flt}.png")
+        shown[flt] = {"priority": prios.get(flt, 0.0), "name": loc.get(flt, flt)}
+    (out / "common" / "hoi4_focus_view.json5").write_text(
+        "// Generated by hoi4_convert.py from common/national_focus and the localisation\n"
+        + json.dumps({"names": dict(sorted(names.items())), "filters": shown, "icons": dict(sorted(chosen.items()))}, indent=1, ensure_ascii=False) + "\n",
+        encoding="utf-8")
+    print(f"Focus screen: {len(names)} focus names, {written}/{len(icons)} icons, {len(shown)} filters")
 
 
 def convert_techtree_gfx(hoi4: Path, out: Path, loc):

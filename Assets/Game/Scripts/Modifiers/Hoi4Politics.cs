@@ -38,6 +38,10 @@ namespace Hoi4.Modifiers
             public readonly string[] Party = new string[4];     // party names, by ideology
             public readonly string[] Leader = new string[4];    // the leader under each ideology (null: none known)
             public string Faction;                              // the faction it starts in (null: none)
+            public string Name, Def, Adj;                       // the country's plain name, definite name, adjective
+            public readonly string[] Names = new string[4];     // under each ideology (null: the plain one)
+            public readonly string[] Defs = new string[4];
+            public readonly string[] Adjs = new string[4];
             public bool Elections;                              // elections_allowed
             public int LastYear, LastMonth, LastDay, ElectionMonths;   // last_election, election_frequency (0: none set)
         }
@@ -105,6 +109,18 @@ namespace Hoi4.Modifiers
                     c.Leader[i] = (string)o["leaders"]?[Ideologies[i]];
                 }
                 c.Faction = (string)o["faction"];
+                if (o["names"] is JObject nm)
+                {
+                    c.Name = (string)nm[""];
+                    c.Def = (string)nm["def"];
+                    c.Adj = (string)nm["adj"];
+                    for (int i = 0; i < Ideologies.Length; i++)
+                    {
+                        c.Names[i] = (string)nm[Ideologies[i]];
+                        c.Defs[i] = (string)nm[Ideologies[i] + "_def"];
+                        c.Adjs[i] = (string)nm[Ideologies[i] + "_adj"];
+                    }
+                }
                 if (o["elections"] is JObject e && e["last"] is JArray last && last.Count >= 3)
                 {
                     c.Elections = e["allowed"] != null && (bool)e["allowed"];
@@ -167,6 +183,27 @@ namespace Hoi4.Modifiers
         {
             var c = Of(country);
             return c.Leader[c.Ruling];
+        }
+
+        /// <summary>The country's name under its ruling ideology ("Sultanate of Muscat and Oman"), else its plain
+        /// name; null when the politics file lacks it.</summary>
+        public static string CountryName(ushort country)
+        {
+            var c = Of(country);
+            return c.Names[c.Ruling] ?? c.Name;
+        }
+
+        /// <summary>Fill a text's {ROOT_NAME}, {ROOT_PLAIN}, {ROOT_DEF} and {ROOT_ADJ} (the converter's tokens for
+        /// HOI4's [ROOT.GetName]...) with the country's names under its ruling ideology.</summary>
+        public static string FillCountry(string text, ushort country)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf("{ROOT_", System.StringComparison.Ordinal) < 0) return text;
+            var c = Of(country);
+            string plain = c.Name ?? "";
+            return text.Replace("{ROOT_NAME}", c.Names[c.Ruling] ?? plain)
+                       .Replace("{ROOT_PLAIN}", plain)
+                       .Replace("{ROOT_DEF}", c.Defs[c.Ruling] ?? c.Def ?? plain)
+                       .Replace("{ROOT_ADJ}", c.Adjs[c.Ruling] ?? c.Adj ?? plain);
         }
 
         /// <summary>The faction the country started in (null: none). Factions are not simulated.</summary>
