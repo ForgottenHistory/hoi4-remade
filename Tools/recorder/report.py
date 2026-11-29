@@ -556,6 +556,16 @@ def main():
             if v >= 1:
                 print(f"  {k:20} {v:8.0f}")
 
+    # the battle plans' path searches per week (plans / paths notes)
+    paths = [r for r in notes if r["system"] == "plans" and r["kind"] == "paths"]
+    if paths:
+        nums = [[int(x) for x in re.findall(r"\d+", r["text"])] for r in paths]
+        n = len(nums)
+        print(f"\n## Battle plans path searches (per game week, {n} weeks)")
+        print(f"searches {sum(v[0] for v in nums) / n:.0f}, provinces explored {sum(v[1] for v in nums) / n:.0f} "
+              f"({sum(v[1] for v in nums) / max(1, sum(v[0] for v in nums)):.0f} each), found none {sum(v[3] for v in nums) / n:.0f}, "
+              f"forbidden-set copies {sum(v[4] for v in nums) / n:.0f}")
+
     # weekly cost notes: the recorder's own parts (engine SessionRecorder) and the decision AI's categories
     for system, label in (("plans", "Battle plans cost"), ("recording", "Recording cost"), ("decision_ai", "Decision AI cost")):
         rows = [r for r in notes if r["system"] == system and r["kind"] == "cost"]

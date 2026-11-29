@@ -911,6 +911,9 @@ namespace Hoi4.Units
             foreach (var kv in list) sb.Append($" {kv.Key} {kv.Value * f:0.0}");
             cost.Clear();
             Core.Recording.SessionRecorder.Note("plans", "cost", 0, 0, 0, 0, sb.ToString());
+            Core.Recording.SessionRecorder.Note("plans", "paths", 0, 0, 0, 0,
+                $"{pathSearches} path searches this week, {pathExplored} provinces explored ({(pathSearches > 0 ? pathExplored / pathSearches : 0)} each), {pathFailed} found none, {pathCopies} forbidden-set copies");
+            pathSearches = pathExplored = pathFailed = pathCopies = 0;
         }
 
         /// <summary>The hourly step's parts, for alloc.tsv: what each allocated (heap growth; a collection inside
@@ -2397,22 +2400,31 @@ namespace Hoi4.Units
         /// stands in (still ours, but marching in is an attack there). Holding the line is not attacking: a march
         /// through an enemy province is an attack there (Hoi4Combat), so a plan that routed a division to its spot
         /// that way had it attack every hour, at any organisation (a broken division drops the order, the plan gave
-        /// it again the next hour). The division's own start and target stay open.
+        /// it again the next hour). The division's own start and target stay open: the pathfinder never checks the
+        /// start (a unit may always leave where it stands), so only a forbidden target needs a copy of the set
+        /// without it (a copy of the whole enemy land per order was made for every division standing on it).
         /// </summary>
         Core.Systems.PathResult FriendlyPath(ushort from, ushort to, ushort country)
         {
             var options = Core.Systems.PathOptions.Default;
             options.Context = Core.Systems.PathContext.Create(country, 0);
             var forbidden = EnemyLand(country);
-            if (forbidden.Contains(from) || forbidden.Contains(to))
+            if (forbidden.Contains(to))
             {
                 forbidden = new HashSet<ushort>(forbidden);
-                forbidden.Remove(from);
                 forbidden.Remove(to);
+                pathCopies++;
             }
             options.ForbiddenProvinces = forbidden;
-            return gameState.Pathfinding.FindPathWithOptions(from, to, options);
+            var result = gameState.Pathfinding.FindPathWithOptions(from, to, options);
+            pathSearches++;
+            pathExplored += result.NodesExplored;
+            if (result.Path == null || result.Path.Count < 2) pathFailed++;
+            return result;
         }
+
+        // FriendlyPath this week, for the plans / paths note (diagnostics only)
+        long pathSearches, pathExplored, pathFailed, pathCopies;
 
         /// <summary>Land provinces grouped by controller, this hour (one pass over the map for every EnemyLand).</summary>
         Dictionary<ushort, List<ushort>> LandByController()
