@@ -192,6 +192,105 @@ namespace Hoi4.Units
         }
     }
 
+    /// <summary>Take divisions out of their armies (the division list's unassign button): they leave the army, and
+    /// with it its army group; an army left without divisions goes.</summary>
+    public sealed class UnassignDivisionsCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public List<ushort> UnitIds;
+
+        public override bool Validate(GameState gameState) =>
+            Hoi4Armies.Instance != null && Hoi4CommandIo.Owned(gameState, CountryId, UnitIds);
+
+        public override void Execute(GameState gameState) => Hoi4Armies.Instance.Release(UnitIds);
+        public override void Undo(GameState gameState) { }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); Hoi4CommandIo.WriteIds(w, UnitIds); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); UnitIds = Hoi4CommandIo.ReadIds(r); }
+    }
+
+    /// <summary>Make an army group of the country's armies, led by a free field marshal (Hoi4Armies.CreateGroup).</summary>
+    public sealed class CreateArmyGroupCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public List<int> ArmyIds;
+
+        public override bool Validate(GameState gameState) =>
+            Hoi4Armies.Instance != null && ArmyGroupIo.Owned(CountryId, ArmyIds);
+
+        public override void Execute(GameState gameState) => Hoi4Armies.Instance.CreateGroup(CountryId, ArmyIds);
+        public override void Undo(GameState gameState) { }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); ArmyGroupIo.Write(w, ArmyIds); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); ArmyIds = ArmyGroupIo.Read(r); }
+    }
+
+    /// <summary>Move armies into an army group (right-clicking its field marshal with whole armies selected).</summary>
+    public sealed class AddToArmyGroupCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public int GroupId;
+        public List<int> ArmyIds;
+
+        public override bool Validate(GameState gameState) =>
+            Hoi4Armies.Instance?.Group(GroupId)?.Owner == CountryId && ArmyGroupIo.Owned(CountryId, ArmyIds);
+
+        public override void Execute(GameState gameState) => Hoi4Armies.Instance.AddToGroup(Hoi4Armies.Instance.Group(GroupId), ArmyIds);
+        public override void Undo(GameState gameState) { }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(GroupId); ArmyGroupIo.Write(w, ArmyIds); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); GroupId = r.ReadInt32(); ArmyIds = ArmyGroupIo.Read(r); }
+    }
+
+    /// <summary>Take an army out of its army group (the army header's unassign button).</summary>
+    public sealed class RemoveFromArmyGroupCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public int ArmyId;
+
+        public override bool Validate(GameState gameState) =>
+            Hoi4Armies.Instance?.Get(ArmyId)?.Owner == CountryId && Hoi4Armies.Instance.GroupOf(ArmyId) != null;
+
+        public override void Execute(GameState gameState) => Hoi4Armies.Instance.RemoveFromGroup(ArmyId);
+        public override void Undo(GameState gameState) { }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(ArmyId); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); ArmyId = r.ReadInt32(); }
+    }
+
+    /// <summary>Disband an army group: its armies stay, ungrouped.</summary>
+    public sealed class DisbandArmyGroupCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public int GroupId;
+
+        public override bool Validate(GameState gameState) => Hoi4Armies.Instance?.Group(GroupId)?.Owner == CountryId;
+        public override void Execute(GameState gameState) => Hoi4Armies.Instance.DisbandGroup(Hoi4Armies.Instance.Group(GroupId));
+        public override void Undo(GameState gameState) { }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(GroupId); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); GroupId = r.ReadInt32(); }
+    }
+
+    static class ArmyGroupIo
+    {
+        public static bool Owned(ushort country, List<int> armyIds)
+        {
+            if (armyIds == null || armyIds.Count == 0) return false;
+            foreach (int id in armyIds) if (Hoi4Armies.Instance.Get(id)?.Owner != country) return false;
+            return true;
+        }
+
+        public static void Write(BinaryWriter w, List<int> ids)
+        {
+            w.Write(ids.Count);
+            foreach (int id in ids) w.Write(id);
+        }
+
+        public static List<int> Read(BinaryReader r)
+        {
+            int n = r.ReadInt32();
+            var ids = new List<int>(n);
+            for (int i = 0; i < n; i++) ids.Add(r.ReadInt32());
+            return ids;
+        }
+    }
+
     /// <summary>Disband divisions (HOI4's delete button in the selected-units list): their equipment goes back to
     /// the stockpile, their men to the manpower pool.</summary>
     public sealed class DisbandDivisionsCommand : BaseCommand

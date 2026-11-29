@@ -1,5 +1,11 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement name="army-bar" class="army-bar" picking-mode="Ignore">
+        <!-- the add-army-group card: an army group of the whole armies selected -->
+        <ui:VisualElement class="group-slot" picking-mode="Ignore">
+            <ui:VisualElement name="add-group-bg" class="spr ag-add-bg" picking-mode="Ignore" />
+            <ui:VisualElement name="add-group" class="hoi4-button ag-add" picking-mode="Position" />
+            <ui:VisualElement class="spr ag-add-frame" picking-mode="Ignore" />
+        </ui:VisualElement>
         <ui:VisualElement name="army-list" class="army-list" picking-mode="Ignore" />
         <ui:VisualElement class="army-slot" picking-mode="Ignore">
             <ui:VisualElement name="add-army" class="hoi4-button ac-add" picking-mode="Position" />

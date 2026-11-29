@@ -36,6 +36,9 @@
 .dv-bar-org { left: 11px; }
 .dv-bar-str { left: 19px; }
 .dv-bar-fill { position: absolute; left: 0; bottom: 0; width: 6px; }
+/* HOI4's bar textures (Hoi4DivisionPresenter.Bar): no flat colours */
+.dv-bar-textured { background-color: rgba(0, 0, 0, 0); }
+.dv-bar-textured > .dv-bar-fill { background-color: rgba(0, 0, 0, 0); }
 .dv-bar-org .dv-bar-fill { background-color: rgb(115, 217, 77); }
 .dv-bar-str .dv-bar-fill { background-color: rgb(242, 153, 51); }
 .dv-bar-xp { left: 122px; }     /* unitview.gui xp_bar (x=128, rotated): experience towards the next level */
@@ -58,3 +61,61 @@
 .dv-status { left: 180px; top: 17px; width: 175px; height: 14px; font-size: 11px; color: rgb(199, 209, 184); text-overflow: ellipsis; }
 .dv-card-bg.dv-card-bg-off { --sprite: "gfx/interface/unitpanel/entry_bg_0.png"; }
 .dv-card-close { --sprite: "gfx/interface/unitpanel/btn_close.png"; left: 357px; top: 1px; width: 31px; height: 31px; }
+
+/* The army header over the list (unitview.gui army_badge_view, 437 x 97; Hoi4ArmyBadge, prototype
+   Tools/prototypes/armies/render_army_badge.py). When it shows, the list moves down under it. */
+.army-badge { position: absolute; left: 1px; top: 90px; width: 437px; height: 109px; }
+.army-badge > * { position: absolute; margin: 0; padding: 0; }
+.ab-bg { left: 0; top: 0; width: 437px; height: 109px; }
+.ab-colour { left: 405px; top: 10px; width: 44px; height: 88px; }
+.ab-shield { left: 15px; top: 0; width: 33px; height: 32px; }
+.ab-group-shield { left: 15px; top: 2px; width: 30px; height: 29px; }
+.ab-shield-text { left: 15px; top: 0; width: 33px; height: 32px; font-size: 16px; -unity-text-align: middle-center; color: rgb(240, 240, 230); }
+.ab-group-shield-text { top: 2px; width: 30px; height: 29px; }
+.ab-name { left: 66px; top: 6px; width: 200px; height: 25px; font-size: 17px; white-space: nowrap; -unity-text-align: middle-left; color: rgb(240, 240, 230); }
+/* unassign_army_button (278, 3): an army out of its group; a group disbanded */
+.ab-unassign { left: 278px; top: 3px; width: 31px; height: 31px; }
+.ab-count-bg { left: 311px; top: 6px; width: 93px; height: 35px; }
+.ab-group-count-bg { left: 311px; top: 3px; width: 92px; height: 39px; }
+.ab-count { left: 312px; top: 10px; width: 90px; height: 22px; font-size: 17px; -unity-text-align: middle-center; color: rgb(240, 240, 230); }
+.ab-close { left: 401px; top: 3px; width: 31px; height: 31px; }
+/* the leader: portrait at (9, 32) at 0.33, its frame at (5, 27) */
+.ab-portrait { left: 9px; top: 32px; width: 52px; height: 69px; }
+.ab-portrait-frame { left: 5px; top: 27px; width: 59px; height: 79px; }
+.army-badge > .ab-assign { left: 9px; top: 46px; width: 52px; height: 38px; font-size: 13px; white-space: normal; -unity-text-align: middle-center; color: rgb(240, 240, 230); }
+.ab-no-leader { left: 70px; top: 44px; width: 133px; height: 20px; font-size: 15px; color: rgb(214, 40, 30); }
+.ab-rank { left: 70px; top: 36px; width: 133px; height: 18px; font-size: 14px; white-space: nowrap; color: rgb(240, 240, 230); }
+.ab-leader { left: 70px; top: 52px; width: 133px; height: 18px; font-size: 14px; white-space: nowrap; overflow: hidden; color: rgb(240, 240, 230); }
+.ab-ink { color: rgb(30, 26, 20); }
+.ab-skill-bg { left: 199px; top: 38px; width: 25px; height: 35px; }
+.ab-skill { left: 199px; top: 41px; width: 25px; height: 22px; font-size: 15px; -unity-text-align: middle-center; color: rgb(240, 240, 230); }
+.ab-stat-icon { width: 19px; height: 18px; }
+.ab-stat { top: 57px; width: 22px; height: 16px; font-size: 13px; -unity-text-align: middle-center; color: rgb(240, 240, 230); }
+/* army_org_str_indicator (62, 70), 21 x 36 in GFX_tiled_header_1: the organisation and strength bars
+   (GFX_army_badge_bar_org / _str, 28 x 6 turned upright) side by side in it, filling upwards */
+.ab-bars-frame { left: 62px; top: 70px; width: 21px; height: 36px; -unity-slice-left: 8; -unity-slice-right: 8; -unity-slice-top: 8; -unity-slice-bottom: 8; }
+.ab-bar { top: 74px; width: 6px; height: 28px; }
+.ab-bar-org { left: 66px; }
+.ab-bar-str { left: 73px; }
+.ab-bar-fill { position: absolute; left: 0; bottom: 0; width: 6px; }
+/* divisions_summary (79, 75): one 31 x 27 item per division type, the icon at (1, 2), the count at y 11 */
+/* divisions_summary items (31 x 27 from (79, 75)): the division list's unit icon (76 x 42) at half size, the
+   count under it, and when all of the type are selected GFX_army_badge_division_summary_item_selected (15 x 2)
+   centred at the item's bottom */
+.ab-type { top: 74px; width: 31px; height: 30px; }
+.ab-type > * { position: absolute; margin: 0; padding: 0; }
+.ab-type-icon { left: -3.5px; top: -1px; width: 38px; height: 21px; }
+.ab-type-count { left: 0; top: 13px; width: 31px; height: 17px; font-size: 14px; -unity-text-align: middle-center; color: rgb(240, 240, 230); }
+.ab-type-count-off { color: rgb(170, 170, 162); }
+.ab-type-selected { left: 8px; top: 28px; width: 15px; height: 2px; }
+.ab-type:hover > .ab-type-icon { -unity-background-image-tint-color: rgb(255, 255, 235); }
+
+/* the hint over a division of the list */
+.dv-hover {
+    position: absolute; max-width: 360px; padding: 6px 9px; margin: 0;
+    background-color: rgba(16, 16, 14, 0.95); border-width: 1px; border-color: rgb(110, 100, 80);
+    color: rgb(242, 240, 230); font-size: 14px; white-space: normal;
+}
+
+/* a division of an army: the army's shield (btn_army at (359, 1)) where the close button is */
+.dv-card-army { left: 359px; top: 1px; width: 33px; height: 32px; }

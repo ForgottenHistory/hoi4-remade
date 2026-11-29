@@ -7,10 +7,17 @@ using UnityEngine.UIElements;
 namespace Hoi4.Units
 {
     /// <summary>
-    /// GAME: the army cards at the bottom of the screen (HOI4's leader group row, without field
-    /// marshals). One card per army of the player's: left-click selects its divisions, right-click adds the
-    /// selected divisions to it, the small cross disbands it. The plus card after them makes a new army
-    /// from the selected divisions, and is grey while none of the player's are selected. An army with a front
+    /// GAME: the army cards at the bottom of the screen (HOI4's leader group row). One card per army of the
+    /// player's: left-click selects its divisions, right-click adds the selected divisions to it, the small cross
+    /// disbands it; two bars in the army's colour at its sides (Hoi4Armies.ColorOf). The plus card after them makes a
+    /// new army from the selected divisions, and is grey while none of the player's are selected.
+    /// Army groups: the plus card with the field marshal at the left makes an army group of the armies wholly
+    /// selected, led by a free field marshal (Hoi4Commanders); its card (laurel frame, the marshal's portrait,
+    /// armies/5) comes before its armies, under one dark box with them. Left-click selects all its divisions,
+    /// right-click with whole armies selected moves them into it, the cross disbands the group (its armies stay).
+    /// The cards (field marshals and armies) stay centred on the screen; the add-army-group card sticks out to the
+    /// left and the add-army card to the right (Centre).
+    /// Prototype: Tools/prototypes/armies/render_army_bar.py An army with a front
     /// line gets HOI4's battle plan stop / play buttons above its card (ExecuteBattlePlanCommand); while its
     /// plans run, chevrons scroll over the play button.
     /// View of the UI Presenter pattern: structure is Resources/Hoi4UI/ArmyPanel.uxml, look is
@@ -21,7 +28,7 @@ namespace Hoi4.Units
         const string Dir = "gfx/interface/armies/";
 
         UIDocument document;
-        VisualElement bar, list, add;
+        VisualElement bar, list, add, addGroup;
         bool dirty = true;
         readonly List<VisualElement> anims = new List<VisualElement>(); // play-button chevrons of running armies
         int animFrame = -1;
@@ -75,6 +82,11 @@ namespace Hoi4.Units
             list = bar.Q("army-list");
             add = bar.Q("add-army");
             add.RegisterCallback<PointerDownEvent>(OnAddPressed);
+            addGroup = bar.Q("add-group");
+            addGroup.RegisterCallback<PointerDownEvent>(OnAddGroupPressed);
+            Hoi4Sprites.Bind(bar);
+            bar.RegisterCallback<GeometryChangedEvent>(_ => Centre());
+            list.RegisterCallback<GeometryChangedEvent>(_ => Centre());   // cards moved within the same width
             Hoi4Sprites.Apply(bar.Q("add-frame"), Dir + "frame_0.png");
             root.Add(bar);
 
@@ -152,21 +164,113 @@ namespace Hoi4.Units
             animFrame = -1;
             cogs.Clear();
             cogFrame = -1;
+            // the groups, each its field marshal and then its armies, then the armies in no group
+            foreach (var group in armies.Groups)
+            {
+                if (group.Owner != player) continue;
+                bool all = group.Armies.Count > 0;
+                foreach (int id in group.Armies) if (!WhollySelected(armies.Get(id))) all = false;
+                list.Add(GroupCard(group, all));
+                for (int i = 0; i < group.Armies.Count; i++)
+                {
+                    var army = armies.Get(group.Armies[i]);
+                    if (army != null) list.Add(Card(army, WhollySelected(army), i == group.Armies.Count - 1 ? "ac-bg-end" : "ac-bg-mid", 1));
+                }
+            }
             foreach (var army in armies.All)
             {
-                if (army.Owner != player) continue; // the AI's armies aren't the player's cards
-                bool selected = army.Units.Count > 0;
-                foreach (ushort u in army.Units)
-                    if (!selection.IsSelected(u)) selected = false;
-                list.Add(Card(army, selected));
+                if (army.Owner != player || armies.GroupOf(army.Id) != null) continue; // the AI's armies aren't the player's cards
+                list.Add(Card(army, WhollySelected(army), "ac-bg-end", 0));
             }
 
             bool canAdd = SelectedOwn(player).Count > 0;
             Hoi4Sprites.Apply(add, Dir + (canAdd ? "add.png" : "add_grey.png"));
             add.EnableInClassList("hoi4-button", canAdd); // a grey plus doesn't react to the pointer
+            bool canGroup = SelectedArmies(player).Count > 0;
+            Hoi4Sprites.Apply(addGroup, Dir + (canGroup ? "add_group_0.png" : "add_group_grey.png"));
+            addGroup.EnableInClassList("hoi4-button", canGroup);
         }
 
-        VisualElement Card(Hoi4Army army, bool selected)
+        /// <summary>Shift the bar (whose left edge is at the screen's middle) so the middle of its cards, field
+        /// marshals and armies, is at the screen's middle: the add-army-group card sticks out to the left and the
+        /// add-army card to the right. Without cards, the middle of the bar.</summary>
+        void Centre()
+        {
+            float middle = list.childCount > 0 ? list.layout.x + list.layout.width / 2f : bar.layout.width / 2f;
+            if (float.IsNaN(middle)) return;
+            bar.style.translate = new Translate(-middle, 0);
+        }
+
+        static bool WhollySelected(Hoi4Army army)
+        {
+            if (army == null || army.Units.Count == 0) return false;
+            foreach (ushort u in army.Units) if (!Hoi4UnitSelection.Instance.IsSelected(u)) return false;
+            return true;
+        }
+
+        /// <summary>The player's armies whose divisions are all selected.</summary>
+        static List<int> SelectedArmies(ushort player)
+        {
+            var ids = new List<int>();
+            foreach (var a in Hoi4Armies.Instance.All)
+                if (a.Owner == player && WhollySelected(a)) ids.Add(a.Id);
+            return ids;
+        }
+
+        static VisualElement Part(VisualElement parent, string cls, string sprite = null, bool pick = false)
+        {
+            var e = new VisualElement { pickingMode = pick ? PickingMode.Position : PickingMode.Ignore };
+            e.AddToClassList(cls);
+            if (sprite != null) Hoi4Sprites.Apply(e, sprite);
+            parent.Add(e);
+            return e;
+        }
+
+        /// <summary>An army group's card: the field marshal in the laurel frame, armies/cap under the portrait.</summary>
+        VisualElement GroupCard(Hoi4ArmyGroup group, bool selected)
+        {
+            var outer = new VisualElement { pickingMode = PickingMode.Ignore };
+            outer.AddToClassList("group-card");
+            Part(outer, "ac-bg", Dir + "bg_group_1.png").AddToClassList("ac-bg-group");
+            var card = Part(outer, "ag-body", pick: true);
+            var marshal = Hoi4Commanders.Get(group.Owner, group.Marshal);
+            var portrait = Part(card, "ag-portrait");
+            var tex = Hoi4UiAssets.Texture(marshal != null ? marshal.Portrait : "gfx/leaders/army/unknown_marshal.png", optional: true);
+            if (tex != null) portrait.style.backgroundImage = new StyleBackground(tex);
+            Part(card, "ag-frame", Dir + (selected ? "group_frame_1.png" : "group_frame_0.png"));
+            // group_marker (0, 18): GFX_group_marker4, the group's colour at the laurel frame's sides
+            var marker = Part(card, "ag-marker", Dir + "group_marker.png");
+            marker.style.unityBackgroundImageTintColor = Hoi4Armies.GroupColor(group, 0.8f);
+            var count = new Label($"{group.Armies.Count}/{Hoi4Armies.GroupArmiesCap}") { pickingMode = PickingMode.Ignore };
+            count.AddToClassList("ag-count");
+            card.Add(count);
+            var disband = Part(card, "ag-disband", Dir + "disband.png", pick: true);
+            disband.AddToClassList("hoi4-button");
+            disband.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button != 0) return;
+                Engine.ArchonEngine.Instance.GameState.TryExecuteCommand(new DisbandArmyGroupCommand { CountryId = Player, GroupId = group.Id }, out _);
+                e.StopPropagation();
+            });
+            card.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button == 0)
+                {
+                    Hoi4ArmyBadge.ClickedGroup = group.Id;   // the group's header, not its army's
+                    Hoi4UnitSelection.Instance.Select(Hoi4Armies.Instance.UnitsOf(group)); // every division of its armies
+                }
+                else if (e.button == 1)
+                {
+                    var whole = SelectedArmies(Player);
+                    if (whole.Count > 0)
+                        Engine.ArchonEngine.Instance.GameState.TryExecuteCommand(new AddToArmyGroupCommand { CountryId = Player, GroupId = group.Id, ArmyIds = whole }, out _);
+                }
+                e.StopPropagation();
+            });
+            return outer;
+        }
+
+        VisualElement Card(Hoi4Army army, bool selected, string bgClass, int bgFrame)
         {
             // The card's outer box includes the strip for the play / stop buttons (so the hover check that keeps
             // clicks off the map covers them); the body is the HOI4 card below it
@@ -178,6 +282,9 @@ namespace Hoi4.Units
             if (exercising) AddExerciseButtons(outer, army, untilTrained); // instead of the plan's play / stop, like HOI4
             else if (plans != null && plans.HasFrontLine(army.Id)) AddExecuteButtons(outer, army, plans.IsExecuting(army.Id));
 
+            var bg = Part(outer, "ac-bg", Dir + (bgClass == "ac-bg-end" ? "bg_end_" : "bg_mid_") + bgFrame + ".png");
+            bg.AddToClassList(bgClass);
+            bg.SendToBack();
             var card = new VisualElement { pickingMode = PickingMode.Position };
             card.AddToClassList("ac-body");
             outer.Add(card);
@@ -191,6 +298,9 @@ namespace Hoi4.Units
             frame.AddToClassList("ac-frame");
             Hoi4Sprites.Apply(frame, Dir + (selected ? "frame_1.png" : "frame_0.png"));
             card.Add(frame);
+
+            var marker = Part(card, "ac-marker", Dir + "marker.png");
+            marker.style.unityBackgroundImageTintColor = Hoi4Armies.ColorOf(army.Id, 0.8f);
 
             var count = new Label(army.Units.Count.ToString()) { pickingMode = PickingMode.Ignore };
             count.AddToClassList("ac-count");
@@ -212,6 +322,7 @@ namespace Hoi4.Units
             {
                 if (e.button == 0)
                 {
+                    Hoi4ArmyBadge.ClickedGroup = 0;
                     Hoi4UnitSelection.Instance.Select(army.Units); // the whole army
                 }
                 else if (e.button == 1)
@@ -300,6 +411,15 @@ namespace Hoi4.Units
 
         static void Run(Hoi4Army army, bool run) =>
             Engine.ArchonEngine.Instance.GameState.TryExecuteCommand(new ExecuteBattlePlanCommand { CountryId = Player, ArmyId = army.Id, Run = run }, out _);
+
+        void OnAddGroupPressed(PointerDownEvent e)
+        {
+            if (e.button != 0) return;
+            var whole = SelectedArmies(Player);
+            if (whole.Count == 0) return;
+            Engine.ArchonEngine.Instance.GameState.TryExecuteCommand(new CreateArmyGroupCommand { CountryId = Player, ArmyIds = whole }, out _);
+            e.StopPropagation();
+        }
 
         void OnAddPressed(PointerDownEvent e)
         {

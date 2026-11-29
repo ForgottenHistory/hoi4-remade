@@ -12,7 +12,20 @@ namespace Hoi4.Units
         public int Id;
         public ushort Owner;                // the country whose divisions these are
         public string Name;
+        public int ColorSlot;               // its colour among its country's armies (Hoi4Armies.ColorOf)
         public readonly List<ushort> Units = new List<ushort>();
+    }
+
+    /// <summary>An army group: a field marshal's armies (HOI4's army group card left of its armies). The player's
+    /// only: the AI doesn't group its armies yet.</summary>
+    public sealed class Hoi4ArmyGroup
+    {
+        public int Id;
+        public ushort Owner;
+        public int Number;                  // "Army Group <Number>": the lowest its country's groups don't use
+        public int ColorSlot;               // its colour, from the armies' palette (Hoi4Armies.GroupColor)
+        public string Marshal;              // the field marshal's character id (Hoi4Commanders); null: none yet
+        public readonly List<int> Armies = new List<int>();
     }
 
     /// <summary>
@@ -29,7 +42,11 @@ namespace Hoi4.Units
 
         readonly List<Hoi4Army> armies = new List<Hoi4Army>();
         readonly Dictionary<ushort, Hoi4Army> armyOf = new Dictionary<ushort, Hoi4Army>();
-        int nextId = 1;
+        readonly List<Hoi4ArmyGroup> groups = new List<Hoi4ArmyGroup>();
+        int nextId = 1, nextGroupId = 1;
+
+        /// <summary>How many armies a field marshal leads at most (HOI4's FIELD_MARSHAL_ARMIES_CAP).</summary>
+        public const int GroupArmiesCap = 5;
         IDisposable destroyedSub;
 
         /// <summary>Fires when armies are created, change or are disbanded.</summary>
@@ -60,8 +77,112 @@ namespace Hoi4.Units
             if (army == null || army.Owner == Player) Changed?.Invoke();
         }
 
-        /// <summary>The army's colour: a fixed hue per army number (golden-ratio spacing keeps neighbours apart).</summary>
-        public static Color ColorOf(int armyId, float value = 0.5f) => Color.HSVToRGB((armyId * 0.382f) % 1f, 0.75f, value);
+        /// <summary>The army's colour (its cards' side markers, its front lines and areas): by its colour slot among its
+        /// country's armies, so a country's first army is always red and its second teal (like HOI4's), the others
+        /// spread by the golden ratio. value is the brightness.</summary>
+        public static Color ColorOf(int armyId, float value = 0.5f)
+        {
+            var army = Instance != null ? Instance.Get(armyId) : null;
+            return SlotColor(army != null ? army.ColorSlot : armyId, value);
+        }
+
+        /// <summary>An army group's colour (its card's side bars, its header's tab), from the same palette.</summary>
+        public static Color GroupColor(Hoi4ArmyGroup group, float value = 0.5f) => SlotColor(group.ColorSlot, value);
+
+        static Color SlotColor(int slot, float value)
+        {
+            float hue = slot == 0 ? 0.99f : slot == 1 ? 0.475f : (0.99f + slot * 0.382f) % 1f;
+            return Color.HSVToRGB(hue, 0.85f, value);
+        }
+
+        /// <summary>The lowest colour slot none of the country's armies and army groups has.</summary>
+        int FreeSlot(ushort owner)
+        {
+            var used = new HashSet<int>();
+            foreach (var a in armies) if (a.Owner == owner) used.Add(a.ColorSlot);
+            foreach (var g in groups) if (g.Owner == owner) used.Add(g.ColorSlot);
+            int slot = 0;
+            while (used.Contains(slot)) slot++;
+            return slot;
+        }
+
+        // ---- army groups ----------------------------------------------------------------------------------
+
+        public IReadOnlyList<Hoi4ArmyGroup> Groups => groups;
+
+        public Hoi4ArmyGroup Group(int groupId)
+        {
+            foreach (var g in groups) if (g.Id == groupId) return g;
+            return null;
+        }
+
+        public Hoi4ArmyGroup GroupOf(int armyId)
+        {
+            foreach (var g in groups) if (g.Armies.Contains(armyId)) return g;
+            return null;
+        }
+
+        /// <summary>A new army group of the country's armies (out of any group they were in, at most
+        /// GroupArmiesCap), without a field marshal (HOI4's: one is assigned to it). Null when no army.</summary>
+        public Hoi4ArmyGroup CreateGroup(ushort owner, IEnumerable<int> armyIds)
+        {
+            var group = new Hoi4ArmyGroup { Id = nextGroupId++, Owner = owner, Number = 1 };
+            var numbers = new HashSet<int>();
+            foreach (var g in groups) if (g.Owner == owner) numbers.Add(g.Number);
+            while (numbers.Contains(group.Number)) group.Number++;
+            group.ColorSlot = FreeSlot(owner);
+            groups.Add(group);
+            if (AddToGroup(group, armyIds) == 0) { groups.Remove(group); return null; }
+            return group;
+        }
+
+        /// <summary>Move the country's armies into the group, up to GroupArmiesCap. Returns how many joined.</summary>
+        public int AddToGroup(Hoi4ArmyGroup group, IEnumerable<int> armyIds)
+        {
+            int added = 0;
+            foreach (int id in armyIds)
+            {
+                var army = Get(id);
+                if (army == null || army.Owner != group.Owner || group.Armies.Contains(id)) continue;
+                if (group.Armies.Count >= GroupArmiesCap) break;
+                GroupOf(id)?.Armies.Remove(id);
+                group.Armies.Add(id);
+                added++;
+            }
+            if (added > 0) { PruneGroups(); Changed?.Invoke(); }
+            return added;
+        }
+
+        /// <summary>Take an army out of its group (a group left without armies goes).</summary>
+        public void RemoveFromGroup(int armyId)
+        {
+            var group = GroupOf(armyId);
+            if (group == null) return;
+            group.Armies.Remove(armyId);
+            PruneGroups();
+            Changed?.Invoke();
+        }
+
+        /// <summary>The group goes; its armies stay, ungrouped.</summary>
+        public void DisbandGroup(Hoi4ArmyGroup group)
+        {
+            if (groups.Remove(group)) Changed?.Invoke();
+        }
+
+        /// <summary>The divisions of the group's armies.</summary>
+        public List<ushort> UnitsOf(Hoi4ArmyGroup group)
+        {
+            var units = new List<ushort>();
+            foreach (int id in group.Armies) { var a = Get(id); if (a != null) units.AddRange(a.Units); }
+            return units;
+        }
+
+        // a group whose armies are gone goes with them
+        void PruneGroups()
+        {
+            foreach (var g in groups) g.Armies.RemoveAll(id => Get(id) == null);
+            groups.RemoveAll(g => g.Armies.Count == 0);
+        }
 
         public Hoi4Army ArmyOf(ushort unitId) => armyOf.TryGetValue(unitId, out var a) ? a : null;
 
@@ -106,6 +227,7 @@ namespace Hoi4.Units
         public Hoi4Army Create(ushort owner, IEnumerable<ushort> units, bool allowEmpty = false)
         {
             var army = new Hoi4Army { Id = nextId++, Owner = owner };
+            army.ColorSlot = FreeSlot(owner);
             // numbered per country, like HOI4: the lowest number none of its armies has
             var used = new HashSet<string>();
             foreach (var a in armies) if (a.Owner == owner) used.Add(a.Name);
@@ -173,6 +295,7 @@ namespace Hoi4.Units
         public void Disband(Hoi4Army army)
         {
             if (!armies.Remove(army)) return;
+            PruneGroups();
             foreach (ushort u in army.Units) armyOf.Remove(u);
             StopExercise(new List<ushort>(army.Units)); // the army is gone, and its exercise with it
             army.Units.Clear();
@@ -202,7 +325,11 @@ namespace Hoi4.Units
         }
 
         // An empty player army disappears; the AI keeps its armies while their theatre needs them (it disbands them)
-        void Prune() => armies.RemoveAll(a => a.Units.Count == 0 && !IsAI(a));
+        void Prune()
+        {
+            armies.RemoveAll(a => a.Units.Count == 0 && !IsAI(a));
+            PruneGroups();
+        }
 
         static bool IsAI(Hoi4Army a) => a.Owner != Player;
 

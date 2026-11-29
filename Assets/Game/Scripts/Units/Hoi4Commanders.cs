@@ -1,0 +1,84 @@
+using System.Collections.Generic;
+using Core;
+using Core.Loaders;
+using Core.Modding;
+using Newtonsoft.Json.Linq;
+
+namespace Hoi4.Units
+{
+    /// <summary>A land commander: a field marshal (leads an army group) or a general (leads an army).</summary>
+    public sealed class Hoi4Commander
+    {
+        public string Id, Name;
+        public bool FieldMarshal;
+        public int Skill, Attack, Defense, Planning, Logistics;
+        public string[] Traits;
+        public bool HasPortrait;
+
+        /// <summary>The portrait under the data directory: the commander's own, else HOI4's unknown leader.</summary>
+        public string Portrait => HasPortrait ? $"gfx/leaders/army/{Id}.png"
+            : FieldMarshal ? "gfx/leaders/army/unknown_marshal.png" : "gfx/leaders/army/unknown.png";
+    }
+
+    /// <summary>
+    /// GAME: each country's land commanders at the 1936 start (common/hoi4_commanders.json5, written by the
+    /// converter from the characters its history recruits). Static data: who leads what is the armies' business
+    /// (Hoi4Armies: an army group's field marshal).
+    /// </summary>
+    public static class Hoi4Commanders
+    {
+        const string File = "common/hoi4_commanders.json5";
+        static Dictionary<string, List<Hoi4Commander>> byTag;
+        static readonly List<Hoi4Commander> None = new List<Hoi4Commander>();
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() => byTag = null;
+
+        /// <summary>The country's commanders (by tag), in its history's order.</summary>
+        public static IReadOnlyList<Hoi4Commander> Of(string tag)
+        {
+            Load();
+            return tag != null && byTag != null && byTag.TryGetValue(tag, out var list) ? list : None;
+        }
+
+        public static IReadOnlyList<Hoi4Commander> Of(ushort country)
+        {
+            var gs = Engine.ArchonEngine.Instance?.GameState;
+            return gs == null || country == 0 ? None : Of(gs.Countries.GetCountryTag(country));
+        }
+
+        public static Hoi4Commander Get(ushort country, string id)
+        {
+            if (id == null) return null;
+            foreach (var c in Of(country)) if (c.Id == id) return c;
+            return null;
+        }
+
+        static void Load()
+        {
+            if (byTag != null || !DataFileResolver.IsInitialized) return;
+            byTag = new Dictionary<string, List<Hoi4Commander>>();
+            string path = DataFileResolver.Resolve(File);
+            if (!System.IO.File.Exists(path))
+            {
+                ArchonLogger.LogWarning($"Hoi4Commanders: no {File} (run Tools/hoi4_convert.py), no commanders", "game_units");
+                return;
+            }
+            foreach (var p in Json5Loader.LoadJson5File(path).Properties())
+            {
+                var list = new List<Hoi4Commander>();
+                if (p.Value is JArray arr)
+                    foreach (var t in arr)
+                        list.Add(new Hoi4Commander
+                        {
+                            Id = (string)t["id"], Name = (string)t["name"], FieldMarshal = (string)t["rank"] == "field_marshal",
+                            Skill = (int?)t["skill"] ?? 1, Attack = (int?)t["attack"] ?? 1, Defense = (int?)t["defense"] ?? 1,
+                            Planning = (int?)t["planning"] ?? 1, Logistics = (int?)t["logistics"] ?? 1,
+                            Traits = t["traits"]?.ToObject<string[]>() ?? System.Array.Empty<string>(),
+                            HasPortrait = (bool?)t["portrait"] ?? false,
+                        });
+                byTag[p.Name] = list;
+            }
+        }
+    }
+}

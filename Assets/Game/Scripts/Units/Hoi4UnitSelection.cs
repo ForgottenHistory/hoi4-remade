@@ -136,7 +136,7 @@ namespace Hoi4.Units
 
         /// <summary>H: the selected own divisions stop where they stand, whether marching or attacking. Like
         /// HOI4, divisions on a battle plan stay on it: the plan sends them on again on the next hour.</summary>
-        void HaltSelected()
+        public void HaltSelected()
         {
             var p = StarterKit.Initializer.Instance?.PlayerState;
             if (p == null || !p.HasPlayerCountry) return;

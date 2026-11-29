@@ -35,7 +35,7 @@ namespace Hoi4.Units
                 foreach (ushort u in context) if (Hoi4Armies.Instance.ArmyOf(u) != army) { army = null; break; }
             int shown = Mathf.Min(cards, VisibleCards);
 
-            panel.Q<Label>("header").text = army != null ? army.Name
+            panel.Q<Label>("header").text = army != null ? $"<color=#8fd96b>{count}</color> Selected"
                 : count == 1 && total == 1 ? (divisions.Get(selected[0])?.Name ?? "Division")
                 : $"<color=#8fd96b>{count}</color> Divisions";
 
@@ -124,30 +124,133 @@ namespace Hoi4.Units
             card.Add(Text("dv-name", d?.Name ?? $"Unit {id}"));
             card.Add(Text("dv-status", Status(id, unit, gameState)));
 
-            var close = Hoi4Sprites.Make("dv-card-close", "hoi4-button");
-            close.pickingMode = PickingMode.Position;
-            close.RegisterCallback<ClickEvent>(e =>
+            // unitview.gui btn_army: a division of an army shows the army's shield in its colour where the close
+            // button is; clicking it selects the army
+            var army = Hoi4Armies.Instance?.ArmyOf(id);
+            if (army != null)
             {
-                var rest = new List<ushort>();
-                foreach (ushort other in selection.Selected) if (other != id) rest.Add(other);
-                if (rest.Count == 0) selection.Clear(); else selection.SelectSubset(rest);
-                e.StopPropagation();
-            });
-            card.Add(close);
+                var shield = Hoi4Sprites.Make("dv-card-army", "hoi4-button");
+                Hoi4Sprites.Apply(shield, "gfx/interface/armies/shield.png");
+                shield.style.unityBackgroundImageTintColor = Hoi4Armies.ColorOf(army.Id, 0.95f);
+                shield.pickingMode = PickingMode.Position;
+                shield.RegisterCallback<ClickEvent>(e => { selection.Select(army.Units); e.StopPropagation(); });
+                card.Add(shield);
+            }
+            else
+            {
+                var close = Hoi4Sprites.Make("dv-card-close", "hoi4-button");
+                close.pickingMode = PickingMode.Position;
+                close.RegisterCallback<ClickEvent>(e =>
+                {
+                    var rest = new List<ushort>();
+                    foreach (ushort other in selection.Selected) if (other != id) rest.Add(other);
+                    if (rest.Count == 0) selection.Clear(); else selection.SelectSubset(rest);
+                    e.StopPropagation();
+                });
+                card.Add(close);
+            }
 
-            card.RegisterCallback<ClickEvent>(_ => selection.SelectSubset(new[] { id }));
+            // HOI4's clicks on a division of the list (core_l_english ARMY_LIST_*): click selects it, right-click pans
+            // the map to it, double-click selects every listed division of its template, shift+click the divisions
+            // from the last one clicked to it, ctrl+click toggles it. The buttons on the card keep their own clicks.
+            card.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.target is VisualElement t && t.ClassListContains("hoi4-button")) return;
+                if (evt.button == 1) { PanTo(unit.provinceID); return; }
+                if (evt.button != 0) return;
+                evt.StopPropagation();
+                var context = selection.Context;
+                bool shift = evt.shiftKey, ctrl = evt.ctrlKey || evt.commandKey;
+                // a double-click is ours: the same division twice in quick succession, without modifier keys (the
+                // list is rebuilt after every click, and Unity's click count also counts clicks on other rows)
+                bool twice = !shift && !ctrl && id == lastClicked && Time.unscaledTime - lastClickTime < DoubleClickSeconds;
+                lastClickTime = twice ? -1f : Time.unscaledTime;   // a third click starts over
+                if (shift)
+                {
+                    int a = IndexOf(context, lastClicked), b = IndexOf(context, id);
+                    if (a < 0 || b < 0) { selection.SelectSubset(new[] { id }); lastClicked = id; return; }
+                    var range = new List<ushort>();
+                    for (int i = Mathf.Min(a, b); i <= Mathf.Max(a, b); i++) range.Add(context[i]);
+                    selection.SelectSubset(range);
+                    return;   // the range's start stays for the next shift+click
+                }
+                if (ctrl)
+                {
+                    var rest = new List<ushort>(selection.Selected);
+                    if (!rest.Remove(id)) rest.Add(id);
+                    if (rest.Count == 0) selection.Clear(); else selection.SelectSubset(rest);
+                }
+                else if (twice && d != null)
+                {
+                    var same = new List<ushort>();
+                    foreach (ushort other in context)
+                    {
+                        var od = Hoi4Divisions.Instance?.Get(other);
+                        if (od != null && od.Tag == d.Tag && od.Template == d.Template) same.Add(other);
+                    }
+                    selection.SelectSubset(same);
+                }
+                else selection.SelectSubset(new[] { id });
+                lastClicked = id;
+            });
+            card.RegisterCallback<PointerEnterEvent>(evt => Hover?.Invoke(RowHint(), evt.position));
+            card.RegisterCallback<PointerMoveEvent>(evt => Hover?.Invoke(null, evt.position));
+            card.RegisterCallback<PointerLeaveEvent>(_ => Unhover?.Invoke());
             return card;
         }
 
+        static ushort lastClicked;   // where a shift+click's range starts; a double-click's first click
+        static float lastClickTime = -1f;
+        const float DoubleClickSeconds = 0.35f;
+
+        /// <summary>The panel's hover label: show (text, or null to only move it) at the pointer, and hide.</summary>
+        public static System.Action<string, Vector2> Hover;
+        public static System.Action Unhover;
+
+        static string rowHint;
+
+        /// <summary>HOI4's hint over a division of the list.</summary>
+        static string RowHint() => rowHint ??= Hoi4.UI.Hoi4Text.Rich(string.Join("\n",
+            Hoi4.UI.Hoi4Text.Get("ARMY_LIST_CLICK_SELECT_DIVISION"), Hoi4.UI.Hoi4Text.Get("ARMY_LIST_RIGHT_CLICK_PAN"),
+            Hoi4.UI.Hoi4Text.Get("ARMY_LIST_DOUBLE_CLICK_TEMPLATE"), Hoi4.UI.Hoi4Text.Get("ARMY_LIST_SHIFT_CLICK_RANGE"),
+            Hoi4.UI.Hoi4Text.Get("ARMY_LIST_CTRL_CLICK_TOGGLE")).Replace("\\n", "\n"));
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { lastClicked = 0; lastClickTime = -1f; rowHint = null; }
+
+        static int IndexOf(IReadOnlyList<ushort> list, ushort id)
+        {
+            for (int i = 0; i < list.Count; i++) if (list[i] == id) return i;
+            return -1;
+        }
+
+        /// <summary>Centre the map camera on the province (right-click on a division of the list).</summary>
+        static void PanTo(ushort province)
+        {
+            var camera = Engine.ArchonEngine.Instance?.CameraController;
+            if (camera != null && Hoi4UnitCounters.Instance != null && Hoi4UnitCounters.Instance.TryGetProvincePoint(province, out var world))
+                camera.CenterCameraOn(world);
+        }
+
         /// <summary>Thin vertical bar that fills upwards (organisation green, strength orange via USS).</summary>
+        /// <summary>A bar filling upwards: HOI4's texture (bar_org, bar_str, bar_prepare: the fill over its track,
+        /// turned upright) where it has one, else the stylesheet's colour (experience).</summary>
         static VisualElement Bar(string cls, float fill)
         {
+            string texture = cls == "dv-bar-org" ? "bar_org" : cls == "dv-bar-str" ? "bar_str"
+                : cls == "dv-bar-plan" || cls == "dv-bar-dig-in" ? "bar_prepare" : null;
             var back = new VisualElement { pickingMode = PickingMode.Ignore };
             back.AddToClassList("dv-bar");
             back.AddToClassList(cls);
             var front = new VisualElement { pickingMode = PickingMode.Ignore };
             front.AddToClassList("dv-bar-fill");
             front.style.height = 28f * Mathf.Clamp01(fill);
+            if (texture != null)
+            {
+                back.AddToClassList("dv-bar-textured");
+                Hoi4Sprites.Apply(back, Dir + texture + "_bg_v.png");
+                Hoi4Sprites.Apply(front, Dir + texture + "_v.png");
+            }
             back.Add(front);
             return back;
         }
