@@ -209,7 +209,9 @@ end
             Engine.SetFunction("threat", (ref ScriptCall call) => call.Return(Compare(ref call, 0, Hoi4.War.Hoi4WorldTension.Share.ToDouble())));
             // the game starts on 1 January 1936, always
             Engine.SetFunction("has_start_date", (ref ScriptCall call) => call.Return(Compare(call.String(0), StartDate, DateNumber(call.String(1)))));
-            Engine.SetFunction("has_game_rule", (ref ScriptCall call) => call.Return(false));   // no game rules: none is set to anything
+            // the game plays with every game rule at its default option (common/hoi4_game_rules.json5)
+            Engine.SetFunction("has_game_rule", (ref ScriptCall call) =>
+                call.Return(GameRules().TryGetValue(call.String(0) ?? "", out var option) && string.Equals(option, call.String(1), System.StringComparison.OrdinalIgnoreCase)));
             Engine.SetFunction("has_global_flag", (ref ScriptCall call) =>
             {
                 string flag = call.String(0) ?? call.Table(0).String("flag");

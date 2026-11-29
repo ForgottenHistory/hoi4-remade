@@ -1,0 +1,160 @@
+using System.Collections;
+using System.Collections.Generic;
+using Core;
+using Core.Modding;
+using Hoi4.Focus;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Hoi4.UI
+{
+    /// <summary>
+    /// GAME: HOI4's "National Focus Completed" popup (focus_finished_popup_window in interface/popupwindow.gui), one
+    /// per focus the player's country completes. It stays until Ok; Details opens the focus tree with the focus's
+    /// detail window. Several can be open: each new one opens a little lower and right of the last, and a click
+    /// brings one to the front. Dragged by its header (moveable = yes).
+    /// Prototype: Tools/prototypes/focus/render_focus_done.py
+    /// </summary>
+    public sealed class Hoi4FocusDonePopup : MonoBehaviour
+    {
+        const float Cascade = 24f;      // each further popup opens this far down and right of the previous one
+
+        UIDocument document;
+        VisualElement layer;
+        VisualTreeAsset tree;
+        readonly List<VisualElement> windows = new List<VisualElement>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Spawn()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return; // not in other scenes (the engine's StarterKit scene)
+            var go = new GameObject("Hoi4FocusDonePopup");
+            DontDestroyOnLoad(go);
+            go.AddComponent<Hoi4FocusDonePopup>();
+        }
+
+        static ushort Player
+        {
+            get
+            {
+                var player = StarterKit.Initializer.Instance?.PlayerState;
+                return player != null && player.HasPlayerCountry ? player.PlayerCountryId : (ushort)0;
+            }
+        }
+
+        void OnDestroy()
+        {
+            if (Hoi4Focus.Instance != null) Hoi4Focus.Instance.Completed -= OnCompleted;
+        }
+
+        IEnumerator Start()
+        {
+            while (Engine.ArchonEngine.Instance == null || Engine.ArchonEngine.Instance.GameState == null
+                   || !DataFileResolver.IsInitialized || Hoi4Focus.Instance == null)
+                yield return null;
+            tree = Resources.Load<VisualTreeAsset>("Hoi4UI/FocusDonePopup");
+            var theme = Resources.Load<StyleSheet>("Hoi4UI/Hoi4Theme");
+            var style = Resources.Load<StyleSheet>("Hoi4UI/FocusDonePopupStyle");
+            if (tree == null || theme == null || style == null)
+            {
+                ArchonLogger.LogWarning("Hoi4FocusDonePopup: FocusDonePopup.uxml or its stylesheets are missing, no focus popups", "game_ui");
+                yield break;
+            }
+            PanelSettings settings = null;
+            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+                if (doc.panelSettings != null) { settings = doc.panelSettings; break; }
+            if (settings == null) yield break;
+            document = gameObject.AddComponent<UIDocument>();
+            document.panelSettings = settings;
+            document.sortingOrder = 64; // over the screens and the top bar (60), under the event window (65)
+            yield return null;
+
+            var root = document.rootVisualElement;
+            root.pickingMode = PickingMode.Ignore;
+            root.styleSheets.Add(theme);
+            root.styleSheets.Add(style);
+            Hoi4Sprites.ApplyFont(root);
+            layer = new VisualElement { pickingMode = PickingMode.Ignore };
+            layer.style.position = Position.Absolute;
+            layer.style.left = 0; layer.style.top = 0; layer.style.right = 0; layer.style.bottom = 0;
+            root.Add(layer);
+            Hoi4Focus.Instance.Completed += OnCompleted;
+        }
+
+        void OnCompleted(ushort country, int focus)
+        {
+            if (country == 0 || country != Player || layer == null) return;
+            var def = Hoi4Focus.Instance.Focus(focus);
+            if (def == null) return;
+            var window = tree.Instantiate().Q("fd-window");
+            Hoi4Sprites.Bind(window);
+
+            var panel = Hoi4FocusPanel.Instance;
+            var title = window.Q<Label>("fd-title");
+            title.enableRichText = true;
+            title.text = Hoi4FocusPanel.SmallCaps(Hoi4Text.Get("FOCUS_MESSAGE_UNLOCKED_TITLE"), 22);
+            window.Q<Label>("fd-name").text = panel != null ? panel.FocusName(country, def.Id) : def.Id;
+            var tex = panel != null ? panel.IconOf(def) : null;
+            if (tex != null)
+            {
+                var icon = window.Q("fd-icon");
+                icon.style.backgroundImage = new StyleBackground(tex);
+                icon.style.width = tex.width;
+                icon.style.height = tex.height;
+                icon.style.left = 250 - tex.width / 2f;
+                icon.style.top = 130 - tex.height / 2f;
+            }
+            window.Q<Label>("fd-details-text").text = Hoi4Text.Get("BUTTON_DETAILS");
+            window.Q<Label>("fd-ok-text").text = Hoi4Text.Get("BUTTON_OK");
+            window.Q("fd-ok").RegisterCallback<ClickEvent>(_ => CloseWindow(window));
+            window.Q("fd-details").RegisterCallback<ClickEvent>(_ =>
+            {
+                CloseWindow(window);
+                Hoi4FocusPanel.Instance?.ShowFocus(focus);
+            });
+            window.RegisterCallback<PointerDownEvent>(_ => window.BringToFront(), TrickleDown.TrickleDown);
+            Draggable(window, window.Q("fd-header"));
+
+            // the middle of the screen, cascading from the popups already open
+            var size = layer.layout.size;
+            float step = windows.Count * Cascade;
+            window.style.left = Mathf.Max(0f, (size.x - 500f) / 2f + step);
+            window.style.top = Mathf.Max(0f, (size.y - 260f) / 2f - 60f + step);
+            windows.Add(window);
+            layer.Add(window);
+        }
+
+        void CloseWindow(VisualElement window)
+        {
+            windows.Remove(window);
+            window.RemoveFromHierarchy();
+        }
+
+        /// <summary>Dragging the handle (the header) moves the window.</summary>
+        static void Draggable(VisualElement window, VisualElement handle)
+        {
+            bool dragging = false;
+            Vector2 start = default, from = default;
+            handle.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button != 0) return;
+                dragging = true;
+                start = e.position;
+                from = new Vector2(window.resolvedStyle.left, window.resolvedStyle.top);
+                handle.CapturePointer(e.pointerId);
+            });
+            handle.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (!dragging) return;
+                var at = from + ((Vector2)e.position - start);
+                window.style.left = at.x;
+                window.style.top = at.y;
+            });
+            handle.RegisterCallback<PointerUpEvent>(e =>
+            {
+                dragging = false;
+                handle.ReleasePointer(e.pointerId);
+            });
+        }
+    }
+}

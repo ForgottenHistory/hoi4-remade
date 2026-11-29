@@ -1,0 +1,30 @@
+/* HOI4's "National Focus Completed" popup (focus_finished_popup_window in interface/popupwindow.gui): 500 x 260,
+   positions in HOI4 pixels. Prototype: Tools/prototypes/focus/render_focus_done.py */
+
+.fd-window { position: absolute; width: 500px; height: 260px; }
+/* GFX_tiled_bg: corner tiled, 64 px corners */
+.fd-bg {
+    --sprite: "gfx/interface/focus/tree_bg.png"; left: 0; top: 0; width: 500px; height: 260px;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.fd-paper { --sprite: "gfx/interface/focus/popup_bg.png"; left: 15px; top: 72px; width: 470px; height: 137px; }
+.fd-header { --sprite: "gfx/interface/focus/popup_header.png"; left: 1px; top: 8px; width: 494px; height: 86px; }
+.fd-title {
+    position: absolute; left: 98px; top: 26px; width: 300px; height: 30px; margin: 0; padding: 0;
+    font-size: 22px; -unity-text-align: middle-center; white-space: nowrap; letter-spacing: 2px;
+}
+/* symbol centred at (250, 130) */
+.fd-icon { position: absolute; }
+.fd-name {
+    position: absolute; left: 70px; top: 165px; width: 360px; margin: 0; padding: 0;
+    font-size: 17px; color: rgb(234, 197, 34); -unity-text-align: upper-center; white-space: normal;
+}
+.fd-bottom { --sprite: "gfx/interface/focus/popup_bottom.png"; left: 3px; top: 189px; width: 494px; height: 72px; }
+.fd-button { --sprite: "gfx/interface/focus/popup_button.png"; top: 203px; width: 123px; height: 36px; }
+.fd-button:hover { -unity-background-image-tint-color: rgb(255, 245, 215); }
+.fd-details { left: 40px; }
+.fd-ok { left: 340px; }
+.fd-button-text {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 2px; margin: 0; padding: 0;
+    font-size: 17px; -unity-text-align: middle-center;
+}

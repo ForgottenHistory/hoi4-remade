@@ -5,6 +5,7 @@ using Core;
 using Core.Loaders;
 using Core.Modding;
 using Hoi4.Focus;
+using Hoi4.Scripts;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -46,6 +47,7 @@ namespace Hoi4.UI
         const string Dir = "gfx/interface/focus/";
         const string ViewFile = "common/hoi4_focus_view.json5";
         const float RefreshSeconds = 0.25f;
+        const float ShownSeconds = 2f;       // how often the shown branches are checked again (allow_branch)
         const float SpacingX = 96f, SpacingY = 130f;      // focus_spacing
         const float GridX = 37f, GridY = 37f;             // the grid's (50, 50) inside the tree's 13 px margin
         const float PanThreshold = 6f;
@@ -102,6 +104,8 @@ namespace Hoi4.UI
         int panEndFrame = -1;
         ushort builtFor;
         int builtTree = -1;
+        HashSet<int> shown = new HashSet<int>();      // the built tree's focuses on screen (Shown)
+        float nextShownCheck;
         bool open, highlightDirty;
         float nextRefresh;
         Item hovered;
@@ -294,8 +298,15 @@ namespace Hoi4.UI
             open = true;
             panel.style.display = DisplayStyle.Flex;
             var tree = focus.Tree(Player);
-            if (builtFor != Player || builtTree != tree.Index) Build(focus, tree);
+            if (builtFor != Player || builtTree != tree.Index || !shown.SetEquals(Shown(focus, tree))) Build(focus, tree);
             nextRefresh = 0f;
+        }
+
+        /// <summary>Open the tree with a focus's detail window (the completed popup's Details button).</summary>
+        public void ShowFocus(int f)
+        {
+            Open();
+            if (open) OpenDetail(f);
         }
 
         public void Close()
@@ -359,7 +370,9 @@ namespace Hoi4.UI
             string tag = gameState.Countries.GetCountryTag(Player);
             title.text = SmallCaps(CountryName(tag));
 
-            var list = tree.Focuses;
+            shown = Shown(focus, tree);
+            var list = new List<int>();
+            foreach (int i in tree.Focuses) if (shown.Contains(i)) list.Add(i);
             float minX = float.MaxValue, maxX = float.MinValue, maxY = 0f;
             foreach (int i in list)
             {
@@ -479,6 +492,42 @@ namespace Hoi4.UI
             ApplyZoom(scroll.contentViewport.layout.size / 2f, keepCentre: false);
             scroll.scrollOffset = Vector2.zero;
             highlightDirty = true;
+        }
+
+        /// <summary>The focuses HOI4 shows: a focus whose allow_branch fails is hidden, and so is every focus with a
+        /// prerequisite group all of whose focuses are hidden (it can only be reached through them): the branch goes,
+        /// its links and exclusive markers with it, and the others keep their places. Done focuses always show.
+        /// Branches made obsolete (Oppose Hitler once the Rhineland is remilitarized) hide by the game rule
+        /// obsolete_focus_branches_visibility, at its default HIDE.</summary>
+        HashSet<int> Shown(Hoi4Focus focus, FocusTree tree)
+        {
+            ushort country = Player;
+            var inTree = new HashSet<int>(tree.Focuses);
+            var state = new Dictionary<int, bool>();
+            bool Visible(int i)
+            {
+                if (state.TryGetValue(i, out bool v)) return v;
+                state[i] = true;      // a cycle (none in HOI4's trees) counts as shown
+                var f = focus.Focus(i);
+                v = focus.IsDone(country, i) || !f.AllowBranch.IsValid || Hoi4Script.Test(f.AllowBranch, country);
+                if (v && !focus.IsDone(country, i))
+                    foreach (var group in f.Prerequisites)
+                    {
+                        bool any = false, known = false;
+                        foreach (int p in group)
+                        {
+                            if (!inTree.Contains(p)) continue;
+                            known = true;
+                            if (Visible(p)) { any = true; break; }
+                        }
+                        if (known && !any) { v = false; break; }
+                    }
+                state[i] = v;
+                return v;
+            }
+            var set = new HashSet<int>();
+            foreach (int i in tree.Focuses) if (Visible(i)) set.Add(i);
+            return set;
         }
 
         static VisualElement Piece(VisualElement parent, string cls)
@@ -636,7 +685,7 @@ namespace Hoi4.UI
         string CountryName(string tag) => Hoi4.Modifiers.Hoi4Politics.CountryName(Player) ?? tag;
 
         /// <summary>HOI4's header font as rich text: capitals, the name's own capitals bigger.</summary>
-        static string SmallCaps(string s, int big = 26)
+        internal static string SmallCaps(string s, int big = 26)
         {
             var sb = new System.Text.StringBuilder();
             foreach (char ch in s)
@@ -929,6 +978,18 @@ namespace Hoi4.UI
             if (highlightDirty) UpdateHighlights(focus);
             if (Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshSeconds;
+            if (Time.unscaledTime >= nextShownCheck && builtTree >= 0)
+            {
+                // a branch shows or hides as the game goes (allow_branch): rebuild, keeping the view
+                nextShownCheck = Time.unscaledTime + ShownSeconds;
+                var tree = builtTree < focus.Trees.Count ? focus.Trees[builtTree] : null;
+                if (tree != null && !shown.SetEquals(Shown(focus, tree)))
+                {
+                    var offset = scroll.scrollOffset;
+                    Build(focus, tree);
+                    scroll.scrollOffset = offset;
+                }
+            }
             Refresh(focus);
             RefreshDetail(focus);
             if (hovered != null) ShowHover();
