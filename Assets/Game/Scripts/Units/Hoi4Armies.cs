@@ -13,6 +13,7 @@ namespace Hoi4.Units
         public ushort Owner;                // the country whose divisions these are
         public string Name;
         public int ColorSlot;               // its colour among its country's armies (Hoi4Armies.ColorOf)
+        public string General;              // its commander's character id (Hoi4Commanders); null: none
         public readonly List<ushort> Units = new List<ushort>();
     }
 
@@ -151,6 +152,61 @@ namespace Hoi4.Units
             }
             if (added > 0) { PruneGroups(); Changed?.Invoke(); }
             return added;
+        }
+
+        // ---- commanders -------------------------------------------------------------------------------
+
+        readonly Dictionary<string, ulong> promoted = new Dictionary<string, ulong>();   // "owner:id": the hour a general became field marshal
+
+        /// <summary>HOI4's Recently Promoted (trait recently_promoted, every skill -1): 100 days after a promotion.</summary>
+        public const int RecentlyPromotedDays = 100;
+
+        static string Key(ushort owner, string id) => owner + ":" + id;
+
+        /// <summary>A field marshal: one from the start, or a general promoted since.</summary>
+        public bool IsFieldMarshal(ushort owner, Hoi4Commander c) => c != null && (c.FieldMarshal || promoted.ContainsKey(Key(owner, c.Id)));
+
+        /// <summary>Make a general a field marshal (the commander picker's Promote): Recently Promoted for 100 days.</summary>
+        public void Promote(ushort owner, string id, ulong hour)
+        {
+            if (id == null || promoted.ContainsKey(Key(owner, id))) return;
+            promoted[Key(owner, id)] = hour;
+            Changed?.Invoke();
+        }
+
+        /// <summary>Promoted less than RecentlyPromotedDays ago.</summary>
+        public bool RecentlyPromoted(ushort owner, Hoi4Commander c)
+        {
+            if (c == null || !promoted.TryGetValue(Key(owner, c.Id), out ulong at)) return false;
+            var gs = Engine.ArchonEngine.Instance?.GameState;
+            return gs != null && gs.Time.CurrentTick < at + (ulong)(RecentlyPromotedDays * 24);
+        }
+
+        /// <summary>A skill or stat as it stands: one lower while Recently Promoted (never under 1).</summary>
+        public int Effective(ushort owner, Hoi4Commander c, int value) =>
+            RecentlyPromoted(owner, c) ? Mathf.Max(1, value - 1) : value;
+
+        /// <summary>Whether the commander leads one of the country's armies or army groups.</summary>
+        public bool Leads(ushort owner, string id)
+        {
+            if (id == null) return false;
+            foreach (var a in armies) if (a.Owner == owner && a.General == id) return true;
+            foreach (var g in groups) if (g.Owner == owner && g.Marshal == id) return true;
+            return false;
+        }
+
+        /// <summary>Put a commander at the head of an army (armyId) or army group (groupId), out of whatever they
+        /// led; a null id leaves it without one.</summary>
+        public void AssignCommander(ushort owner, int armyId, int groupId, string id)
+        {
+            if (id != null)
+            {
+                foreach (var a in armies) if (a.Owner == owner && a.General == id) a.General = null;
+                foreach (var g in groups) if (g.Owner == owner && g.Marshal == id) g.Marshal = null;
+            }
+            if (groupId != 0) { var g = Group(groupId); if (g != null) g.Marshal = id; }
+            else { var a = Get(armyId); if (a != null) a.General = id; }
+            Changed?.Invoke();
         }
 
         /// <summary>Take an army out of its group (a group left without armies goes).</summary>

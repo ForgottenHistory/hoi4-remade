@@ -291,7 +291,10 @@ namespace Hoi4.Units
 
             var portrait = new VisualElement { pickingMode = PickingMode.Ignore };
             portrait.AddToClassList("ac-portrait");
-            Hoi4Sprites.Apply(portrait, Dir + "portrait.png");
+            var general = Hoi4Commanders.Get(army.Owner, army.General);
+            if (general != null && Hoi4UiAssets.Texture(general.Portrait, optional: true) is Texture2D face)
+                portrait.style.backgroundImage = new StyleBackground(face);
+            else Hoi4Sprites.Apply(portrait, Dir + "portrait.png");
             card.Add(portrait);
 
             var frame = new VisualElement { pickingMode = PickingMode.Ignore };

@@ -21,11 +21,13 @@ namespace Hoi4.UI
         static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>();
         static TextFontAsset font;
         static bool fontTried;
+        static readonly Dictionary<string, Texture2D> greys = new Dictionary<string, Texture2D>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
             textures.Clear();
+            greys.Clear();
             font = null;
             fontTried = false;
         }
@@ -48,6 +50,28 @@ namespace Hoi4.UI
             else if (!optional) ArchonLogger.LogWarning($"Hoi4UiAssets: missing {path} (run Tools/hoi4_convert.py)", "game_ui");
             textures[relativePath] = t;
             return t;
+        }
+
+        /// <summary>A greyscale copy of a picture (HOI4 greys out what can't be picked: portraits, icons), or null.</summary>
+        public static Texture2D Grey(string relativePath)
+        {
+            if (greys.TryGetValue(relativePath, out var g) && g != null) return g;
+            var src = Texture(relativePath, optional: true);
+            if (src == null) return null;
+            var px = src.GetPixels32();
+            for (int i = 0; i < px.Length; i++)
+            {
+                byte l = (byte)Mathf.Clamp(px[i].r * 0.30f + px[i].g * 0.59f + px[i].b * 0.11f, 0f, 255f);
+                px[i] = new Color32(l, l, l, px[i].a);
+            }
+            g = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false)
+            {
+                name = "Hoi4UiGrey_" + relativePath, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
+            };
+            g.SetPixels32(px);
+            g.Apply(false, true);
+            greys[relativePath] = g;
+            return g;
         }
 
         /// <summary>The UI font (Oswald, like the map labels) as an SDF font asset, or null to use the default font.</summary>

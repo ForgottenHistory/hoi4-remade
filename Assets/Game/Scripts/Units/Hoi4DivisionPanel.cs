@@ -23,7 +23,7 @@ namespace Hoi4.Units
         UIDocument document;
         VisualElement panel, badge;
         Label hover;                                  // the hint over a division of the list
-        readonly object badgeHover = new object();
+        readonly object badgeHover = new object(), pickerHover = new object();
         bool dirty;
         int trainingVersion = -1, attritionVersion = -1; // the cards show exercises' and supply's attrition: redrawn when either changes
 
@@ -189,6 +189,8 @@ namespace Hoi4.Units
             if (Hoi4Armies.Instance != null) Hoi4Armies.Instance.Changed -= OnChanged;
             Hoi4UiHover.Remove(this);
             Hoi4UiHover.Remove(badgeHover);
+            Hoi4UiHover.Remove(pickerHover);
+            Hoi4CommanderPicker.Close();
         }
 
         void Update()
@@ -196,6 +198,7 @@ namespace Hoi4.Units
             if (panel == null) return;
             Hoi4UiHover.Report(this, panel); // the wheel scrolls the list, not the map zoom
             Hoi4UiHover.Report(badgeHover, badge);
+            Hoi4UiHover.Report(pickerHover, Hoi4CommanderPicker.Window);
             if (trainingVersion != Hoi4Training.Version || attritionVersion != Hoi4.Supply.Hoi4Supply.AttritionVersion)
             {
                 trainingVersion = Hoi4Training.Version;

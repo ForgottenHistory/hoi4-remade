@@ -1,0 +1,85 @@
+/* HOI4's commander picker: armyleaderwindow and armyleaderentry in interface/unitleaderwindow.gui
+   (Hoi4CommanderPicker; prototype Tools/prototypes/armies/render_leader_select.py) */
+
+/* 550 x 590 in the gui, but HOI4 draws its whole background (607 tall) and places the bottom buttons from it */
+.cp-window { position: absolute; left: 540px; top: 80px; width: 550px; height: 607px; overflow: hidden; }
+/* the window's parts and the entries' parts are placed by the gui's positions; the list scrolls (its
+   viewport and scroller keep Unity's own layout) */
+.cp-window > *, .cp-entry > *, .cp-sort > *, .cp-details > *, .cp-promote > *, .cp-officers > *, .cp-unassign > * {
+    position: absolute; margin: 0; padding: 0;
+}
+.cp-bg { left: 0; top: 0; width: 550px; height: 607px; }
+.cp-drag { left: 0; top: 0; width: 320px; height: 36px; }
+
+/* header_text (20, 9) hoi_20bs; show_assigned_text right-aligned in (325, 10, 140); its checkbox (470, 5) */
+.cp-title { left: 20px; top: 5px; width: 300px; height: 28px; font-size: 19px; -unity-font-style: bold; -unity-text-align: middle-left; color: var(--hoi4-text); white-space: nowrap; }
+.cp-show-active { left: 325px; top: 6px; width: 140px; height: 26px; font-size: 17px; -unity-font-style: bold; -unity-text-align: middle-right; color: var(--hoi4-text); }
+.cp-check { left: 470px; top: 5px; width: 34px; height: 30px; }
+.cp-close { left: 512px; top: 4px; width: 32px; height: 33px; }
+
+/* the sort row at y 39 */
+.cp-sort { top: 39px; width: 29px; height: 29px; }
+.cp-sort-skill { left: 16px; }
+.cp-sort-advisor { left: 42px; }
+.cp-sort-name { left: 95px; width: 83px; }
+.cp-sort-attack { left: 323px; }
+.cp-sort-defense { left: 349px; }
+.cp-sort-planning { left: 375px; }
+.cp-sort-logistics { left: 401px; }
+.cp-sort-capacity { left: 440px; width: 83px; }
+.cp-sort-text { left: 0; top: 0; width: 83px; height: 29px; font-size: 15px; -unity-font-style: bold; -unity-text-align: middle-center; color: var(--hoi4-text); }
+
+/* leader_view_search (201, 44), in the background's box (the magnifier is drawn in it) */
+.cp-search { left: 199px; top: 42px; width: 118px; height: 24px; }
+.cp-search > .unity-base-text-field__input {
+    position: relative; background-color: rgba(0, 0, 0, 0); border-width: 0; color: var(--hoi4-text);
+    font-size: 17px; -unity-font-style: bold; padding: 0 3px; margin: 0; height: 24px;
+}
+.cp-search-hint { left: 204px; top: 42px; width: 110px; height: 24px; font-size: 17px; -unity-font-style: bold; -unity-text-align: middle-left; color: var(--hoi4-text); }
+
+/* leaders (0, 60), margin 14 / 22: the list from y 74 to 545; entries at x 13 */
+.cp-list { left: 13px; top: 74px; width: 532px; height: 471px; }
+.cp-entry { position: relative; left: 0; width: 510px; height: 98px; flex-shrink: 0; margin: 0; }
+.cp-pickable:hover { -unity-background-image-tint-color: rgb(255, 250, 235); }
+.cp-pickable:hover > .cp-portrait { -unity-background-image-tint-color: rgb(255, 255, 255); }
+
+/* the skill (1, 19) 50 wide, hoi_30header; the advisor paper (3, 45) and its icon centred at (28, 70); the
+   Officer Corps button (13, 65) */
+.cp-skill { left: 1px; top: 12px; width: 50px; height: 36px; font-size: 30px; -unity-font-style: bold; -unity-text-align: middle-center; color: rgb(232, 222, 205); }
+.cp-unavailable > .cp-skill { color: rgb(228, 228, 228); }
+.cp-paper { left: 3px; top: 45px; width: 49px; height: 49px; }
+.cp-advisor { left: 14px; top: 56px; width: 28px; height: 28px; }
+.cp-officer-corps { left: 13px; top: 65px; width: 28px; height: 28px; }
+
+/* leader_button (56, 5) at 0.42 under the clip (55, 0) */
+.cp-portrait { left: 56px; top: 5px; width: 65px; height: 88px; -unity-background-image-tint-color: rgb(235, 235, 235); }
+.cp-clip { left: 55px; top: 0; width: 16px; height: 29px; }
+
+/* title (128, 12) and name (128, 30): HOI4's typewriter, here the UI font in dark ink like our other papers; traits_grid (126, 60), 24 apart */
+.cp-type { left: 128px; width: 185px; height: 20px; font-size: 16px; color: rgb(40, 32, 22); white-space: nowrap; overflow: hidden; }
+.cp-rank { top: 10px; }
+.cp-name { top: 28px; }
+.cp-unavailable > .cp-type { color: rgb(70, 70, 68); }
+.cp-trait { top: 60px; width: 23px; height: 33px; }
+
+/* skill_container: the icons at y 10 / 11, the values (hoi_16mbs) at y 29, 30 wide */
+.cp-stat-icon { width: 27px; height: 25px; }
+.cp-stat { top: 29px; width: 30px; height: 18px; font-size: 15px; -unity-font-style: bold; -unity-text-align: middle-center; color: rgb(32, 26, 18); }
+.cp-unavailable > .cp-stat { color: rgb(70, 70, 68); }
+
+/* divisions_count (424, 17), 85 wide, centred */
+.cp-capacity { left: 424px; top: 14px; width: 85px; height: 26px; font-size: 18px; -unity-font-style: bold; -unity-text-align: middle-center; color: var(--hoi4-text); }
+/* the light numbers on the paper: outlined, as HOI4's hoi_30header / hoi_18mbs */
+.cp-outlined { -unity-text-outline-width: 1px; -unity-text-outline-color: rgb(0, 0, 0); text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.9); }
+
+/* traits_btn (318, 56) and promote_btn (414, 56): GFX_leader_selection_button 90 x 31 */
+.cp-details { left: 318px; top: 56px; width: 90px; height: 31px; }
+.cp-promote { left: 414px; top: 56px; width: 90px; height: 31px; }
+.cp-button-text { left: 0; top: 0; width: 100%; height: 100%; font-size: 16px; -unity-font-style: bold; -unity-text-align: middle-center; color: var(--hoi4-text); }
+
+/* bottom: show_divisional_commanders_button (261 x 34) and no_leader_button (221 x 36), centred in the background's bottom band (y 553 to 595) */
+.cp-officers { left: 15px; top: 557px; width: 261px; height: 34px; }
+.cp-unassign { left: 300px; top: 556px; width: 221px; height: 36px; }
+.cp-off { -unity-background-image-tint-color: rgb(150, 150, 150); }
+.cp-off > .cp-button-text { color: rgb(160, 160, 155); }
+.cp-officers > .cp-button-text, .cp-unassign > .cp-button-text { font-size: 17px; }

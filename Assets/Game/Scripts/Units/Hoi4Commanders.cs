@@ -3,6 +3,8 @@ using Core;
 using Core.Loaders;
 using Core.Modding;
 using Newtonsoft.Json.Linq;
+using Hoi4.Scripts;
+using Scripting;
 
 namespace Hoi4.Units
 {
@@ -14,6 +16,8 @@ namespace Hoi4.Units
         public int Skill, Attack, Defense, Planning, Logistics;
         public string[] Traits;
         public bool HasPortrait;
+        public string AdvisorSlot, AdvisorLedger;   // their advisor role ("theorist", "army"), null: none
+        public bool HasVisible;                     // the role has a visible trigger (Hoi4Commanders.Visible)
 
         /// <summary>The portrait under the data directory: the commander's own, else HOI4's unknown leader.</summary>
         public string Portrait => HasPortrait ? $"gfx/leaders/army/{Id}.png"
@@ -22,8 +26,8 @@ namespace Hoi4.Units
 
     /// <summary>
     /// GAME: each country's land commanders at the 1936 start (common/hoi4_commanders.json5, written by the
-    /// converter from the characters its history recruits). Static data: who leads what is the armies' business
-    /// (Hoi4Armies: an army group's field marshal).
+    /// converter from the characters its history recruits). Static data: who leads what, and who was promoted, is
+    /// the armies' business (Hoi4Armies: an army's general, an army group's field marshal, IsFieldMarshal).
     /// </summary>
     public static class Hoi4Commanders
     {
@@ -31,8 +35,42 @@ namespace Hoi4.Units
         static Dictionary<string, List<Hoi4Commander>> byTag;
         static readonly List<Hoi4Commander> None = new List<Hoi4Commander>();
 
+        const string ScriptFile = "common/hoi4_commanders.lua";
+        static Dictionary<string, ScriptFunctionRef> visible;   // "TAG:id": the role's visible trigger
+
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() => byTag = null;
+        static void Reset() { byTag = null; visible = null; }
+
+        /// <summary>Whether the commander is there for the country: their role's visible trigger (HOI4's gate on some
+        /// characters, e.g. August von Mackensen only while Germany is neutral). True while the scripts aren't loaded.</summary>
+        public static bool Visible(ushort country, Hoi4Commander c)
+        {
+            if (c == null || !c.HasVisible) return true;
+            LoadScripts();
+            if (visible == null) return true;
+            var gs = Engine.ArchonEngine.Instance?.GameState;
+            string tag = gs?.Countries.GetCountryTag(country);
+            return !visible.TryGetValue(tag + ":" + c.Id, out var fn) || Hoi4Script.Test(fn, country);
+        }
+
+        static void LoadScripts()
+        {
+            if (visible != null || Hoi4.Events.Hoi4Events.Instance == null || !Hoi4.Events.Hoi4Events.Instance.IsReady) return;
+            visible = new Dictionary<string, ScriptFunctionRef>();
+            string path = DataFileResolver.Resolve(ScriptFile);
+            if (!System.IO.File.Exists(path))
+            {
+                ArchonLogger.LogWarning($"Hoi4Commanders: no {ScriptFile} (run Tools/hoi4_convert.py), every commander shown", "game_units");
+                return;
+            }
+            var engine = Hoi4Script.Engine;
+            engine.SetFunction("commander", (ref ScriptCall call) =>
+            {
+                var t = call.Table(0);
+                visible[t.String("tag") + ":" + t.String("id")] = t.Function("visible");
+            });
+            engine.RunFile(path);
+        }
 
         /// <summary>The country's commanders (by tag), in its history's order.</summary>
         public static IReadOnlyList<Hoi4Commander> Of(string tag)
@@ -76,6 +114,8 @@ namespace Hoi4.Units
                             Planning = (int?)t["planning"] ?? 1, Logistics = (int?)t["logistics"] ?? 1,
                             Traits = t["traits"]?.ToObject<string[]>() ?? System.Array.Empty<string>(),
                             HasPortrait = (bool?)t["portrait"] ?? false,
+                            AdvisorSlot = (string)t["advisor"]?["slot"], AdvisorLedger = (string)t["advisor"]?["ledger"],
+                            HasVisible = (bool?)t["visible"] ?? false,
                         });
                 byTag[p.Name] = list;
             }

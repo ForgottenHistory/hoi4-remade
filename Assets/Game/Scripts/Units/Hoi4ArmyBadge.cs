@@ -77,7 +77,7 @@ namespace Hoi4.Units
 
             if (isGroup)
             {
-                Part(badge, "ab-group-shield", Dir + "group_shield.png");
+                Part(badge, "ab-group-shield", Dir + "group_shield.png").style.unityBackgroundImageTintColor = Hoi4Armies.GroupColor(group, 0.85f);
                 Text(badge, "ab-shield-text ab-group-shield-text", group.Armies.Count.ToString());
                 Part(badge, "ab-group-count-bg", Dir + "badge_group_count.png");
                 Text(badge, "ab-count", group.Armies.Count.ToString());
@@ -113,9 +113,17 @@ namespace Hoi4.Units
             close.AddToClassList("hoi4-button");
             close.RegisterCallback<ClickEvent>(_ => selection.Clear());
 
-            // the leader: an army group's field marshal; armies have no generals yet
-            var leader = isGroup ? Hoi4Commanders.Get(group.Owner, group.Marshal) : null;
-            var portrait = Part(badge, "ab-portrait");
+            // the leader: an army group's field marshal, an army's general; the portrait opens the commander picker
+            ushort leaderOwner = isGroup ? group.Owner : army.Owner;
+            var leader = Hoi4Commanders.Get(leaderOwner, isGroup ? group.Marshal : army.General);
+            var portrait = Part(badge, "ab-portrait", pick: leaderOwner == Hoi4Armies.Player);
+            if (leaderOwner == Hoi4Armies.Player)
+            {
+                portrait.AddToClassList("hoi4-button");
+                var forArmy = isGroup ? null : army;
+                var forGroup = group;
+                portrait.RegisterCallback<ClickEvent>(evt => Hoi4CommanderPicker.Open(badge.parent, forArmy, isGroup ? forGroup : null));
+            }
             var tex = Hoi4UiAssets.Texture(leader != null ? leader.Portrait : "gfx/leaders/army/unknown.png", optional: true);
             if (tex != null) portrait.style.backgroundImage = new StyleBackground(tex);
             Part(badge, "ab-portrait-frame", Dir + (isGroup ? "badge_group_frame.png" : "badge_frame.png"));
@@ -127,14 +135,14 @@ namespace Hoi4.Units
             else
             {
                 string ink = isGroup ? "ab-ink" : null;
-                Text(badge, "ab-rank " + ink, Hoi4Text.Get(leader.FieldMarshal ? "rank4" : "rank3"));
+                Text(badge, "ab-rank " + ink, Hoi4Text.Get(armies.IsFieldMarshal(leaderOwner, leader) ? "rank4" : "rank3"));
                 Text(badge, "ab-leader " + ink, leader.Name);
                 Part(badge, "ab-skill-bg", Dir + "skill_bg.png");
-                Text(badge, "ab-skill", leader.Skill.ToString());
-                Stat(badge, "attack", 219, 39, leader.Attack, ink);
-                Stat(badge, "defense", 237, 38, leader.Defense, ink);
-                Stat(badge, "planning", 255, 39, leader.Planning, ink);
-                Stat(badge, "logistics", 272, 39, leader.Logistics, ink);
+                Text(badge, "ab-skill", armies.Effective(leaderOwner, leader, leader.Skill).ToString());
+                Stat(badge, "attack", 219, 39, armies.Effective(leaderOwner, leader, leader.Attack), ink);
+                Stat(badge, "defense", 237, 38, armies.Effective(leaderOwner, leader, leader.Defense), ink);
+                Stat(badge, "planning", 255, 39, armies.Effective(leaderOwner, leader, leader.Planning), ink);
+                Stat(badge, "logistics", 272, 39, armies.Effective(leaderOwner, leader, leader.Logistics), ink);
             }
 
             // organisation and strength (the averages), then the division types

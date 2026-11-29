@@ -239,6 +239,54 @@ namespace Hoi4.Units
         public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); GroupId = r.ReadInt32(); ArmyIds = ArmyGroupIo.Read(r); }
     }
 
+    /// <summary>Put a commander at the head of an army or army group (Hoi4CommanderPicker), or none (null). An army
+    /// group takes a field marshal only.</summary>
+    public sealed class AssignCommanderCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public int ArmyId, GroupId;          // one of them
+        public string CommanderId;
+
+        public override bool Validate(GameState gameState)
+        {
+            var armies = Hoi4Armies.Instance;
+            if (armies == null) return false;
+            if (GroupId != 0 ? armies.Group(GroupId)?.Owner != CountryId : armies.Get(ArmyId)?.Owner != CountryId) return false;
+            if (CommanderId == null) return true;
+            var c = Hoi4Commanders.Get(CountryId, CommanderId);
+            return c != null && (GroupId == 0 || armies.IsFieldMarshal(CountryId, c));
+        }
+
+        public override void Execute(GameState gameState) => Hoi4Armies.Instance.AssignCommander(CountryId, ArmyId, GroupId, CommanderId);
+        public override void Undo(GameState gameState) { }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(ArmyId); w.Write(GroupId); w.Write(CommanderId ?? ""); }
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); ArmyId = r.ReadInt32(); GroupId = r.ReadInt32();
+            CommanderId = r.ReadString();
+            if (CommanderId.Length == 0) CommanderId = null;
+        }
+    }
+
+    /// <summary>Promote a general to field marshal (the commander picker's Promote). HOI4 charges 40 command power
+    /// (PROMOTE_LEADER_CP_COST); there is no command power yet.</summary>
+    public sealed class PromoteCommanderCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public string CommanderId;
+
+        public override bool Validate(GameState gameState)
+        {
+            var c = Hoi4Commanders.Get(CountryId, CommanderId);
+            return c != null && Hoi4Armies.Instance != null && !Hoi4Armies.Instance.IsFieldMarshal(CountryId, c);
+        }
+
+        public override void Execute(GameState gameState) => Hoi4Armies.Instance.Promote(CountryId, CommanderId, gameState.Time.CurrentTick);
+        public override void Undo(GameState gameState) { }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(CommanderId ?? ""); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); CommanderId = r.ReadString(); }
+    }
+
     /// <summary>Take an army out of its army group (the army header's unassign button).</summary>
     public sealed class RemoveFromArmyGroupCommand : BaseCommand
     {
