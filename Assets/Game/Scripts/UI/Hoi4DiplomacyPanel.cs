@@ -207,7 +207,7 @@ namespace Hoi4.UI
         void Refresh()
         {
             string tag = gameState.Countries.GetCountryTag(target);
-            Hoi4Sprites.Apply(flag, string.IsNullOrEmpty(tag) ? null : FlagDir + tag + ".png");
+            Hoi4Sprites.Apply(flag, Hoi4Flags.Path(FlagDir, tag));
             country.text = CountryName(tag);
 
             var diplomacy = gameState.Diplomacy;

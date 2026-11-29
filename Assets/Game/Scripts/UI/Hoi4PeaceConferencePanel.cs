@@ -172,7 +172,7 @@ namespace Hoi4.UI
             title.text = $"TREATY OF {CapitalName(loser).ToUpperInvariant()}";
             loserName.text = CountryName(loser);
             loserStates.text = c.States.Count.ToString();
-            Hoi4Sprites.Apply(loserFlag, FlagDir + loser + ".png");
+            Hoi4Sprites.Apply(loserFlag, Hoi4Flags.Path(FlagDir, loser));
             BuildCards();
             Shader.SetGlobalColor(PeaceGlowId, CountryColor(c.Loser));
             Shader.SetGlobalFloat(HideOccupationId, 1f);   // the loser in its own colour, as in HOI4
@@ -308,7 +308,7 @@ namespace Hoi4.UI
                 var frame = Hoi4Sprites.Make("pc-flag-frame", "pc-victor-flag-frame");
                 var flag = new VisualElement { pickingMode = PickingMode.Ignore };
                 flag.AddToClassList("pc-flag");
-                Hoi4Sprites.Apply(flag, FlagDir + Tag(w.Country) + ".png");
+                Hoi4Sprites.Apply(flag, Hoi4Flags.Path(FlagDir, Tag(w.Country)));
                 frame.Add(flag);
                 head.Add(frame);
                 head.Add(Text(CountryName(Tag(w.Country)), "pc-victor-name"));

@@ -168,12 +168,15 @@ def masked_flag(hoi4: Path, sprites, name, tag, ideology):
     if mask is None or fpath is None:
         return None
     w, h = mask.size
-    img = Image.new("RGBA", (w, h))
+    # an overlay larger than the mask frames it, at its own size, centred on the flag (GFX_flag_small: a 20x17 flag
+    # in a 26x21 black frame); one of the same size or smaller covers it
+    ow, oh = overlay.size if overlay is not None and overlay.width >= w and overlay.height >= h else (w, h)
+    img = Image.new("RGBA", (ow, oh))
     f = Image.open(fpath).convert("RGBA").resize((w, h), Image.LANCZOS)
     f.putalpha(mask.getchannel("A"))
-    img.alpha_composite(f)
+    img.alpha_composite(f, ((ow - w) // 2, (oh - h) // 2))
     if overlay is not None:
-        img.alpha_composite(overlay.resize((w, h), Image.LANCZOS))
+        img.alpha_composite(overlay if overlay.size == (ow, oh) else overlay.resize((ow, oh), Image.LANCZOS))
     return img
 
 

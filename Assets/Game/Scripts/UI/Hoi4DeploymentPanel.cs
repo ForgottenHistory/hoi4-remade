@@ -155,7 +155,7 @@ namespace Hoi4.UI
             Hoi4Deployment.Instance.Changed += c => { if (c == shownCountry) dirty = true; };
             // selecting units closes the screen (the division panel takes the left side), as in HOI4
             while (Hoi4UnitSelection.Instance == null) yield return null;
-            Hoi4UnitSelection.Instance.Changed += () => { if (open && Hoi4UnitSelection.Instance.Selected.Count > 0) Close(); };
+
         }
 
         static ushort Player
@@ -266,10 +266,7 @@ namespace Hoi4.UI
             Engine.ArchonEngine.Instance?.ProvinceSelector?.ClearSelection();
             if (Hoi4.Units.Hoi4UnitSelection.Instance != null) Hoi4.Units.Hoi4UnitSelection.Instance.Clear(); // and the divisions
             if (Hoi4DiplomacyPanel.IsOpen) Hoi4DiplomacyPanel.Instance.Close(); // back to the map mode before diplomacy
-            if (Hoi4ProductionPanel.IsOpen) Hoi4ProductionPanel.Instance.Toggle(); // they share the left side
-            if (Hoi4ConstructionPanel.IsOpen) Hoi4ConstructionPanel.Instance.Close();
-            if (Hoi4ResearchPanel.IsOpen) Hoi4ResearchPanel.Instance.Close();
-            if (Hoi4PoliticsPanel.IsOpen) Hoi4PoliticsPanel.Instance.Close();
+            Hoi4LeftPanels.CloseAll(); // they share the left side
             open = true;
             root.style.display = DisplayStyle.Flex;
             Hoi4UnitSelection.Instance?.Clear(); // the division panel would sit over the screen

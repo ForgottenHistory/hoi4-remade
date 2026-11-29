@@ -34,6 +34,11 @@
         <ui:VisualElement name="step-5" class="spr hoi4-button tb-step tb-step-5" picking-mode="Position" />
         <ui:Label name="date" class="tb-label right tb-date" picking-mode="Ignore" />
 
+        <ui:VisualElement name="decisions-button" class="spr hoi4-button tb-decisions" picking-mode="Position" />
+        <ui:VisualElement name="decisions-timeout-bg" class="spr tb-decisions-timeout-bg" picking-mode="Ignore" />
+        <ui:Label name="decisions-timeout" class="tb-label center tb-decisions-count tb-decisions-timeout" picking-mode="Ignore" />
+        <ui:VisualElement name="decisions-take-bg" class="spr tb-decisions-take-bg" picking-mode="Ignore" />
+        <ui:Label name="decisions-take" class="tb-label center tb-decisions-count tb-decisions-take" picking-mode="Ignore" />
         <ui:VisualElement name="research-button" class="spr hoi4-button tb-research" picking-mode="Position" />
         <ui:VisualElement name="construction-button" class="spr hoi4-button tb-construction" picking-mode="Position" />
         <ui:VisualElement name="production-button" class="spr hoi4-button tb-production" picking-mode="Position" />

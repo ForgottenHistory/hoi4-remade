@@ -454,11 +454,7 @@ namespace Hoi4.UI
             Engine.ArchonEngine.Instance?.ProvinceSelector?.ClearSelection();
             if (Hoi4.Units.Hoi4UnitSelection.Instance != null) Hoi4.Units.Hoi4UnitSelection.Instance.Clear(); // and the divisions
             if (Hoi4DiplomacyPanel.IsOpen) Hoi4DiplomacyPanel.Instance.Close(); // back to the map mode before diplomacy
-            if (Hoi4ProductionPanel.IsOpen) Hoi4ProductionPanel.Instance.Toggle();
-            if (Hoi4DeploymentPanel.IsOpen) Hoi4DeploymentPanel.Instance.Close(); // they share the left side
-            if (Hoi4ResearchPanel.IsOpen) Hoi4ResearchPanel.Instance.Close();
-            if (Hoi4PoliticsPanel.IsOpen) Hoi4PoliticsPanel.Instance.Close();
-            if (Hoi4DiplomacyPanel.IsOpen) Hoi4DiplomacyPanel.Instance?.Close(); // construction takes the map
+            Hoi4LeftPanels.CloseAll(); // they share the left side
             open = true;
             panel.style.display = DisplayStyle.Flex;
             if (Hoi4.Units.Hoi4UnitCounters.Instance != null) Hoi4.Units.Hoi4UnitCounters.Instance.Hidden = true;

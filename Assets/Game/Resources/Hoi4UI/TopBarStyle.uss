@@ -65,6 +65,15 @@
 .tb-threat-value { right: 47px; top: 73px; width: 55px; }
 
 /* menu buttons (topbar.gui): research, construction, production and deployment open their screens; frame 1 while open */
+/* decisionview_button (126, 35) with its counters: decisionview_amount_timeout (waiting events, missions running
+   out: red GFX_topbar_alert_bg) and decisionview_amount_to_take (decisions that can be taken) */
+.tb-decisions { --sprite: "gfx/interface/decisions/topbar_button_0.png"; left: 126px; top: 35px; width: 55px; height: 41px; }
+.tb-decisions.open { --sprite: "gfx/interface/decisions/topbar_button_1.png"; }
+.tb-decisions-timeout-bg { --sprite: "gfx/interface/decisions/alert_bg_1.png"; left: 130px; top: 39px; width: 17px; height: 17px; }
+.tb-decisions-take-bg { --sprite: "gfx/interface/decisions/alert_bg_0.png"; left: 131px; top: 55px; width: 17px; height: 17px; }
+.tb-decisions-count { width: 20px; height: 17px; font-size: 12px; -unity-font-style: bold; }
+.tb-decisions-timeout { left: 128px; top: 39px; }
+.tb-decisions-take { left: 129px; top: 55px; }
 .tb-research { --sprite: "gfx/interface/topbar/technology_button_0.png"; left: 236px; top: 35px; width: 55px; height: 41px; }
 .tb-research.open { --sprite: "gfx/interface/topbar/technology_button_1.png"; }
 .tb-construction { --sprite: "gfx/interface/topbar/construction_button_0.png"; left: 401px; top: 35px; width: 55px; height: 41px; }

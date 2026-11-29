@@ -67,7 +67,11 @@ namespace Hoi4.Units
             go.AddComponent<Hoi4UnitSelection>();
         }
 
-        void Awake() => Instance = this;
+        void Awake()
+        {
+            Instance = this;
+            Hoi4.UI.Hoi4LeftPanels.Watch(this);   // selecting divisions closes the left-side screens
+        }
 
         void OnDestroy()
         {

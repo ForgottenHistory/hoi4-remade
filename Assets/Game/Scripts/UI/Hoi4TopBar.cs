@@ -45,6 +45,9 @@ namespace Hoi4.UI
         UIDocument document;
         VisualElement bar, flag, pill, productionButton, constructionButton, deploymentButton, researchButton;
         Label politicalPower, stability, warSupport, manpower, date;
+        VisualElement decisionsButton, decisionsTimeoutBg, decisionsTakeBg;
+        Label decisionsTimeout, decisionsTake;
+        int shownTimeout = -1, shownTake = -1;
         int shownStability = -1, shownWarSupport = -1;
         // world tension: the globe's ten stages, its percent, and the glow played once when tension rises
         const string TensionDir = "gfx/interface/topbar/";
@@ -149,6 +152,12 @@ namespace Hoi4.UI
             constructionButton.RegisterCallback<ClickEvent>(_ => Hoi4ConstructionPanel.Instance?.Toggle());
             deploymentButton = bar.Q("deployment-button");
             deploymentButton.RegisterCallback<ClickEvent>(_ => Hoi4DeploymentPanel.Instance?.Toggle());
+            decisionsButton = bar.Q("decisions-button");
+            decisionsButton.RegisterCallback<ClickEvent>(_ => Hoi4DecisionPanel.Instance?.Toggle());
+            decisionsTimeout = bar.Q<Label>("decisions-timeout");
+            decisionsTake = bar.Q<Label>("decisions-take");
+            decisionsTimeoutBg = bar.Q("decisions-timeout-bg");
+            decisionsTakeBg = bar.Q("decisions-take-bg");
             researchButton = bar.Q("research-button");
             researchButton.RegisterCallback<ClickEvent>(_ => Hoi4ResearchPanel.Instance?.Toggle());
             bar.Q("speed-down").RegisterCallback<ClickEvent>(_ => StepSpeed(-1));
@@ -158,6 +167,28 @@ namespace Hoi4.UI
                 steps[i] = bar.Q($"step-{i + 1}");
                 int level = i;
                 steps[i].RegisterCallback<ClickEvent>(_ => SetLevel(level));
+            }
+        }
+
+        /// <summary>Decisions button: pressed while the panel is open; its counters (Hoi4DecisionPanel), each shown
+        /// only when above 0.</summary>
+        void UpdateDecisionsButton()
+        {
+            decisionsButton.EnableInClassList("open", Hoi4DecisionPanel.IsOpen);
+            int timeout = Hoi4DecisionPanel.TimedOut, take = Hoi4DecisionPanel.ToTake;
+            if (timeout != shownTimeout)
+            {
+                shownTimeout = timeout;
+                decisionsTimeout.text = timeout.ToString();
+                var d = timeout > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                decisionsTimeout.style.display = d; decisionsTimeoutBg.style.display = d;
+            }
+            if (take != shownTake)
+            {
+                shownTake = take;
+                decisionsTake.text = take.ToString();
+                var d = take > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                decisionsTake.style.display = d; decisionsTakeBg.style.display = d;
             }
         }
 
@@ -194,6 +225,7 @@ namespace Hoi4.UI
 
             if (shownCountry != player.PlayerCountryId) ShowCountry(player.PlayerCountryId);
             UpdateProductionButton();
+            UpdateDecisionsButton();
             int power = Hoi4.Modifiers.Hoi4PoliticalPower.Of(shownCountry).ToInt(); // live (Hoi4PoliticalPower)
             if (power != shownPower) { shownPower = power; politicalPower.text = power.ToString(); }
             var pools = Hoi4.Units.Hoi4Manpower.Instance;
@@ -263,7 +295,7 @@ namespace Hoi4.UI
             shownWarSupport = -1;
             shownPower = int.MinValue;
             string tag = gameState.Countries.GetCountryTag(country);
-            Hoi4Sprites.Apply(flag, string.IsNullOrEmpty(tag) ? null : $"{FlagDir}{tag}.png");
+            Hoi4Sprites.Apply(flag, Hoi4Flags.Path(FlagDir, tag));
             if (stats.TryGetValue(tag ?? "", out var s))
             {
                 stability.text = $"{Mathf.RoundToInt((float)s["stability"] * 100f)}%";

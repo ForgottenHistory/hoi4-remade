@@ -134,7 +134,7 @@ namespace Hoi4.UI
 
             // selecting divisions closes the screen, like the other left-side ones: their panel takes the left
             while (Hoi4.Units.Hoi4UnitSelection.Instance == null) yield return null;
-            Hoi4.Units.Hoi4UnitSelection.Instance.Changed += () => { if (open && Hoi4.Units.Hoi4UnitSelection.Instance.Selected.Count > 0) Close(); };
+
         }
 
         void OnDestroy()

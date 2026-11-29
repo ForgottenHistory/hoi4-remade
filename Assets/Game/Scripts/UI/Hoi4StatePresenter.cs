@@ -167,7 +167,7 @@ namespace Hoi4.UI
             if (string.IsNullOrEmpty(tag)) return;
             float fw = thin ? 47 : 52, fh = thin ? 32 : 38;
             var flag = Hoi4Sprites.Make();
-            Hoi4Sprites.Apply(flag, Dir + $"flags/{tag}.png");
+            Hoi4Sprites.Apply(flag, Hoi4Flags.Path(Dir + "flags/", tag));
             flag.style.left = (fw - 41) * 0.5f; flag.style.top = (fh - 26) * 0.5f;
             flag.style.width = 41; flag.style.height = 26;
             var frame = Hoi4Sprites.Make();
@@ -183,7 +183,7 @@ namespace Hoi4.UI
             host.Clear();
             if (string.IsNullOrEmpty(tag)) return;
             var flag = Hoi4Sprites.Make();
-            Hoi4Sprites.Apply(flag, Dir + $"flags/{tag}.png");
+            Hoi4Sprites.Apply(flag, Hoi4Flags.Path(Dir + "flags/", tag));
             flag.style.left = 0; flag.style.top = 0; flag.style.width = 20; flag.style.height = 13;
             host.Add(flag);
         }

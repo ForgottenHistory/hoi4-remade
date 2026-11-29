@@ -224,6 +224,7 @@ end
             Engine.SetFunction("clear_global_flag", (ref ScriptCall call) => { if (!Silent && call.String(0) != null) globalFlags.Remove(call.String(0)); });
             DescribeBindings();
             CountryBindings(countryType);
+            DynamicModifierBindings(countryType);
             StateBindings(stateType);
             if (!Engine.Run(Prelude, "prelude.lua"))
                 ArchonLogger.LogError($"Hoi4Script: the prelude failed: {Engine.LastError}", Channel);
@@ -293,6 +294,20 @@ end
         /// <summary>Test for a script of two scopes (an event's trigger: function(c, from)).</summary>
         public static bool Test(ScriptFunctionRef trigger, ushort country, ushort from) =>
             !trigger.IsValid || (IsReady && Engine.Call(trigger, Country(country), Country(from), out var r) && r.Truthy);
+
+        /// <summary>TestSure for a script of two scopes (a decision's cancel trigger: function(c, from)).</summary>
+        public static bool TestSure(ScriptFunctionRef trigger, ushort country, ushort from)
+        {
+            if (!trigger.IsValid || !IsReady) return false;
+            long before = Engine.MissingCalls;
+            return Test(trigger, country, from) && Engine.MissingCalls == before;
+        }
+
+        /// <summary>The countries that exist (own a state), by id.</summary>
+        public static IEnumerable<ushort> ExistingCountries()
+        {
+            foreach (var c in Existing()) yield return c.Id;
+        }
 
         /// <summary>Number for a script of two scopes (an event option's AI weight).</summary>
         public static double Number(ScriptFunctionRef function, ushort country, ushort from, double onError) =>

@@ -16,9 +16,11 @@ How Paradox script becomes Lua:
   add_political_power = 120 -> c:add_political_power(120). `no` is passed as false (c:has_war(false)), a comparison
   as the operator and the value (c:num_of_factories(">", 50)), a block as a table.
 - Scopes are objects: country("SOV"), state(64), s:owner(), c:capital(). ROOT is `c`.
-- AND / OR / NOT in the functions shown to the player (available, bypass...) are the calls all(...), any(...),
-  none(...): every line is evaluated, so the tooltip can tick or cross each one. Inside effects (an `if`'s limit,
-  an iterator's filter) they are Lua's own `and`, `or`, `not`.
+- AND / OR / NOT in `available`, the trigger shown to the player line by line, are the calls all(...), any(...),
+  none(...): every line is evaluated, so the tooltip can tick or cross each one. Everywhere else (every other
+  trigger, an `if`'s limit, an iterator's filter) they are Lua's own `and`, `or`, `not`, which stop at the first
+  line that decides: a trigger asked often must not evaluate expensive lines (loops over every country) for
+  nothing.
 - any_/all_ iterators take a function: c:any_owned_state(function(s) return s:is_coastal() end).
 - every_ iterators are loops: for _, s in ipairs(c:owned_states()) do ... end. With random_select_amount = N the
   loop runs over N random ones of those passing the limit:
@@ -92,6 +94,7 @@ def method(recv, name):
 
 class Ctx:
     """The scopes of the script being translated: (Lua expression, kind), the root first."""
+    sender_kind = "country"   # FROM's kind: a country (events, most decisions) or a state (state_target decisions)
 
     def __init__(self, stats, sender=None):
         self.stack = [("c", "country")]
@@ -256,7 +259,7 @@ def scope_of(key, ctx):
     word = ctx.scope_word(key) if key.upper() in ("ROOT", "THIS", "PREV", "FROM") else None
     if word:
         u = key.upper()
-        kind = ("country" if u == "FROM" else ctx.stack[0][1] if u == "ROOT" else ctx.kind if u == "THIS"
+        kind = (ctx.sender_kind if u == "FROM" else ctx.stack[0][1] if u == "ROOT" else ctx.kind if u == "THIS"
                 else ctx.stack[-2][1])
         return word, kind
     if key.isdigit():
@@ -287,7 +290,12 @@ def trig_list(items, ctx, shown):
             if isinstance(other, list):
                 args.append(combine("all", trig_list(other, ctx, shown), shown))
             ctx.stats["trigger"]["when"] += 1
-            out.append(Call("when", args))
+            if shown:
+                out.append(Call("when", args))
+            elif len(args) == 2:      # not limit, or then: then is evaluated only when the limit holds
+                out.append(Op("or", [Not(args[0]), args[1]]))
+            else:                     # (limit and then) or (not limit and otherwise)
+                out.append(Op("or", [Op("and", [args[0], args[1]]), Op("and", [Not(args[0]), args[2]])]))
             continue
         out.append(trig(k, op, v, ctx, shown))
     return out
@@ -534,11 +542,14 @@ def function_field(name, body_lines, ind, params="c"):
     return [f"{ind}{name} = function({params})"] + body_lines + [f"{ind}end,"]
 
 
-def trigger_field(name, items, stats, ind, sender=None):
-    """A trigger function: function(c) (events: function(c, from), FROM being the sender)."""
+def trigger_field(name, items, stats, ind, sender=None, shown=False):
+    """A trigger function: function(c) (events: function(c, from), FROM being the sender). shown: a trigger the
+    player sees line by line (available), written with all / any / none so a tooltip can tick each line; every
+    other trigger is Lua's and / or / not, which stop at the first line that decides (a visible trigger asked of
+    every country for every decision must not loop over all countries when its first line already says no)."""
     ctx = Ctx(stats, sender)
     params = "c, " + sender if sender else "c"
-    node = combine("all", trig_list(items, ctx, True), True)
+    node = combine("all", trig_list(items, ctx, shown), shown)
     line = f"{ind}{name} = function({params}) return {one_line(node)} end,"
     if len(line) <= WIDTH:
         return [line]
@@ -609,7 +620,7 @@ def focus_lines(block, stats, ind="  "):
             # empty `available` holds like a missing one
             if not v:
                 continue
-            out += trigger_field(FOCUS_TRIGGERS[k], v, stats, ind)
+            out += trigger_field(FOCUS_TRIGGERS[k], v, stats, ind, shown=k == "available")
         elif k in FOCUS_EFFECTS:
             out += function_field(FOCUS_EFFECTS[k], effects(v, Ctx(stats), ind + "  "), ind)
         elif k == "ai_will_do":

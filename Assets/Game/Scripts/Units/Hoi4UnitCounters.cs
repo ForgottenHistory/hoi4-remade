@@ -428,8 +428,9 @@ namespace Hoi4.Units
 
         Sprite Flag(string tag)
         {
-            if (!flags.TryGetValue(tag, out var s))
-                flags[tag] = s = LoadSprite($"gfx/counters/flags/{tag}.png");
+            string path = Hoi4.UI.Hoi4Flags.Path("gfx/counters/flags/", tag);   // the ruling party's (Hoi4Flags)
+            if (!flags.TryGetValue(path, out var s))
+                flags[path] = s = LoadSprite(path);
             return s;
         }
 

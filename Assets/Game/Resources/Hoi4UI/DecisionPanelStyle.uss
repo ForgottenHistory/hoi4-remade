@@ -1,0 +1,85 @@
+/* HOI4 events and decisions panel (interface/countrydecisionview.gui). Positions and sizes are HOI4's, in HOI4
+   pixels; sprites from gfx/interface/decisions/ (converter: write_decisions). The list's rows are made in code
+   (Hoi4DecisionPanel); their parts are placed absolutely inside a row of fixed height, as in the gui.
+   Prototype: Tools/prototypes/decisions/render_decisions.py */
+
+.dc-window { position: absolute; left: 0; top: 78px; bottom: 0; width: 550px; display: none; }
+.dc-bg {
+    --sprite: "gfx/interface/decisions/window_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.dc-header-bg { --sprite: "gfx/interface/decisions/header_bg.png"; left: 5px; top: 7px; width: 543px; height: 41px; }
+.dc-title { position: absolute; left: 45px; top: 10px; height: 34px; font-size: 22px; letter-spacing: 3px; }
+.dc-close { --sprite: "gfx/interface/decisions/close.png"; left: 507px; top: 9px; width: 32px; height: 33px; }
+
+/* decision_grid_container (5, 45), the grid at x 9: 502 wide */
+.dc-scroll { position: absolute; left: 5px; top: 45px; right: 4px; bottom: 10px; }
+.dc-list { padding-left: 9px; width: 520px; padding-bottom: 10px; }
+
+/* every row: its parts are absolutely placed inside */
+.dc-row { position: relative; width: 510px; flex-shrink: 0; }
+.dc-part { position: absolute; }
+.dc-text { position: absolute; margin: 0; padding: 0; font-size: 14px; color: rgb(242, 240, 230); white-space: nowrap; }
+.dc-ink { color: rgb(40, 32, 24); }
+.dc-gold { color: rgb(234, 197, 34); }
+.dc-red { color: rgb(209, 81, 66); }
+
+/* event_header (74 high) and event_item (33 high) */
+.dc-events { height: 74px; }
+.dc-event-header { --sprite: "gfx/interface/decisions/event_header.png"; left: 0; top: 0; width: 515px; height: 83px; }
+.dc-events-title { left: 35px; top: 24px; font-size: 20px; }
+.dc-popup { width: 28px; height: 23px; }
+.dc-popup-label { font-size: 14px; }
+.dc-event { height: 33px; }
+.dc-event-bg { --sprite: "gfx/interface/decisions/event_item.png"; left: -1px; top: 0; width: 512px; height: 33px; }
+.dc-event-bg:hover { -unity-background-image-tint-color: rgb(255, 245, 225); }
+.dc-event-type { left: 15px; top: 3px; width: 30px; height: 26px; }
+.dc-event-name { left: 50px; top: 7px; width: 300px; overflow: hidden; }
+.dc-event-days { left: 350px; top: 7px; width: 150px; -unity-text-align: upper-right; }
+
+/* category_header (58 high) */
+.dc-category { height: 58px; margin-top: 6px; }
+.dc-category-bg { --sprite: "gfx/interface/decisions/category_header.png"; left: -4px; top: 8px; width: 516px; height: 53px; }
+.dc-category-icon { left: 10px; top: 16px; width: 51px; height: 40px; }
+.dc-category-name { left: 74px; top: 24px; width: 365px; height: 24px; font-size: 17px; -unity-text-align: middle-center; }
+.dc-category-notify { left: 447px; top: 26px; width: 23px; height: 23px; }
+.dc-collapse { left: 475px; top: 25px; width: 24px; height: 25px; }
+
+/* decision_category_desc: the picture at (3, 3), the text beside it at x 125 (380 wide), else at x 14 (470 wide) */
+.dc-desc { margin-top: 4px; margin-bottom: 2px; min-height: 20px; }
+.dc-desc-bg {
+    --sprite: "gfx/interface/decisions/desc_bg.png"; left: 0; top: -1px; right: 0; bottom: 0;
+    -unity-slice-left: 16; -unity-slice-right: 16; -unity-slice-top: 16; -unity-slice-bottom: 16;
+}
+.dc-desc-picture { left: 3px; top: 3px; }
+.dc-desc-text {
+    position: relative; margin: 6px 14px 8px 14px; padding: 0; width: 470px; font-size: 13px;
+    color: rgb(242, 240, 230); white-space: normal;
+}
+.dc-desc-text.beside { margin-left: 125px; margin-top: 9px; width: 375px; }
+
+/* decision_item (41 high) */
+.dc-item { height: 41px; }
+.dc-item-bg { left: 0; top: 0; width: 512px; height: 40px; }
+.dc-progress-bg { --sprite: "gfx/interface/decisions/progress_bg.png"; left: 9px; top: 28px; width: 502px; height: 10px; }
+.dc-progress { left: 9px; top: 28px; height: 10px; }
+.dc-item-icon { }
+/* target_flag at (32, 17): GFX_flag_small2_not_masked at half size, over the icon's lower right */
+.dc-flag { left: 32px; top: 17px; width: 21px; height: 14px; }
+/* target_flag_frame at (30, 15), GFX_small_flag_frame_thin2 at half size: the flag's dark outline */
+.dc-flag-frame { left: 30px; top: 15px; width: 25px; height: 18px; }
+.dc-icon-value { font-size: 14px; }
+.dc-item-name { left: 63px; top: 2px; width: 330px; height: 32px; -unity-text-align: middle-left; overflow: hidden; }
+.dc-cost { left: 112px; top: 9px; width: 320px; -unity-text-align: upper-right; }
+.dc-cost-icon { --sprite: "gfx/interface/decisions/pol_power.png"; top: 9px; width: 20px; height: 20px; }
+.dc-notify { left: 437px; top: 7px; width: 23px; height: 23px; }
+.dc-select { left: 465px; top: 6px; width: 40px; height: 28px; }
+.dc-select.can:hover { -unity-background-image-tint-color: rgb(255, 255, 225); }
+.dc-timer { left: 479px; top: 1px; width: 26px; height: 28px; }
+.dc-timer-text { left: 405px; top: 9px; width: 70px; -unity-text-align: upper-right; }
+
+.dc-hover {
+    position: absolute; display: none; max-width: 380px; padding: 6px 9px;
+    background-color: rgba(16, 16, 14, 0.95); border-width: 1px; border-color: rgb(110, 100, 80);
+    color: rgb(242, 240, 230); font-size: 14px; white-space: normal;
+}

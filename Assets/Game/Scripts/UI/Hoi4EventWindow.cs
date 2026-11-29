@@ -15,7 +15,10 @@ namespace Hoi4.UI
     ///   on the stretched midsection, the picture with its paper clip and one button per option offered.
     /// - Hovering an option lists its effects (Hoi4Script.Describe, worded by Hoi4EffectText); clicking it answers
     ///   the event (ChooseEventOptionCommand).
-    /// - The window is dragged by its top. Minimise hides it: a tab under the top bar brings the minimised events back.
+    /// - The window is dragged by its top. Minimise hides it: the events and decisions panel lists every waiting
+    ///   event (Hoi4DecisionPanel), and clicking one there brings it back (ShowEvent).
+    /// - The panel's popup checkboxes: with event (or news) popups off, a new event of that kind waits there
+    ///   minimised instead of opening (EventPopups, NewsPopups; remembered per machine).
     /// News events show in the same window for now.
     /// </summary>
     public sealed class Hoi4EventWindow : MonoBehaviour
@@ -26,7 +29,7 @@ namespace Hoi4.UI
 
         UIDocument document;
         VisualElement layer, window, picture, options;
-        Label title, desc, restore, hover;
+        Label title, desc, hover;
         GameState gameState;
         long shown = -1;                              // the open event on screen
         readonly HashSet<long> minimised = new HashSet<long>();
@@ -94,7 +97,6 @@ namespace Hoi4.UI
             desc = layer.Q<Label>("ev-desc");
             picture = layer.Q("ev-picture");
             options = layer.Q("ev-options");
-            restore = layer.Q<Label>("ev-restore");
             hover = layer.Q<Label>("ev-hover");
             title.enableRichText = desc.enableRichText = hover.enableRichText = true;
 
@@ -103,7 +105,6 @@ namespace Hoi4.UI
                 if (shown >= 0) minimised.Add(shown);
                 Refresh();
             });
-            restore.RegisterCallback<ClickEvent>(_ => { minimised.Clear(); Refresh(); });
             var top = layer.Q("ev-top");
             top.RegisterCallback<PointerDownEvent>(e =>
             {
@@ -134,22 +135,50 @@ namespace Hoi4.UI
             }
         }
 
-        /// <summary>Show the oldest open event that is not minimised (nothing when there is none).</summary>
+        const string EventPopupsKey = "Hoi4.EventPopups", NewsPopupsKey = "Hoi4.NewsPopups";
+
+        /// <summary>Whether new events (not news) open the window; off: they wait in the decisions panel.</summary>
+        public static bool EventPopups
+        {
+            get => PlayerPrefs.GetInt(EventPopupsKey, 1) != 0;
+            set => PlayerPrefs.SetInt(EventPopupsKey, value ? 1 : 0);
+        }
+
+        /// <summary>The same for news events.</summary>
+        public static bool NewsPopups
+        {
+            get => PlayerPrefs.GetInt(NewsPopupsKey, 1) != 0;
+            set => PlayerPrefs.SetInt(NewsPopupsKey, value ? 1 : 0);
+        }
+
+        readonly HashSet<long> seen = new HashSet<long>();
+        long wanted = -1;                            // asked for from the decisions panel: shown first
+
+        /// <summary>Bring a waiting event to the screen (the decisions panel's event list).</summary>
+        public void ShowEvent(long id)
+        {
+            minimised.Remove(id);
+            wanted = id;
+            Refresh();
+        }
+
+        /// <summary>Show the wanted or else the oldest open event that is not minimised (nothing when there is none).
+        /// A new event whose kind has its popups off starts minimised.</summary>
         void Refresh()
         {
             if (window == null) return;
             var events = Hoi4Events.Instance;
             OpenEvent next = null;
-            int hidden = 0;
             minimised.RemoveWhere(id => events.OpenById(id) == null);
+            seen.RemoveWhere(id => events.OpenById(id) == null);
             foreach (var o in events.Open)
             {
                 if (o.Country != Player) continue;
-                if (minimised.Contains(o.Id)) { hidden++; continue; }
-                if (next == null) next = o;
+                if (seen.Add(o.Id) && !(events.Event(o.Event).Kind == "news" ? NewsPopups : EventPopups)) minimised.Add(o.Id);
+                if (minimised.Contains(o.Id)) continue;
+                if (next == null || o.Id == wanted) next = o;
             }
-            restore.text = hidden == 1 ? "1 event waiting" : $"{hidden} events waiting";
-            restore.style.display = hidden > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            if (events.OpenById(wanted) == null) wanted = -1;
             hover.style.display = DisplayStyle.None;
             if (next == null)
             {

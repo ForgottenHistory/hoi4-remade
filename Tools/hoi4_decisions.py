@@ -1,0 +1,261 @@
+"""HOI4 decisions (common/decisions) as Lua, for the game's script engine. Used by Tools/hoi4_convert.py.
+
+    python Tools/hoi4_decisions.py [GER ...] [--hoi4 "<HOI4 install>"] [--out DIR] [--stats]
+
+common/decisions/categories/*.txt become categories.lua, each common/decisions/<file>.txt its own <file>.lua. The
+translation rules are the focus translator's (Tools/hoi4_focus.py). A decision's functions take the country and the
+decision's target, function(c, from): HOI4's FROM in a targeted decision is the target (a country, or a state for
+state_target decisions); in an untargeted one it is nil.
+
+    decision_category {
+      id = "political_actions",
+      icon = "GFX_decision_category_generic_political_actions",   -- the sprite (HOI4's short names completed)
+      picture = "GFX_decision_cat_picture_...",
+      priority = 0,                       -- higher first; a number or function(c)
+      visible_when_empty = false,
+      allowed = function(c) ... end,      -- once, at the start: whether the country has the category at all
+      visible = function(c) ... end, available = function(c) ... end,
+      custom_icons = {                    -- flags with a value under the description (custom_icon)
+        { tag = "ENG", value = "eng_gateway_to_europe_icon_value", desc = "key", visible = function(c) ... end },
+      },
+    }
+    decision {
+      id = "anti_democratic_raids", category = "political_actions", icon = "GFX_decision_...",
+      cost = 50,                          -- political power; or { variable = "x", default = 10 } (HOI4's x?10)
+      days_remove = 180,                  -- running this long after it is taken, then remove_effect
+      days_re_enable = 30,                -- can be taken again this long after (fire_only_once: never)
+      mission = 180,                      -- a mission: activated (activation, activate_mission), times out after
+      fire_only_once = true, is_good = true, selectable_mission = true, cancel_if_not_visible = true,
+      targets = { "HOL" }, target_trigger = function(c, from) ... end,
+      state_target = true,                -- FROM is a state; or which states: "asia", "any_owned_state"...
+      allowed, visible, available, activation, cancel_trigger, remove_trigger, target_root_trigger,
+      custom_cost_trigger = function(c, from) ... end,    -- triggers
+      complete_effect, remove_effect, timeout_effect, cancel_effect = function(c, from) ... end,  -- effects
+      ai = function(c, from) return weight end,
+      modifier = { political_power_gain = -0.2 },          -- while it runs
+      custom_cost_text = "key",
+    }
+    start_mission("GER", "GER_mefo_bills_mission")   -- missions a country's history activates at the start
+"""
+import argparse
+import sys
+from pathlib import Path
+
+from hoi4_convert import parse_pdx, read_text, get
+import hoi4_focus as hf
+
+DEFAULT_HOI4 = hf.DEFAULT_HOI4
+SENDER = "from"
+PARAMS = "c, " + SENDER
+VALUES = {"cost": "cost", "days_remove": "days_remove", "days_re_enable": "days_re_enable",
+          "days_mission_timeout": "mission"}
+FLAGS = ("fire_only_once", "is_good", "selectable_mission", "cancel_if_not_visible", "target_non_existing")
+TRIGGERS = ("allowed", "visible", "available", "activation", "cancel_trigger", "remove_trigger", "target_trigger",
+            "target_root_trigger", "custom_cost_trigger")
+EFFECTS = ("complete_effect", "remove_effect", "timeout_effect", "cancel_effect")
+
+
+def sprite(icon, prefix):
+    return icon if icon.startswith("GFX_") else prefix + icon
+
+
+def amount(v, ctx):
+    """A number, or HOI4's variable?default as { variable = ..., default = ... }."""
+    if "?" in v:
+        var, default = v.split("?", 1)
+        return f"{{ variable = {hf.quote(var)}, default = {hf.lit(default, ctx)} }}"
+    return hf.lit(v, ctx)
+
+
+def category_lines(cid, block, stats, keys, ind="  "):
+    ctx = hf.Ctx(stats)
+    out = [f"{ind}id = {hf.quote(cid)},"]
+    keys.update((cid, cid + "_desc"))
+    if isinstance(get(block, "icon"), str):
+        out.append(f"{ind}icon = {hf.quote(sprite(get(block, 'icon'), 'GFX_decision_category_'))},")
+    if isinstance(get(block, "picture"), str):
+        out.append(f"{ind}picture = {hf.quote(get(block, 'picture'))},")
+    if get(block, "visible_when_empty") == "yes":
+        out.append(f"{ind}visible_when_empty = true,")
+    prio = get(block, "priority")
+    if isinstance(prio, str):
+        out.append(f"{ind}priority = {hf.lit(prio, ctx)},")
+    elif isinstance(prio, list):
+        out += hf.weight_field("priority", prio, stats, ind)
+    for key in ("allowed", "visible", "available"):
+        v = get(block, key)
+        if isinstance(v, list) and v:
+            out += hf.trigger_field(key, v, stats, ind, shown=key == "available")
+    icons = [v for k, _, v in block if k == "custom_icon" and isinstance(v, list) and isinstance(get(v, "tag"), str)]
+    if icons:
+        out.append(f"{ind}custom_icons = {{")
+        for v in icons:
+            out.append(f"{ind}  {{")
+            out.append(f"{ind}    tag = {hf.quote(get(v, 'tag'))},")
+            for key in ("value", "desc"):
+                if isinstance(get(v, key), str):
+                    out.append(f"{ind}    {key} = {hf.quote(get(v, key))},")
+            if isinstance(get(v, "desc"), str):
+                keys.add(get(v, "desc"))
+            if isinstance(get(v, "visible"), list) and get(v, "visible"):
+                out += hf.trigger_field("visible", get(v, "visible"), stats, ind + "    ")
+            out.append(f"{ind}  }},")
+        out.append(f"{ind}}},")
+    return out
+
+
+def decision_lines(did, category, block, stats, keys, ind="  "):
+    ctx = hf.Ctx(stats, SENDER)
+    out = [f"{ind}id = {hf.quote(did)},", f"{ind}category = {hf.quote(category)},"]
+    name = get(block, "name")
+    keys.update((name if isinstance(name, str) else did, did + "_desc"))
+    if isinstance(name, str):
+        out.append(f"{ind}name = {hf.quote(name)},")
+    if isinstance(get(block, "icon"), str):
+        out.append(f"{ind}icon = {hf.quote(sprite(get(block, 'icon'), 'GFX_decision_'))},")
+    for key, field in VALUES.items():
+        v = get(block, key)
+        if isinstance(v, str):
+            out.append(f"{ind}{field} = {amount(v, ctx)},")
+    for key in FLAGS:
+        if get(block, key) == "yes":
+            out.append(f"{ind}{key} = true,")
+    # state_target = yes, or a set of states: a continent (asia), any_owned_state, any_controlled_state
+    st = get(block, "state_target")
+    if isinstance(st, str) and st != "no":
+        out.append(f"{ind}state_target = {'true' if st == 'yes' else hf.quote(st)},")
+    targets = []
+    for key in ("targets", "target_array"):
+        v = get(block, key)
+        if isinstance(v, list):
+            targets += [x for x in hf.strings(v)]
+        elif isinstance(v, str):
+            targets.append(v)
+    if targets:
+        out.append(f"{ind}targets = {{ {', '.join(hf.quote(t) for t in targets)} }},")
+    if isinstance(get(block, "custom_cost_text"), str):
+        keys.add(get(block, "custom_cost_text"))
+        out.append(f"{ind}custom_cost_text = {hf.quote(get(block, 'custom_cost_text'))},")
+    mod = get(block, "modifier")
+    if isinstance(mod, list):
+        parts = [f"{hf.key_name(k)} = {hf.lit(x, ctx)}" for k, _, x in mod if k and isinstance(x, str) and hf.NUM_RE.match(x)]
+        if parts:
+            out.append(f"{ind}modifier = {{ {', '.join(parts)} }},")
+    state = isinstance(get(block, "state_target"), str) and get(block, "state_target") != "no"
+    for k, _, v in block:
+        if not isinstance(v, list):
+            continue
+        if k in TRIGGERS and v:
+            out += _with_target_kind(lambda: hf.trigger_field(k, v, stats, ind, SENDER, shown=k == "available"), state)
+        elif k in EFFECTS:
+            body = _with_target_kind(lambda: hf.effects(v, hf.Ctx(stats, SENDER), ind + "  "), state)
+            if body:
+                out += hf.function_field(k, body, ind, PARAMS)
+        elif k == "ai_will_do":
+            out += _with_target_kind(lambda: hf.weight_field("ai", v, stats, ind, SENDER), state)
+    return out
+
+
+def _with_target_kind(make, state):
+    """FROM is a state in a state_target decision (hf.Ctx.sender_kind), a country otherwise."""
+    old = hf.Ctx.sender_kind
+    hf.Ctx.sender_kind = "state" if state else "country"
+    try:
+        return make()
+    finally:
+        hf.Ctx.sender_kind = old
+
+
+def translate_categories(texts, stats, keys):
+    out = ["-- Generated by Tools/hoi4_convert.py from common/decisions/categories: rerun the converter to change it.", ""]
+    for source, text in texts:
+        for k, _, v in parse_pdx(text):
+            if isinstance(v, list) and k:
+                stats["categories"] += 1
+                out.extend(["decision_category {"] + category_lines(k, v, stats, keys) + ["}", ""])
+    return "\n".join(out)
+
+
+def translate(text, source="", stats=None, keys=None):
+    """A decisions file as Lua source: every decision of each category block in it."""
+    stats = stats if stats is not None else new_stats()
+    keys = keys if keys is not None else set()
+    out = [f"-- Generated by Tools/hoi4_convert.py from {source}: rerun the converter to change it.", ""]
+    for cat, _, v in parse_pdx(text):
+        if not isinstance(v, list) or not cat:
+            continue
+        for did, _, d in v:
+            if isinstance(d, list) and did:
+                stats["decisions"] += 1
+                out.extend(["decision {"] + decision_lines(did, cat, d, stats, keys) + ["}", ""])
+    return "\n".join(out)
+
+
+def start_missions(hoi4):
+    """start_mission(tag, id) for each mission a country's history activates and start_dynamic_modifier(tag, name)
+    for each dynamic modifier it adds (history/countries, outside its dated blocks: the 1936 start; decisions ask
+    about both: MEFO Bills)."""
+    out = []
+    for f in sorted((hoi4 / "history" / "countries").glob("*.txt")):
+        tag = f.name[:3]
+        for k, _, v in parse_pdx(read_text(f)):
+            if k == "activate_mission" and isinstance(v, str):
+                out.append(f"start_mission({hf.quote(tag)}, {hf.quote(v)})")
+            elif k == "add_dynamic_modifier" and isinstance(v, list) and isinstance(get(v, "modifier"), str):
+                out.append(f"start_dynamic_modifier({hf.quote(tag)}, {hf.quote(get(v, 'modifier'))})")
+    return "\n".join(out) + "\n" if out else ""
+
+
+def new_stats():
+    s = hf.new_stats()
+    s["decisions"] = 0
+    s["categories"] = 0
+    return s
+
+
+def write_all(hoi4, out_dir, names=(), stats=None, keys=None):
+    """Translate common/decisions into out_dir (categories.lua, then one .lua per decisions file; stale files removed
+    on a full run). Returns {file stem: Lua source}; the shown localisation keys go to `keys`."""
+    src = Path(hoi4) / "common" / "decisions"
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stats = stats if stats is not None else new_stats()
+    keys = keys if keys is not None else set()
+    written = {}
+    cats = sorted((src / "categories").glob("*.txt"))
+    written["categories"] = translate_categories([(f.name, read_text(f)) for f in cats], stats, keys) \
+        + start_missions(Path(hoi4))
+    files = [src / f"{n}.txt" for n in names] or sorted(src.glob("*.txt"))
+    for f in files:
+        lua = translate(read_text(f), f"common/decisions/{f.name}", stats, keys)
+        if "decision {" in lua:
+            written[f.stem] = lua
+    for stem, lua in written.items():
+        target = out_dir / f"{stem}.lua"
+        if not target.exists() or target.read_text(encoding="utf-8") != lua:
+            target.write_text(lua, encoding="utf-8", newline="\n")
+    if not names:
+        for old in out_dir.glob("*.lua"):
+            if old.stem not in written:
+                old.unlink()
+    return written
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("names", nargs="*", help="files of common/decisions without .txt (default: all)")
+    ap.add_argument("--hoi4", type=Path, default=DEFAULT_HOI4)
+    ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "Hoi4Data" / "common" / "decisions")
+    ap.add_argument("--stats", action="store_true", help="print the triggers and effects the scripts call")
+    args = ap.parse_args()
+    stats = new_stats()
+    written = write_all(args.hoi4, args.out, args.names, stats)
+    print(f"{len(written)} files, {stats['categories']} categories, {stats['decisions']} decisions -> {args.out}")
+    if args.stats:
+        for what in ("effect", "trigger"):
+            print(f"{what}s: {len(stats[what])} distinct")
+            print("  " + ", ".join(f"{n} {c}" for n, c in stats[what].most_common(60)))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

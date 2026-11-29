@@ -14,7 +14,6 @@
                 <ui:VisualElement name="ev-options" class="ev-options" />
             </ui:VisualElement>
         </ui:VisualElement>
-        <ui:Label name="ev-restore" class="ev-restore" />
         <ui:Label name="ev-hover" class="ev-hover" picking-mode="Ignore" />
     </ui:VisualElement>
 </ui:UXML>
