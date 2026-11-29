@@ -555,6 +555,7 @@ def convert(hoi4: Path, out: Path):
     convert_techtree_gfx(hoi4, out, loc)
     convert_focus_gfx(hoi4, out, loc)
     convert_scrollbar_gfx(hoi4, out)
+    convert_loading_gfx(hoi4, out, loc)
     convert_topbar(hoi4, out, {t: ruling_party.get(t) or "neutrality" for t in tags})
 
     # HOI4 visual style data for the GAME terrain shader
@@ -3712,6 +3713,7 @@ TANK_DESIGNER_SPRITES = {
     "duplicate": "GFX_designer_button_duplicate_strip", "auto": "GFX_designer_button_auto_strip",
     "upgrade": "GFX_designer_button_upgrade_strip", "checkbox": "GFX_generic_checkbox3",
     "resources_bg": "GFX_resources_bg", "overview": "GFX_equip_overview_button",
+    "remove": "GFX_remove_icon",   # the module list's Remove entry (an optional slot's module)
 }
 
 
@@ -3873,6 +3875,44 @@ SCROLLBAR_SPRITES = {"vertical_bg": "GFX_scrollbar_vertical_bg", "horizontal_bg"
                      "left": "GFX_scroll_left", "right": "GFX_scroll_right"}
 
 
+# Loading screen (interface/load_screen.gui): file name -> texture under the HOI4 install
+LOADING_TEXTURES = {
+    "status_bg": "gfx/interface/Loadingscreen_loadingstatus.dds",   # 1400 x 92, the phase text and the bar
+    "tip_bg": "gfx/interface/Loadingscreen_loadingtip.dds",         # 1400 x 148, the quote
+    "bar_empty": "gfx/interface/LoadingScreen_Progress_1.dds",      # GFX_loadingstatus_progress: 934 x 35 of 40
+    "bar_fill": "gfx/interface/LoadingScreen_Progress_2.dds",
+}
+
+
+def convert_loading_gfx(hoi4: Path, out: Path, loc):
+    """The loading screen under gfx/interface/loading/ for Hoi4LoadingScreen: its frame textures (LOADING_TEXTURES),
+    the pictures gfx/loadingscreens/load_N.dds as pictures/load_N.jpg (1920 x 1440; JPEG decodes much faster than
+    PNG, so changing pictures while loading doesn't hitch), and tips.json5, the LOADING_TIP_N quotes in order."""
+    import hoi4_gui as gui
+    dst = out / "gfx" / "interface" / "loading"
+    (dst / "pictures").mkdir(parents=True, exist_ok=True)
+    for name, rel in LOADING_TEXTURES.items():
+        img = gui.load_image(hoi4, rel)
+        if img is None:
+            print(f"  loading: no texture {rel}")
+            continue
+        img.save(dst / f"{name}.png")
+    pictures = 0
+    for p in sorted((hoi4 / "gfx" / "loadingscreens").glob("load_*.dds")):
+        if p.stem.endswith("_small"):
+            continue
+        img = gui.load_image(hoi4, f"gfx/loadingscreens/{p.name}")
+        if img is None:
+            continue
+        img.convert("RGB").save(dst / "pictures" / f"{p.stem}.jpg", quality=90)
+        pictures += 1
+    keys = sorted((k for k in loc if re.fullmatch(r"LOADING_TIP_\d+", k)), key=lambda k: int(k.rsplit("_", 1)[1]))
+    tips = [loc[k].replace("\\n", "\n") for k in keys]       # the localisation's \n: a line break
+    (dst / "tips.json5").write_text("// LOADING_TIP_N from the localisation, in order (Tools/hoi4_convert.py)\n"
+                                    + json.dumps({"tips": tips}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"Loading screen: {pictures} pictures, {len(tips)} tips")
+
+
 def convert_scrollbar_gfx(hoi4: Path, out: Path):
     """HOI4's scrollbars (interface/core.gui right_vertical_slider, bottom_horizontal_slider) for the Hoi4Theme
     hoi4-scroll class: gfx/interface/scrollbar/<part>.png (frame 0 of each)."""
@@ -3890,6 +3930,11 @@ TECHTREE_STATES = ("unavailable", "available", "researched", "currently_research
 TECHTREE_LINE_SPRITES = {"line_up": "GFX_techtree_line_up_states", "line_down": "GFX_techtree_line_down_states",
                          "line_left": "GFX_techtree_line_left_states", "line_right": "GFX_techtree_line_right_states",
                          "line_center": "GFX_techline_center_all_states"}
+# The centre piece of a link's joint by shape (techtree/techline_center_<shape>_researched.dds, 4 frames like the lines:
+# 0 none, 1 grey, 2 tan, 3 green), named by its open sides: all = the four-way crossing; up, down, left, right = a T
+# open that way and to both sides (up: arms up, left and right); top_left, top_right, bottom_left, bottom_right = a
+# corner closed at that outer corner (top_left: arms down and right). Not all have a sprite, so read from the textures.
+TECHTREE_LINE_CENTRES = ("all", "up", "down", "left", "right", "top_left", "top_right", "bottom_left", "bottom_right")
 TECHTREE_SPRITES = {"window_bg": "GFX_tiled_plain_bg2", "folder_bg": "GFX_tiled_window_2b_border",
                     "close": "GFX_closebutton"}
 
@@ -4268,7 +4313,11 @@ def convert_techtree_gfx(hoi4: Path, out: Path, loc):
                                          "header": "36header" in (gui.kv(block, "font") or "")})
             elif kind == "gridboxtype":
                 ss = gui.kv(block, "slotsize") or []
+                # the gridbox's own width in pixels (None when it is a share, "80%"): an UP gridbox centres column 0
+                gsz = gui.kv(block, "size") or []
+                gw = str(gui.kv(gsz, "width") or "")
                 folder["grids"].append({"root": str(el)[:-5] if str(el).endswith("_tree") else el, "x": x, "y": y,
+                                        "gw": float(gw) if re.fullmatch(r"\d+(\.\d+)?", gw) else None,
                                         "w": float(gui.kv(ss, "width") or 70), "h": float(gui.kv(ss, "height") or 70),
                                         "format": (gui.kv(block, "format") or "UPPER_LEFT").strip('"').upper()})
         doc["folders"][name] = folder
@@ -4305,6 +4354,18 @@ def convert_techtree_gfx(hoi4: Path, out: Path, loc):
         doc["items"][name] = items
 
     doc["lines"] = {k: save(s, k) for k, s in TECHTREE_LINE_SPRITES.items()}
+    for shape in TECHTREE_LINE_CENTRES:
+        img = gui.load_image(hoi4, f"gfx/interface/techtree/techline_center_{shape}_researched.dds")
+        if img is None:
+            print(f"  techtree: no centre piece {shape}")
+            continue
+        fw = img.width // 4
+        names = []
+        for i in range(4):
+            fn = f"line_center_{shape}_{i}.png"
+            img.crop((i * fw, 0, (i + 1) * fw, img.height)).save(dst / fn)
+            names.append(fn)
+        doc["lines"][f"line_center_{shape}"] = {"image": names[0], "frames": names, "w": fw, "h": img.height, "border": None}
     n_country = 0
     for tech in techs:
         frames = gui.sprite_frames(hoi4, sprites, f"GFX_{tech}_medium")

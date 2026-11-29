@@ -18,9 +18,13 @@ Layout rules (checked against a GER 1936 screenshot of the infantry folder, UI s
   one; the picture is GFX_<TAG>_<tech>_medium where the country has one, else GFX_<tech>_medium.
 - Background by state: researched (green), available (tan), currently researching (the 9-frame chevron strip, 15 fps,
   sliding right), unavailable (grey stripes).
-- Links: from every tech to each leads_to child on the same gridbox, through slot centres: one slot along y towards
-  the child, then along x to the child's x, then along y to it (a straight line when they share x or y). The line's
-  colour is the child's state: green researched, tan available or researching, grey otherwise. Items cover the lines.
+- Links: from every tech to each leads_to child on the same gridbox, through the slots' line centres (35, 35: the
+  middle of techtree_line_item): one slot along y towards the child, then along x to the child's x, then along y to
+  it (a straight line when they share x or y). Drawn cell by cell like HOI4: arms towards each linked neighbour and
+  the joint's own centre piece (HOI4 has one per shape: four corners, four T's, the crossing), so shared stretches merge. An arm's colour is the best state of the
+  children it leads to: green researched, tan available or researching, grey otherwise. Items cover the lines.
+- An UP gridbox with a width in pixels centres column 0 in it (checked against a HOI4 screenshot of the engineering
+  folder); a share width (artillery's 80%) keeps the leftmost-column rule above.
 
     python Tools/prototypes/research/render_techtree.py [TAG] [--folder infantry_folder] [--researching TECH] [--frame N]
 """
@@ -102,17 +106,20 @@ def place_folder(techs, tree, folder):
             lost.append(n)
         else:
             on[n] = grid
-    # a gridbox (other than LEFT) starts its tree at its leftmost column: artillery's run from x -9 (anti-air) to 7
+    # an UP gridbox with a width in pixels centres column 0 in it (electronics: x -3 to 4 on a gridbox 680 wide at 0,
+    # the fortification tree beside it at 400, checked against a HOI4 screenshot). One whose width is a share (artillery,
+    # 80%%) starts its tree at its leftmost column: artillery's run from x -9 (anti-air) to 7
     left = {}
     for n, g in on.items():
-        left[g["root"]] = min(left.get(g["root"], 0.0), pos[n][0]) if g["format"] != "LEFT" else 0.0
+        left[g["root"]] = min(left.get(g["root"], 0.0), pos[n][0]) if g["format"] != "LEFT" and g.get("gw") is None else 0.0
     for n, grid in on.items():
         x, y = pos[n]
         x -= left[grid["root"]]
         if grid["format"] == "LEFT":
             sx, sy = grid["x"] + y * grid["w"], grid["y"] + x * grid["h"]
         else:
-            sx, sy = grid["x"] + x * grid["w"], grid["y"] + y * grid["h"]
+            ox = (grid["gw"] - grid["w"]) / 2 if grid["format"] == "UP" and grid.get("gw") is not None else 0.0
+            sx, sy = grid["x"] + ox + x * grid["w"], grid["y"] + y * grid["h"]
         placed[n] = (sx, sy, grid, x, y)
     return placed, lost
 
@@ -142,17 +149,63 @@ def states(doc, tag, researching):
 LINE_FRAME = {"researched": 3, "available": 2, "currently_researching": 2}
 
 
-def draw_line(canvas, a, b, frame):
-    """A link segment between two slot centres, 16 px thick."""
-    (x0, y0), (x1, y1) = a, b
-    if y0 == y1:
-        x0, x1 = sorted((x0, x1))
-        piece = img(f"line_left_{frame}.png")
-        canvas.alpha_composite(piece.resize((int(x1 - x0) + 16, piece.height)), (int(x0) - 8, int(y0) - piece.height // 2))
-    else:
-        y0, y1 = sorted((y0, y1))
-        piece = img(f"line_up_{frame}.png")
-        canvas.alpha_composite(piece.resize((piece.width, int(y1 - y0) + 16)), (int(x0) - piece.width // 2, int(y0) - 8))
+LINE_CENTRE = 35   # a link runs through (35, 35) of its slot: the middle of techtree_line_item (70 x 70)
+STEPS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
+
+
+def link_arms(paths):
+    """HOI4 draws links cell by cell (techtree_line_item): each slot a link passes through shows an arm towards each
+    neighbour it connects to, and the centre piece where arms meet at a corner or junction. paths: [(slot points,
+    frame)] -> {slot: {direction: frame}}, the best state where links share an arm (green over tan over grey)."""
+    arms = {}
+    for pts, frame in paths:
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            cells = [(x0, y0)]
+            while cells[-1] != (x1, y1):
+                cx, cy = cells[-1]
+                dx, dy = x1 - cx, y1 - cy
+                cells.append((cx + max(-1, min(1, dx)), cy) if dx else (cx, cy + max(-1, min(1, dy))))
+            for (ax, ay), (bx, by) in zip(cells, cells[1:]):
+                d = ("right" if bx > ax else "left") if bx != ax else ("down" if by > ay else "up")
+                for cell, dd in (((ax, ay), d), ((bx, by), OPPOSITE[d])):
+                    arms.setdefault(cell, {})
+                    arms[cell][dd] = max(arms[cell].get(dd, 0), frame)
+    return arms
+
+
+# the centre piece by the arms on screen (line_center_<shape>, named by its open sides; a straight run has none)
+CENTRE_SHAPE = {frozenset("udlr"): "all", frozenset("ulr"): "up", frozenset("dlr"): "down", frozenset("udl"): "left",
+                frozenset("udr"): "right", frozenset("dr"): "top_left", frozenset("dl"): "top_right",
+                frozenset("ur"): "bottom_left", frozenset("ul"): "bottom_right"}
+
+
+def draw_arms(canvas, arms, centre_of):
+    """Each arm from the slot's line centre half way to the neighbour's (the neighbour's arm covers the rest), then
+    the joint's centre piece for its shape: corner, T or crossing."""
+    for cell, ds in arms.items():
+        cx, cy = centre_of(*cell)
+        screen = set()
+        for d, frame in ds.items():
+            sx, sy = STEPS[d]
+            nx, ny = centre_of(cell[0] + sx, cell[1] + sy)
+            half = abs(nx - cx) / 2 + abs(ny - cy) / 2
+            # like techtree_line_item: an arm starts at the line centre (Right at x 35, Down at y 35), the centre
+            # piece (16 x 16) fills the joint
+            if abs(nx - cx) > abs(ny - cy):   # the direction on screen: a LEFT gridbox puts slot x down, slot y across
+                screen.add("r" if nx > cx else "l")
+                piece = img(f"line_left_{frame}.png")
+                x0 = cx if nx > cx else cx - half - 1
+                canvas.alpha_composite(piece.resize((int(half + 1), piece.height)), (int(x0), int(cy - piece.height / 2)))
+            else:
+                screen.add("d" if ny > cy else "u")
+                piece = img(f"line_up_{frame}.png")
+                y0 = cy if ny > cy else cy - half - 1
+                canvas.alpha_composite(piece.resize((piece.width, int(half + 1))), (int(cx - piece.width / 2), int(y0)))
+        shape = CENTRE_SHAPE.get(frozenset(screen))
+        if shape:
+            piece = img(f"line_center_{shape}_{max(ds.values())}.png")
+            canvas.alpha_composite(piece, (int(cx - piece.width / 2), int(cy - piece.height / 2)))
 
 
 def render(tag, folder, researching, frame):
@@ -201,23 +254,24 @@ def render(tag, folder, researching, frame):
 
     def slot_centre(g, x, y):
         if g["format"] == "LEFT":
-            return g["x"] + y * g["w"] + g["w"] / 2, g["y"] + x * g["h"] + g["h"] / 2
-        return g["x"] + x * g["w"] + g["w"] / 2, g["y"] + y * g["h"] + g["h"] / 2
+            return g["x"] + y * g["w"] + LINE_CENTRE, g["y"] + x * g["h"] + LINE_CENTRE
+        ox = (g["gw"] - g["w"]) / 2 if g["format"] == "UP" and g.get("gw") is not None else 0.0
+        return g["x"] + ox + x * g["w"] + LINE_CENTRE, g["y"] + y * g["h"] + LINE_CENTRE
 
+    by_grid = {}
     for n, (sx, sy, g, x, y) in placed.items():
         for child, _ in techs[n].get("leads_to", []):
             if child not in placed or placed[child][2] is not g:
                 continue
-            frame_ = LINE_FRAME.get(state[child], 1)
             _, _, _, x1, y1 = placed[child]
             if x == x1 or y == y1:
                 pts = [(x, y), (x1, y1)]
             else:
                 step = y + (1 if y1 > y else -1)
                 pts = [(x, y), (x, step), (x1, step), (x1, y1)]
-            for a, b in zip(pts, pts[1:]):
-                if a != b:
-                    draw_line(content, slot_centre(g, *a), slot_centre(g, *b), frame_)
+            by_grid.setdefault(id(g), (g, []))[1].append((pts, LINE_FRAME.get(state[child], 1)))
+    for g, paths in by_grid.values():
+        draw_arms(content, link_arms(paths), lambda x, y, g=g: slot_centre(g, x, y))
 
     for n, (sx, sy, g, x, y) in placed.items():
         t = techs[n]

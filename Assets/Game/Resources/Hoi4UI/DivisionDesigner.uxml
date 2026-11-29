@@ -65,7 +65,11 @@
         </ui:VisualElement>
         <ui:Label name="ddg-status" class="hoi4-label ddg-status" picking-mode="Ignore" />
         <ui:VisualElement name="ddg-save" class="spr hoi4-button ddg-save" picking-mode="Position">
-            <ui:Label name="ddg-save-text" class="hoi4-label center ddg-wide-text" text="Save" picking-mode="Ignore" />
+            <ui:VisualElement class="ddg-save-row" picking-mode="Ignore">
+                <ui:Label name="ddg-save-text" class="hoi4-label ddg-save-text" text="Save" picking-mode="Ignore" />
+                <ui:VisualElement name="ddg-save-icon" class="spr ddg-save-icon" picking-mode="Ignore" />
+                <ui:Label name="ddg-save-cost" class="hoi4-label ddg-save-cost" text="0" picking-mode="Ignore" />
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <!-- designerregimentswindow: the sub-unit picker over the left side -->

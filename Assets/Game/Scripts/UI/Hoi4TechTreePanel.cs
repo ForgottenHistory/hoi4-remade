@@ -18,11 +18,15 @@ namespace Hoi4.UI
     /// Frame: Resources/Hoi4UI/TechTreePanel.uxml + TechTreePanelStyle.uss. Folder content from the converter's
     /// gfx/interface/techtree/techtree.json5, laid out as in the prototype (Tools/prototypes/research/render_techtree.py):
     /// - Techs sit on the gridbox of their first ancestor that has one (<root>_tree); position = gridbox + the tech's
-    ///   folder x, y in slots (format LEFT: y across, x down; else x across, y down).
+    ///   folder x, y in slots (format LEFT: y across, x down; else x across, y down). An UP gridbox with a width in
+    ///   pixels centres column 0 in it; one whose width is a share (artillery's 80%) starts at its leftmost column.
     /// - Techs unlocking equipment are large cards with the country's short design name, the rest small icons; the
     ///   picture is the country's own where it has one.
     /// - Background by state: researched, available, researching (9-frame chevron strip, 15 fps), unavailable.
-    /// - Links run through slot centres: one slot along y, then along x, then along y; coloured by the child's state.
+    /// - Links run through the slots' line centres (35, 35: the middle of techtree_line_item): one slot along y, then
+    ///   along x, then along y. Drawn cell by cell like HOI4: in each slot an arm towards every linked neighbour, and the
+    ///   centre piece over corners and junctions, so links sharing a stretch merge into one line. An arm takes the best
+    ///   state of the children it leads to (green researched, tan available or researching, grey otherwise).
     /// Holding the left button and dragging pans the folder both ways (the scrollbars follow: it sets the view's
     /// scroll offset); a press that does not move stays a click on the tech under it.
     /// Folders are built once per country and folder; states refresh four times a real second and the strip animates
@@ -49,10 +53,12 @@ namespace Hoi4.UI
             public int Frame = -1;
         }
 
+        /// <summary>One piece of a link (an arm or a joint's centre): its sprite and the children it leads to.</summary>
         sealed class Line
         {
-            public int Child;
-            public readonly List<VisualElement> Pieces = new List<VisualElement>();
+            public string Sprite;                                  // line_left, line_up or line_center_<shape>
+            public readonly List<int> Children = new List<int>();
+            public VisualElement Piece;
             public int Frame = -1;
         }
 
@@ -307,8 +313,9 @@ namespace Hoi4.UI
                 if (grid == null) continue;
                 var (_, x, y) = t.Places[at];
                 on[i] = (grid, x, y);
-                // a gridbox (other than LEFT) starts its tree at its leftmost column: artillery's run from x -9 to 7
-                if ((string)grid["format"] != "LEFT")
+                // a gridbox (other than LEFT) whose width is a share starts its tree at its leftmost column: artillery's
+                // run from x -9 to 7. One with a width in pixels centres column 0 instead (SlotCorner)
+                if ((string)grid["format"] != "LEFT" && grid["gw"]?.Type != JTokenType.Float && grid["gw"]?.Type != JTokenType.Integer)
                     leftmost[grid] = Mathf.Min(leftmost.TryGetValue(grid, out float l) ? l : 0f, x);
             }
             foreach (var kv in on)
@@ -319,14 +326,14 @@ namespace Hoi4.UI
                 placed[kv.Key] = (sx, sy, grid, x, y);
             }
 
-            // links first, under the items
+            // links first, under the items: per gridbox, the arms of every slot a link passes through
+            var arms = new Dictionary<JObject, Dictionary<(float x, float y), Dictionary<int, List<int>>>>();
             foreach (var kv in placed)
             {
                 var (_, _, grid, x, y) = kv.Value;
                 foreach (int child in techs[kv.Key].Children)
                 {
                     if (!placed.TryGetValue(child, out var c) || c.grid != grid) continue;
-                    var line = new Line { Child = child };
                     var pts = new List<(float, float)> { (x, y) };
                     if (x != c.x && y != c.y)
                     {
@@ -335,27 +342,11 @@ namespace Hoi4.UI
                         pts.Add((c.x, step));
                     }
                     pts.Add((c.x, c.y));
-                    for (int p = 1; p < pts.Count; p++)
-                    {
-                        if (pts[p - 1] == pts[p]) continue;
-                        var a = SlotCentre(grid, pts[p - 1].Item1, pts[p - 1].Item2);
-                        var b = SlotCentre(grid, pts[p].Item1, pts[p].Item2);
-                        var e = new VisualElement { pickingMode = PickingMode.Ignore };
-                        e.AddToClassList("tt-line");
-                        bool across = Mathf.Approximately(a.y, b.y);
-                        var piece = layout["lines"][across ? "line_left" : "line_up"];
-                        float pw = (float)piece["w"], ph = (float)piece["h"];
-                        if (across)
-                            Place(e, Mathf.Min(a.x, b.x) - 8f, a.y - ph / 2f, Mathf.Abs(b.x - a.x) + 16f, ph);
-                        else
-                            Place(e, a.x - pw / 2f, Mathf.Min(a.y, b.y) - 8f, pw, Mathf.Abs(b.y - a.y) + 16f);
-                        e.userData = across ? "line_left" : "line_up";
-                        line.Pieces.Add(e);
-                        content.Add(e);
-                    }
-                    fo.Lines.Add(line);
+                    if (!arms.TryGetValue(grid, out var cells)) arms[grid] = cells = new Dictionary<(float, float), Dictionary<int, List<int>>>();
+                    for (int p = 1; p < pts.Count; p++) AddArms(cells, pts[p - 1], pts[p], child);
                 }
             }
+            foreach (var g in arms) BuildLines(fo, content, g.Key, g.Value);
 
             foreach (var kv in placed)
             {
@@ -462,13 +453,122 @@ namespace Hoi4.UI
         static (float, float) SlotCorner(JObject g, float x, float y)
         {
             float gx = (float)g["x"], gy = (float)g["y"], w = (float)g["w"], h = (float)g["h"];
-            return (string)g["format"] == "LEFT" ? (gx + y * w, gy + x * h) : (gx + x * w, gy + y * h);
+            if ((string)g["format"] == "LEFT") return (gx + y * w, gy + x * h);
+            // an UP gridbox with a width in pixels centres column 0 (electronics: x -3 to 4 on 680 px at 0, the
+            // fortification tree beside it at 400)
+            var gw = g["gw"];
+            float ox = (string)g["format"] == "UP" && gw != null && (gw.Type == JTokenType.Float || gw.Type == JTokenType.Integer)
+                ? ((float)gw - w) / 2f : 0f;
+            return (gx + ox + x * w, gy + y * h);
         }
+
+        const float LineCentre = 35f;   // a link runs through (35, 35) of its slot: the middle of techtree_line_item (70 x 70)
 
         static Vector2 SlotCentre(JObject g, float x, float y)
         {
             var (sx, sy) = SlotCorner(g, x, y);
-            return new Vector2(sx + (float)g["w"] / 2f, sy + (float)g["h"] / 2f);
+            return new Vector2(sx + LineCentre, sy + LineCentre);
+        }
+
+        // arm directions: 0 up, 1 down, 2 left, 3 right
+        static readonly (int dx, int dy)[] Steps = { (0, -1), (0, 1), (-1, 0), (1, 0) };
+
+        /// <summary>The arms a link stretch from a to b (along x or y) gives each slot on it: an arm towards each
+        /// neighbour, both ways, each knowing the children it leads to.</summary>
+        static void AddArms(Dictionary<(float x, float y), Dictionary<int, List<int>>> cells, (float x, float y) a, (float x, float y) b, int child)
+        {
+            var cur = a;
+            while (cur != b)
+            {
+                float dx = b.x - cur.x, dy = b.y - cur.y;
+                var next = dx != 0 ? (cur.x + Mathf.Clamp(dx, -1f, 1f), cur.y) : (cur.x, cur.y + Mathf.Clamp(dy, -1f, 1f));
+                int dir = dx != 0 ? (dx > 0 ? 3 : 2) : (dy > 0 ? 1 : 0);
+                AddArm(cells, cur, dir, child);
+                AddArm(cells, next, dir ^ 1, child);   // the opposite: up/down and left/right are pairs
+                cur = next;
+            }
+        }
+
+        static void AddArm(Dictionary<(float x, float y), Dictionary<int, List<int>>> cells, (float x, float y) cell, int dir, int child)
+        {
+            if (!cells.TryGetValue(cell, out var ds)) cells[cell] = ds = new Dictionary<int, List<int>>();
+            if (!ds.TryGetValue(dir, out var children)) ds[dir] = children = new List<int>();
+            if (!children.Contains(child)) children.Add(child);
+        }
+
+        /// <summary>The centre piece for a joint's arms on screen (1 up, 2 down, 4 left, 8 right): HOI4's
+        /// techline_center_<shape>, named by its open sides. A T open up, left and right is "up"; a corner with arms down
+        /// and right is closed at its top left, "top_left". Null for an end or a straight run.</summary>
+        static string CentreShape(int open)
+        {
+            switch (open)
+            {
+                case 15: return "all";
+                case 1 | 4 | 8: return "up";
+                case 2 | 4 | 8: return "down";
+                case 1 | 2 | 4: return "left";
+                case 1 | 2 | 8: return "right";
+                case 2 | 8: return "top_left";
+                case 2 | 4: return "top_right";
+                case 1 | 8: return "bottom_left";
+                case 1 | 4: return "bottom_right";
+                default: return null;
+            }
+        }
+
+        /// <summary>The pieces of a gridbox's links, like techtree_line_item: each arm from the slot's line centre half
+        /// way to the neighbour's (which covers the rest), and the joint's 16 x 16 centre piece for its shape (a
+        /// straight run needs none: it would break the line's edges).</summary>
+        void BuildLines(Folder fo, VisualElement content, JObject grid, Dictionary<(float x, float y), Dictionary<int, List<int>>> cells)
+        {
+            var up = layout["lines"]["line_up"];
+            var left = layout["lines"]["line_left"];
+            foreach (var cell in cells)
+            {
+                var c = SlotCentre(grid, cell.Key.x, cell.Key.y);
+                var all = new List<int>();
+                int open = 0;                                       // the arms on screen: 1 up, 2 down, 4 left, 8 right
+                foreach (var arm in cell.Value)
+                {
+                    var (sx, sy) = Steps[arm.Key];
+                    var n = SlotCentre(grid, cell.Key.x + sx, cell.Key.y + sy);
+                    float half = (Mathf.Abs(n.x - c.x) + Mathf.Abs(n.y - c.y)) / 2f;
+                    var e = new VisualElement { pickingMode = PickingMode.Ignore };
+                    e.AddToClassList("tt-line");
+                    string sprite;
+                    // the direction on screen, not in slots: a LEFT gridbox puts slot x down and slot y across
+                    if (Mathf.Abs(n.x - c.x) > Mathf.Abs(n.y - c.y))
+                    {
+                        float ph = (float)left["h"];
+                        Place(e, n.x > c.x ? c.x : c.x - half - 1f, c.y - ph / 2f, half + 1f, ph);
+                        sprite = "line_left";
+                        open |= n.x > c.x ? 8 : 4;
+                    }
+                    else
+                    {
+                        float pw = (float)up["w"];
+                        Place(e, c.x - pw / 2f, n.y > c.y ? c.y : c.y - half - 1f, pw, half + 1f);
+                        sprite = "line_up";
+                        open |= n.y > c.y ? 2 : 1;
+                    }
+                    var line = new Line { Sprite = sprite, Piece = e };
+                    line.Children.AddRange(arm.Value);
+                    foreach (int ch in arm.Value) if (!all.Contains(ch)) all.Add(ch);
+                    fo.Lines.Add(line);
+                    content.Add(e);
+                }
+                string shape = CentreShape(open);
+                var centre = shape != null ? layout["lines"]["line_center_" + shape] : null;
+                if (centre == null) continue;
+                float cw = (float)centre["w"], chh = (float)centre["h"];
+                var j = new VisualElement { pickingMode = PickingMode.Ignore };
+                j.AddToClassList("tt-line");
+                Place(j, c.x - cw / 2f, c.y - chh / 2f, cw, chh);
+                var joint = new Line { Sprite = "line_center_" + shape, Piece = j };
+                joint.Children.AddRange(all);
+                fo.Lines.Add(joint);
+                content.Add(j);
+            }
         }
 
         // ---- picking ------------------------------------------------------------------------------------
@@ -535,13 +635,23 @@ namespace Hoi4.UI
                 var frames = item.Frames.TryGetValue(state, out var f) ? f : item.Frames["unavailable"];
                 SetFrame(item, frames, 0);
             }
+            var lineFrames = new Dictionary<int, int>();
             foreach (var line in fo.Lines)
             {
-                string state = State(research, player, line.Child);
-                int frame = state == "researched" ? 3 : state == "unavailable" ? 1 : 2; // line frames: 1 grey, 2 tan, 3 green
+                // the best state of the children the piece leads to; line frames: 1 grey, 2 tan, 3 green
+                int frame = 1;
+                foreach (int child in line.Children)
+                {
+                    if (!lineFrames.TryGetValue(child, out int f))
+                    {
+                        string state = State(research, player, child);
+                        lineFrames[child] = f = state == "researched" ? 3 : state == "unavailable" ? 1 : 2;
+                    }
+                    if (f > frame) frame = f;
+                }
                 if (frame == line.Frame) continue;
                 line.Frame = frame;
-                foreach (var e in line.Pieces) Hoi4Sprites.Apply(e, Dir + Frame(layout["lines"][(string)e.userData], frame));
+                Hoi4Sprites.Apply(line.Piece, Dir + Frame(layout["lines"][line.Sprite], frame));
             }
         }
 

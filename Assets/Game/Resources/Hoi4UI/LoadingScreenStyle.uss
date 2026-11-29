@@ -1,0 +1,112 @@
+/* HOI4's loading screen (interface/load_screen.gui), positions in gui pixels. Textures are set from code
+   (gfx/interface/loading/ in the data directory). */
+
+.ls-root {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background-color: rgb(0, 0, 0);
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.4s;
+}
+
+.ls-root.ls-hidden {
+    opacity: 0;
+}
+
+/* the picture covers the screen (1920 x 1440: cropped top and bottom); it changes with a cut, as in HOI4 (no fade) */
+.ls-picture {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0;
+}
+
+.ls-picture.ls-shown {
+    opacity: 1;
+}
+
+/* status: Loadingscreen_loadingstatus (1400 x 92) at x = -700 from the centre, y = 0 */
+.ls-status {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 1400px;
+    height: 92px;
+    translate: -700px 0;
+}
+
+.ls-status-text {
+    position: absolute;
+    left: 300px;
+    top: 13px;
+    width: 800px;
+    height: 40px;
+    font-size: 22px;
+    letter-spacing: 3px;
+    color: rgb(235, 235, 230);
+    -unity-text-align: middle-center;
+    padding: 0;
+    margin: 0;
+}
+
+/* GFX_loadingstatus_progress: 934 x 35 at x = -468 from the centre, y = 62; textures 934 x 40, top 35 shown */
+.ls-bar {
+    position: absolute;
+    left: 232px;
+    top: 62px;
+    width: 934px;
+    height: 35px;
+    overflow: hidden;
+    background-size: 934px 40px;
+    background-position-x: left;
+    background-position-y: top;
+}
+
+.ls-bar-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 0;
+    overflow: hidden;
+}
+
+.ls-bar-fill-image {
+    position: absolute;
+    left: 0; top: 0;
+    width: 934px;
+    height: 40px;
+}
+
+/* tip: Loadingscreen_loadingtip (1400 x 148) at x = -700, y = -147 from the bottom. Its dark inside is x 250-1150,
+   y 46-136 of the texture (the top 28 px are transparent): the quote is centred in that, its font shrunk from code
+   until it fits */
+.ls-tip {
+    position: absolute;
+    bottom: -1px;
+    left: 50%;
+    width: 1400px;
+    height: 148px;
+    translate: -700px 0;
+}
+
+.ls-tip-box {
+    position: absolute;
+    left: 260px;
+    top: 46px;
+    width: 880px;
+    height: 90px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.ls-tip-text {
+    width: 880px;
+    flex-shrink: 0;
+    font-size: 21px;
+    color: rgb(235, 235, 230);
+    -unity-text-align: middle-center;
+    white-space: normal;
+    padding: 0;
+    margin: 0;
+}

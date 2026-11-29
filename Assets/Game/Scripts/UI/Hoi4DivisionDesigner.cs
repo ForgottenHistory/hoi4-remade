@@ -599,7 +599,9 @@ namespace Hoi4.UI
             root.Q<Label>("ddg-status").text = canSave || !changed ? "" : why;
             root.Q("ddg-save").EnableInClassList("disabled", !canSave || !changed);
             root.Q("ddg-save").tooltip = !changed ? "No changes" : canSave ? "Save the template: its divisions take the new layout" : why;
-            root.Q<Label>("ddg-save-text").text = xp > 0 ? $"Save  ({xp} experience)" : "Save";
+            // "Save", the army experience star and the cost in gold; "Save" alone when it costs nothing
+            root.Q("ddg-save").Q(className: "ddg-save-row").EnableInClassList("free", xp <= 0);
+            root.Q<Label>("ddg-save-cost").text = xp.ToString();
             root.Q("ddg-reset").EnableInClassList("disabled", !changed || original == null && design.Regiments.Count == 0);
             root.Q("ddg-duplicate").EnableInClassList("disabled", design.Regiments.Count == 0);
         }

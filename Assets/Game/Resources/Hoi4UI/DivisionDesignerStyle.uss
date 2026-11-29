@@ -86,6 +86,13 @@
 /* save_button alone (no save_and_deploy_button), centred as in HOI4 */
 .ddg-save { --sprite: "gfx/interface/designer/button_221.png"; left: 490px; top: 667px; width: 221px; height: 36px; }
 .ddg-wide-text { left: 0; top: 0; width: 221px; height: 36px; font-size: 16px; -unity-font-style: bold; }
+/* Save: "Save", the army experience star and the cost in gold, centred together (like the variant window's);
+   with no cost, "Save" alone. Greyed out by .ddg .disabled .hoi4-label */
+.ddg-save-row { position: absolute; left: 0; top: 0; width: 221px; height: 36px; flex-direction: row; justify-content: center; align-items: center; }
+.ddg-save-text { position: relative; font-size: 16px; -unity-font-style: bold; padding: 0; margin: 0; }
+.ddg-save-icon { position: relative; --sprite: "gfx/interface/production/army_xp.png"; width: 14px; height: 14px; margin: 0 2px 0 6px; flex-shrink: 0; }
+.ddg-save-cost { position: relative; font-size: 16px; -unity-font-style: bold; color: var(--hoi4-gold); padding: 0; margin: 0; }
+.ddg-save-row.free .ddg-save-icon, .ddg-save-row.free .ddg-save-cost { display: none; }
 
 /* greyed out */
 .ddg .disabled, .ddg .disabled:hover, .ddg .disabled:active { -unity-background-image-tint-color: rgb(95, 95, 95); }

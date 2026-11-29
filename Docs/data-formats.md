@@ -50,6 +50,7 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `gfx/interface/events/*.png`, `gfx/interface/events/pictures/*.png` | The event window's sprites and every event picture (by GFX name) |
 | `common/hoi4_decision_texts.json5` | The names and descriptions of decisions and categories and their custom cost texts, resolved like the event texts (`{FROM_...}`: the decision's target) |
 | `gfx/interface/decisions/*.png`, `gfx/interface/decisions/icons/*.png` | The events and decisions panel's sprites and every decision icon, category icon and category picture (by GFX name) |
+| `gfx/interface/loading/*.png`, `gfx/interface/loading/pictures/*.jpg`, `gfx/interface/loading/tips.json5` | The loading screen: its frame textures, HOI4's loading pictures (JPEG: decoded fast while loading) and the `LOADING_TIP_N` quotes |
 | `common/hoi4_game_rules.json5` | Each game rule's default option (what `has_game_rule` answers) |
 | `common/hoi4_commanders.json5` | Per country its land commanders at the start: id, name, rank (field marshal or general), skill, attack, defense, planning, logistics, traits, advisor role (slot, ledger) |
 | `common/hoi4_commanders.lua` | The commanders' role `visible` triggers as Lua (`commander { tag, id, visible = function(c) }`): who is there for the country |

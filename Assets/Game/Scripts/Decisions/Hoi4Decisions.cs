@@ -87,11 +87,16 @@ namespace Hoi4.Decisions
     {
         const string Dir = "common/decisions";
         const string Channel = "game_decisions";
-        const int FilesPerFrame = 6;
         const uint ModifierSourceBase = 0x01000000;     // + decision index: a running decision's modifiers
 
         public static Hoi4Decisions Instance { get; private set; }
         public bool IsReady { get; private set; }
+        /// <summary>The share of the files loaded, 0 to 1 (the loading screen's bar).</summary>
+        public float LoadProgress { get; private set; }
+        /// <summary>The share of the countries whose allowed categories and decisions are worked out, 0 to 1.</summary>
+        public float CountryProgress { get; private set; }
+        /// <summary>Loaded and every existing country's decisions worked out (IsReady comes before the countries).</summary>
+        public bool IsLoaded { get; private set; }
 
         /// <summary>A country's decisions changed (taken, ended, a mission started or over).</summary>
         public event System.Action<ushort> Changed;
@@ -158,7 +163,8 @@ namespace Hoi4.Decisions
             for (int i = 0; i < files.Length; i++)
             {
                 if (!engine.RunFile(files[i])) failed++;
-                if (i % FilesPerFrame == FilesPerFrame - 1) yield return null;
+                LoadProgress = (i + 1f) / files.Length;
+                if (Core.Common.FrameBudget.Spent) yield return null;  // loading is spread over frames
             }
             int orphans = 0;
             foreach (var (d, cat) in pendingCategory)
@@ -176,11 +182,15 @@ namespace Hoi4.Decisions
             }
             startMissions.Clear();
             // what each country has (allowed categories and decisions), a few countries a frame: not in a tick
-            foreach (ushort c in new List<ushort>(Hoi4Script.ExistingCountries()))
+            var existing = new List<ushort>(Hoi4Script.ExistingCountries());
+            for (int i = 0; i < existing.Count; i++)
             {
-                Of(c);
-                yield return null;
+                Of(existing[i]);
+                CountryProgress = (i + 1f) / existing.Count;
+                if (Core.Common.FrameBudget.Spent) yield return null;
             }
+            CountryProgress = 1;
+            IsLoaded = true;
             ArchonLogger.Log($"Hoi4Decisions: {categories.Count} categories, {decisions.Count} decisions from {files.Length} files"
                              + (failed > 0 ? $" ({failed} failed)" : "") + (orphans > 0 ? $", {orphans} in no category" : "")
                              + $", {watch.ElapsedMilliseconds} ms of loading", Channel);

@@ -8,7 +8,8 @@
     --sprite: "gfx/interface/focus/window_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
     -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
 }
-.fc-title { left: 45px; top: 6px; height: 36px; font-size: 20px; letter-spacing: 4px; }
+/* the country's name, vertically centred in the header strip between the window's top edge and the tree (y 4 to 59) */
+.fc-title { left: 45px; top: 4px; height: 55px; font-size: 20px; letter-spacing: 4px; -unity-text-align: middle-left; }
 
 /* tree (0, 47) with margins: GFX_tiled_bg under GFX_tiled_focus_bg (the laurel corners, 495 px borders) */
 .fc-tree { position: absolute; left: 13px; top: 60px; right: 25px; bottom: 24px; }
@@ -20,7 +21,8 @@
     --sprite: "gfx/interface/focus/tree_frame.png"; left: 0; top: 0; right: 0; bottom: 0;
     -unity-slice-left: 495; -unity-slice-right: 495; -unity-slice-top: 495; -unity-slice-bottom: 495;
 }
-.fc-scroll { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+/* inside tree_bg's raised border (13 px): focuses scrolled to an edge are clipped there, not drawn over the frame */
+.fc-scroll { position: absolute; left: 13px; top: 13px; right: 13px; bottom: 13px; }
 .fc-sizer { position: relative; flex-shrink: 0; }
 .fc-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 

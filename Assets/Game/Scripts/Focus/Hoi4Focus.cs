@@ -77,10 +77,11 @@ namespace Hoi4.Focus
         const string Channel = "game_focus";
         public const int PointDays = 7;          // NFocus.FOCUS_POINT_DAYS
         public const int MaxSavedDays = 10;      // NFocus.MAX_SAVED_FOCUS_PROGRESS
-        const int FilesPerFrame = 4;             // loading is spread over frames (80 files, about 12 MB of Lua)
 
         public static Hoi4Focus Instance { get; private set; }
         public bool IsReady { get; private set; }
+        /// <summary>The share of the files loaded, 0 to 1 (the loading screen's bar).</summary>
+        public float LoadProgress { get; private set; }
 
         /// <summary>A country's focus changed: started, finished, dropped.</summary>
         public event System.Action<ushort> Changed;
@@ -149,7 +150,8 @@ namespace Hoi4.Focus
             {
                 loadingTree = null;
                 if (!engine.RunFile(files[i])) failed++;
-                if (i % FilesPerFrame == FilesPerFrame - 1) yield return null;
+                LoadProgress = (i + 1f) / files.Length;
+                if (Core.Common.FrameBudget.Spent) yield return null;  // loading is spread over frames
             }
             loadingTree = null;
             Resolve();

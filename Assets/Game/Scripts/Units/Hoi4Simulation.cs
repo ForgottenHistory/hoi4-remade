@@ -19,6 +19,13 @@ namespace Hoi4.Units
     {
         Core.Systems.TimeManager time;
 
+        /// <summary>The load-time preparation (weather, supply, the AI's tech weights and tank triggers) is done and the
+        /// background compiling finished: the first day won't pay for them.</summary>
+        public static bool Prepared { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetPrepared() => Prepared = false;
+
         // Timing, per day: [0] combat hourly, [1] plans hourly, [2] AI hourly (break-offs and that hour's
         // countries' attacks), [3] recorder, [4] combat daily, [5] equipment, [6] manpower, [7] plans daily,
         // [8] war, [9] AI wars, [10] production, [11] AI production, [12] construction, [13] AI construction, [14] deployment, [15] AI deployment, [16] AI army, [17] railways, [18] supply, [19] weather, [20] research, [21] AI research, [22] AI tank designs, [23] focuses, political power, party popularity and world tension, [24] AI focus picks; then the worst single hour of [0], [1], [2], and the plans' daily line refresh
@@ -159,6 +166,7 @@ namespace Hoi4.Units
                 yield return null;
             }
             while (Core.Common.JitWarmup.IsRunning) yield return null;
+            Prepared = true;
             if (Core.Common.JitWarmup.Supported)
                 ArchonLogger.Log($"Hoi4Simulation: {Core.Common.JitWarmup.MethodCount} methods compiled ahead in "
                                  + $"{Core.Common.JitWarmup.ElapsedMs:0} ms (background)", "game_units");

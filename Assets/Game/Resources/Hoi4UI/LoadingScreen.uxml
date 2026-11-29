@@ -1,0 +1,20 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- HOI4's loading screen (interface/load_screen.gui): the picture, the status box with the bar at the top, the tip at the bottom -->
+    <ui:VisualElement name="loading-screen" class="ls-root">
+        <ui:VisualElement name="ls-picture-a" class="ls-picture" picking-mode="Ignore" />
+        <ui:VisualElement name="ls-picture-b" class="ls-picture" picking-mode="Ignore" />
+        <ui:VisualElement name="ls-status" class="ls-status" picking-mode="Ignore">
+            <ui:Label name="ls-status-text" class="ls-status-text" picking-mode="Ignore" />
+            <ui:VisualElement name="ls-bar" class="ls-bar" picking-mode="Ignore">
+                <ui:VisualElement name="ls-bar-fill" class="ls-bar-fill" picking-mode="Ignore">
+                    <ui:VisualElement name="ls-bar-fill-image" class="ls-bar-fill-image" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="ls-tip" class="ls-tip" picking-mode="Ignore">
+            <ui:VisualElement name="ls-tip-box" class="ls-tip-box" picking-mode="Ignore">
+                <ui:Label name="ls-tip-text" class="ls-tip-text" picking-mode="Ignore" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

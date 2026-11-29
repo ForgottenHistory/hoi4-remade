@@ -333,8 +333,14 @@ namespace Hoi4.UI
             Hoi4Sprites.Apply(selector.Q("td-selector-icon"), fitted != null ? $"{Dir}modules/{fitted}.png" : $"{Dir}slot_empty.png");
             selector.Q<Label>("td-selector-title").text =
                 $"<color=#F7D45A>Module Slot:</color> {Hoi4TankDesigns.SlotLabel(pickSlot)}\nSelect a Module:";
+            bool required = false;
+            foreach (var (slot, req, _, _) in Hoi4TankDesigns.SlotsOf(design.Type)) if (slot == pickSlot) required = req;
+            string was = baseDesign.Module(pickSlot);
             if (pickCategory == null)
             {
+                // HOI4 lists Remove first, beside the categories, when a slot that need not be filled has a module
+                if (!required && fitted != null)
+                    selectorList.Add(Pickable(MakeEntry($"{Dir}remove.png", "Remove", Hoi4TankDesigns.ModuleXp(was, null), "to remove", true), null));
                 foreach (string category in Hoi4TankDesigns.SlotCategoriesWithModules(country, design, pickSlot, baseDesign))
                 {
                     string c = category;
@@ -345,11 +351,6 @@ namespace Hoi4.UI
                 }
                 return;
             }
-            bool required = false;
-            foreach (var (slot, req, _, _) in Hoi4TankDesigns.SlotsOf(design.Type)) if (slot == pickSlot) required = req;
-            string was = baseDesign.Module(pickSlot);
-            if (!required && fitted != null) // a slot that need not be filled can be emptied
-                selectorList.Add(Pickable(MakeEntry($"{Dir}slot_empty.png", "No Module", Hoi4TankDesigns.ModuleXp(was, null), "to remove", true), null));
             foreach (var (module, fits) in Hoi4TankDesigns.ModulesFor(country, design, pickSlot, pickCategory, baseDesign))
             {
                 var e = MakeEntry($"{Dir}modules/{module}.png", Hoi4TankDesigns.ModuleLabel(module),
