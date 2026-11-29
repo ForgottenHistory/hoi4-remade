@@ -148,7 +148,7 @@ namespace Hoi4.Units
                 return FP.Clamp((Experience - start) / (end - start), FP.Zero, FP.One);
             }
         }
-        public FP Planning;            // planning bonus, 0..0.3 (Hoi4BattlePlans: builds on the front line with an offensive)
+        public FP Planning;            // planning bonus, 0..0.3 + its commanders' max_planning (Hoi4BattlePlans: builds on the front line with an offensive)
         public FP Entrenchment;        // dug in, 0..5 (Hoi4Combat: +1 a day standing still out of battle, lost on moving)
         public FP SoftAttack, HardAttack, Defense, Breakthrough; // sums over sub-units (of the equipment it holds)
         public FP Hardness, Armor, Piercing;
@@ -773,7 +773,9 @@ namespace Hoi4.Units
         /// technologies), the average reliability, its max_organisation + technologies; per division the sub-units'
         /// sums, hardness, reliability and organisation averaged, armour 30% best + 70% average, piercing 40% best +
         /// 60% average, terrain modifiers the template's plus the technologies' (battalions averaged, support companies
-        /// in full). Without technologies and on the 1936 designs this is exactly Sum's template numbers.
+        /// in full), plus its army's commanders' terrain and unit bonuses (Hoi4CommanderEffects: Panzer Leader +16% armour
+        /// attack, Hill Fighter +10% in hills). Without technologies and commanders and on the 1936 designs this is
+        /// exactly Sum's template numbers.
         /// </summary>
         struct EquipmentStats
         {
@@ -835,6 +837,11 @@ namespace Hoi4.Units
             stamp++;
             string lastSub = null;
             Hoi4UnitBonuses.Bonus tb = null;
+            // the army's commanders (Hoi4CommanderEffects): unit-type and sub-unit bonuses go on the sub-units'
+            // factors like technologies', their terrain modifiers on the division's
+            var le = Hoi4CommanderEffects.For(d.UnitId);
+            Hoi4CommanderEffects.Baked(d.UnitId, le);
+            FP la = FP.Zero, ld = FP.Zero, lo = FP.Zero;
             FP soft = FP.Zero, hard = FP.Zero, def = FP.Zero, bt = FP.Zero, hardness = FP.Zero, rel = FP.Zero;
             FP armorMax = FP.Zero, armorSum = FP.Zero, pierceMax = FP.Zero, pierceSum = FP.Zero;
             foreach (var p in d.Parts)
@@ -849,14 +856,19 @@ namespace Hoi4.Units
                     hd = FP.Max(hd, e.Hardness); ar = FP.Max(ar, e.Armor); ap = FP.Max(ap, e.Piercing);
                     if (e.HasReliability) { r += e.Reliability; relN++; }
                 }
-                if (!ReferenceEquals(p.SubUnit, lastSub)) { lastSub = p.SubUnit; tb = Hoi4UnitBonuses.For(country, p.SubUnit); }
-                soft += s * (FP.One + p.SoftFactor + tb.SoftAttack);
-                hard += h * (FP.One + p.HardFactor + tb.HardAttack);
-                def += df * (FP.One + p.DefenseFactor + tb.Defense);
+                if (!ReferenceEquals(p.SubUnit, lastSub))
+                {
+                    lastSub = p.SubUnit;
+                    tb = Hoi4UnitBonuses.For(country, p.SubUnit);
+                    Hoi4CommanderEffects.UnitBonus(le, p.SubUnit, out la, out ld, out lo);
+                }
+                soft += s * (FP.One + p.SoftFactor + tb.SoftAttack + la);
+                hard += h * (FP.One + p.HardFactor + tb.HardAttack + la);
+                def += df * (FP.One + p.DefenseFactor + tb.Defense + ld);
                 bt += b * (FP.One + p.BreakthroughFactor + tb.Breakthrough);
                 ar *= FP.One + p.ArmorFactor + tb.Armor;
                 ap *= FP.One + p.PiercingFactor + tb.Piercing;
-                org += p.Organisation + tb.Organisation;
+                org += (p.Organisation + tb.Organisation) * (FP.One + lo);
                 if (tb.Terrain != null)
                 {
                     if (terrain == null) terrain = new Dictionary<string, Hoi4TerrainModifier>(d.BaseTerrain ?? new Dictionary<string, Hoi4TerrainModifier>());
@@ -881,6 +893,16 @@ namespace Hoi4.Units
             d.Reliability = rel / n;
             d.MaxOrganisation = org / n;
             if (d.Organisation > d.MaxOrganisation) d.Organisation = d.MaxOrganisation;
+            if (le.Terrain != null)
+            {
+                if (terrain == null) terrain = new Dictionary<string, Hoi4TerrainModifier>(d.BaseTerrain ?? new Dictionary<string, Hoi4TerrainModifier>());
+                foreach (var kv in le.Terrain) // the whole division's: added in full
+                {
+                    terrain.TryGetValue(kv.Key, out var m);
+                    m.Attack += kv.Value.Attack; m.Defence += kv.Value.Defence; m.Movement += kv.Value.Movement;
+                    terrain[kv.Key] = m;
+                }
+            }
             d.Terrain = terrain ?? d.BaseTerrain;
             d.VersionsChanged = false;
         }

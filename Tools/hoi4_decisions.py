@@ -28,6 +28,9 @@ state_target decisions); in an untargeted one it is nil.
       fire_only_once = true, is_good = true, selectable_mission = true, cancel_if_not_visible = true,
       targets = { "HOL" }, target_trigger = function(c, from) ... end,
       state_target = true,                -- FROM is a state; or which states: "asia", "any_owned_state"...
+      visible_gate = { tags = { "ARG" }, owned = { 512 }, controlled = { 512 }, focus = { ... }, flags = { ... },
+        no_flags = { ... } },             -- facts visible requires (gate): C# checks them before the Lua;
+      available_gate = { ... },           -- the same for available
       allowed, visible, available, activation, cancel_trigger, remove_trigger, target_root_trigger,
       custom_cost_trigger = function(c, from) ... end,    -- triggers
       complete_effect, remove_effect, timeout_effect, cancel_effect = function(c, from) ... end,  -- effects
@@ -142,6 +145,10 @@ def decision_lines(did, category, block, stats, keys, ind="  "):
         if parts:
             out.append(f"{ind}modifier = {{ {', '.join(parts)} }},")
     state = isinstance(get(block, "state_target"), str) and get(block, "state_target") != "no"
+    # what C# checks before running visible and available in Lua (Hoi4Script.Gate)
+    for key in ("visible", "available"):
+        if isinstance(get(block, key), list):
+            out += gate_field(key, get(block, key), ind)
     for k, _, v in block:
         if not isinstance(v, list):
             continue
@@ -154,6 +161,51 @@ def decision_lines(did, category, block, stats, keys, ind="  "):
         elif k == "ai_will_do":
             out += _with_target_kind(lambda: hf.weight_field("ai", v, stats, ind, SENDER), state)
     return out
+
+
+def gate(block):
+    """The cheap facts a trigger requires at its top level (HOI4's implicit AND), for C# to check before running
+    the Lua (Hoi4Script.Gate): tags (tag / original_tag = X), owned and controlled states (owns_state,
+    controls_state, and N = { is_owned_by / is_controlled_by / is_owned_and_controlled_by / is_fully_controlled_by
+    = ROOT }), focuses (has_completed_focus), flags (has_country_flag = X) and no_flags (has_country_flag inside a
+    NOT: HOI4's NOT is a NOR, so each one alone must be false). Each is a necessary condition: failing one means
+    the trigger is false. Inside the state block THIS is the state, so only ROOT counts. None: {}."""
+    g = {"tags": [], "owned": [], "controlled": [], "focus": [], "flags": [], "no_flags": []}
+    for k, op, v in block or []:
+        if op != "=":
+            continue
+        if k in ("tag", "original_tag") and isinstance(v, str) and len(v) == 3 and v.isupper():
+            g["tags"].append(v)
+        elif k == "owns_state" and isinstance(v, str) and v.isdigit():
+            g["owned"].append(int(v))
+        elif k == "controls_state" and isinstance(v, str) and v.isdigit():
+            g["controlled"].append(int(v))
+        elif isinstance(k, str) and k.isdigit() and isinstance(v, list):
+            for kk, oo, vv in v:
+                if oo != "=" or vv != "ROOT":
+                    continue
+                if kk in ("is_owned_by", "is_owned_and_controlled_by", "is_fully_controlled_by"):
+                    g["owned"].append(int(k))
+                if kk in ("is_controlled_by", "is_owned_and_controlled_by", "is_fully_controlled_by"):
+                    g["controlled"].append(int(k))
+        elif k == "has_completed_focus" and isinstance(v, str):
+            g["focus"].append(v)
+        elif k == "has_country_flag" and isinstance(v, str):
+            g["flags"].append(v)
+        elif k == "NOT" and isinstance(v, list):
+            g["no_flags"] += [vv for kk, oo, vv in v if kk == "has_country_flag" and oo == "=" and isinstance(vv, str)]
+    return {key: sorted(set(val)) for key, val in g.items() if val}
+
+
+def gate_field(name, block, ind):
+    g = gate(block)
+    if not g:
+        return []
+    parts = []
+    for key, val in g.items():
+        items = ", ".join(str(x) if isinstance(x, int) else hf.quote(x) for x in val)
+        parts.append(f"{key} = {{ {items} }}")
+    return [f"{ind}{name}_gate = {{ {', '.join(parts)} }},"]
 
 
 def _with_target_kind(make, state):

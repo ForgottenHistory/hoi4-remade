@@ -24,7 +24,8 @@ namespace Hoi4.Units
     /// +2% per level, HOI4 DIG_IN_FACTOR) multiply each division's attack, defence and breakthrough, like
     /// the wiki's combat factors. Entrenchment grows 1 a day (UNIT_DIGIN_SPEED) up to 5 (UNIT_DIGIN_CAP) for
     /// a division standing still out of battle, and is lost as soon as it moves or attacks.
-    /// Left out: forts, generals, supply, night, stacking. Occupation is Hoi4Occupation.
+    /// Commanders: attack and defence skills and traits (Hoi4CommanderEffects), and they gain experience here.
+    /// Left out: forts, night, stacking. Occupation is Hoi4Occupation.
     /// All maths is FixedPoint64 and every loop runs in id order, so a battle ends the same on every machine.
     /// </summary>
     public sealed class Hoi4Combat : MonoBehaviour
@@ -214,12 +215,15 @@ namespace Hoi4.Units
                 // low supply caps organisation (down to 35% of max) and slows its recovery (Hoi4Supply); above the cap
                 // it drains at the recovery rate. An exercise holds it at 20% (Hoi4Training)
                 FP orgCap = d.MaxOrganisation * FP.Min(Hoi4.Supply.Hoi4Supply.OrganisationCap(d.UnitId), Hoi4Training.OrganisationCap(d.UnitId));
+                // its commanders: army_morale_factor on recovery, org_loss_when_moving on the march (Hoi4CommanderEffects)
+                var le = Hoi4CommanderEffects.For(d.UnitId);
                 if (d.Organisation > orgCap)
                     d.Organisation = FP.Max(orgCap, d.Organisation - d.MaxOrganisation * RecoveryPerHour);
                 else if (!retreating.Contains(d.UnitId) && d.Organisation < orgCap)
-                    d.Organisation = FP.Min(orgCap, d.Organisation + d.MaxOrganisation * RecoveryPerHour * Hoi4.Supply.Hoi4Supply.RecoveryFactor(d.UnitId));
+                    d.Organisation = FP.Min(orgCap, d.Organisation + d.MaxOrganisation * RecoveryPerHour * Hoi4.Supply.Hoi4Supply.RecoveryFactor(d.UnitId)
+                                                                     * Hoi4CommanderEffects.Factor(le.Morale));
                 if (moving)
-                    d.Organisation = FP.Max(FP.Zero, d.Organisation - MovingOrgPerHour);
+                    d.Organisation = FP.Max(FP.Zero, d.Organisation - MovingOrgPerHour * Hoi4CommanderEffects.Factor(le.OrgLossMoving));
             }
 
             foreach (ushort id in destroyed)
@@ -238,8 +242,13 @@ namespace Hoi4.Units
             if (gameState == null || Hoi4Divisions.Instance == null) return;
             var queue = gameState.Units.MovementQueue;
             foreach (var d in Hoi4Divisions.Instance.All.Values)
-                if (d.Entrenchment < DigInCap && !fighting.Contains(d.UnitId) && !queue.IsUnitMoving(d.UnitId))
-                    d.Entrenchment = FP.Min(DigInCap, d.Entrenchment + DigInPerDay);
+            {
+                if (fighting.Contains(d.UnitId) || queue.IsUnitMoving(d.UnitId)) continue;
+                // its commanders' max_dig_in, max_dig_in_factor and dig_in_speed_factor (Old Guard, Defensive Doctrine, Guerilla Fighter)
+                FP cap = Hoi4CommanderEffects.DigInCap(d.UnitId);
+                if (d.Entrenchment < cap)
+                    d.Entrenchment = FP.Min(cap, d.Entrenchment + DigInPerDay * Hoi4CommanderEffects.Factor(Hoi4CommanderEffects.For(d.UnitId).DigInSpeed));
+            }
         }
 
         /// <summary>A retreating division that arrives where an enemy stands is overrun: gone at once.</summary>
@@ -248,6 +257,7 @@ namespace Hoi4.Units
             if (!retreating.Remove(unitId) || Hoi4Divisions.Instance == null) return;
             if (!EnemyPresent(unitId, province)) return;
             Core.Recording.SessionRecorder.Note("combat", "overrun", gameState.Units.GetUnit(unitId).countryID, unitId, province, 0, "retreated into an enemy");
+            Hoi4CommanderEffects.OnKill(Overrunners(unitId, province)); // +35 for the general whose divisions stood there
             Destroy(unitId, Hoi4Divisions.Instance);
         }
 
@@ -263,6 +273,20 @@ namespace Hoi4.Units
                 if (c != country && diplomacy.IsAtWar(country, c)) return true;
             }
             return false;
+        }
+
+        List<Hoi4Division> Overrunners(ushort unitId, ushort province)
+        {
+            var list = new List<Hoi4Division>();
+            ushort country = gameState.Units.GetUnit(unitId).countryID;
+            foreach (ushort other in gameState.Units.GetUnitsInProvince(province))
+            {
+                if (other == unitId) continue;
+                ushort c = gameState.Units.GetUnit(other).countryID;
+                var d = Hoi4Divisions.Instance.Get(other);
+                if (d != null && c != country && gameState.Diplomacy.IsAtWar(country, c)) list.Add(d);
+            }
+            return list;
         }
 
         void Destroy(ushort id, Hoi4Divisions divisions)
@@ -337,8 +361,16 @@ namespace Hoi4.Units
             FP onD = Hits(aAttacks, dDef / 10) * aPierceFactor;
             FP onA = Hits(dAttacks, aBrk / 10) * dPierceFactor;
 
+            int destroyedBefore = destroyed.Count;
             Hurt(dFront, onD * OrgPerHit * dDie * OrgScale, onD * HpPerHit * HpScale, out FP dLost, out FP dMen);
+            int defendersShattered = destroyed.Count - destroyedBefore;
             Hurt(aFront, onA * OrgPerHit * aDie * OrgScale, onA * HpPerHit * HpScale, out FP aLost, out FP aMen);
+            int attackersShattered = destroyed.Count - destroyedBefore - defendersShattered;
+            // the generals' experience: organisation and strength damage each side dealt (Hoi4CommanderEffects)
+            Hoi4CommanderEffects.OnBattleHour(gameState.Time.CurrentTick, target, aFront, dFront, attackers, defending,
+                onD * OrgPerHit * dDie * OrgScale + dLost, onA * OrgPerHit * aDie * OrgScale + aLost);
+            for (int i = 0; i < defendersShattered; i++) Hoi4CommanderEffects.OnKill(aFront);
+            for (int i = 0; i < attackersShattered; i++) Hoi4CommanderEffects.OnKill(dFront);
             var war = Hoi4.War.Hoi4War.Instance; // war participation: damage and casualties dealt
             if (war != null)
             {
@@ -507,7 +539,8 @@ namespace Hoi4.Units
                               * (FP.One + (river ? d.TerrainModifier("river").Defence : FP.Zero)));
 
         /// <summary>A side's stats, each division's scaled by its strength and its factor (attack, defence and breakthrough
-        /// alike), then by low supply (Hoi4Supply.CombatFactors: attacks and defences apart, attacker and defender apart).</summary>
+        /// alike), then by low supply (Hoi4Supply.CombatFactors: attacks and defences apart, attacker and defender apart)
+        /// and its commanders (Hoi4CommanderEffects: offence on attacks, defence on defence and breakthrough).</summary>
         static void Sums(List<Hoi4Division> front, System.Func<Hoi4Division, FP> factor, bool attacking, out FP soft, out FP hard, out FP def, out FP brk,
             out FP hardness, out FP armor, out FP pierce)
         {
@@ -517,8 +550,11 @@ namespace Hoi4.Units
             {
                 FP m = Frac(d) * factor(d); // damage output shrinks with strength
                 Hoi4.Supply.Hoi4Supply.CombatFactors(d.UnitId, attacking, out FP sa, out FP sd);
-                soft += d.SoftAttack * m * sa; hard += d.HardAttack * m * sa;
-                def += d.Defense * m * sd; brk += d.Breakthrough * m * sd;
+                // its commanders (Hoi4CommanderEffects): attack skill on attacks, defense skill on defence and breakthrough
+                var le = Hoi4CommanderEffects.For(d.UnitId);
+                FP la = FP.One + le.Offence, ld = FP.One + le.Defence, lb = FP.One + le.Defence + le.Breakthrough;
+                soft += d.SoftAttack * m * sa * la; hard += d.HardAttack * m * sa * la;
+                def += d.Defense * m * sd * ld; brk += d.Breakthrough * m * sd * lb;
                 hardness += d.Hardness; pierce += d.Piercing;
                 armorMax = FP.Max(armorMax, d.Armor); armorSum += d.Armor;
             }

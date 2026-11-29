@@ -227,6 +227,7 @@ namespace Hoi4.Units
         /// </summary>
         void RunCountry(ushort country)
         {
+            long t = CostStart();
             SnapshotHour();
             var diplomacy = gameState.Diplomacy;
             var armies = Hoi4Armies.Instance;
@@ -245,7 +246,9 @@ namespace Hoi4.Units
                 }
                 if (isFront) front.Add(p);
             }
+            Spent("ai_scan", t);
             if (front.Count == 0) { StandDown(country); return; }
+            t = CostStart();
             string reason = null;
             if (!aiStates.TryGetValue(country, out var st)) reason = "first plan";
             else if (Today - st.LastPlan >= PlanDays) reason = "weekly";
@@ -260,10 +263,16 @@ namespace Hoi4.Units
                 foreach (ushort p in front) if (!near.TryGetValue(p, out int a) || !st.ArmyTheatre.ContainsKey(a)) uncovered++;
                 if (uncovered > Math.Max(2, front.Count / 10)) reason = $"{uncovered} front provinces beyond every army's section";
             }
-            if (reason != null) PlanCountry(country, reason);
-            else FollowCountry(country, st, front, near);
+            Spent("ai_check", t);
+            t = CostStart();
+            if (reason != null) { PlanCountry(country, reason); Spent("ai_plan", t); }
+            else { FollowCountry(country, st, front, near); Spent("ai_follow", t); }
+            t = CostStart();
             RestReserves(country);
+            Spent("ai_rest", t);
+            t = CostStart();
             ShipReserves(country);
+            Spent("ai_ship", t);
         }
 
         /// <summary>
@@ -516,11 +525,11 @@ namespace Hoi4.Units
                     st.Anchor[kv.Key] = kv.Value[kv.Value.Count / 2];
                 }
             int[] labels;
-            using (LandmassesMarker.Auto()) labels = Landmasses(country);
+            using (Cost(LandmassesMarker, "ai_landmasses")) labels = Landmasses(country);
             var own = gameState.Units.GetCountryUnits(country);
             own.Sort();
-            if (!same) using (ArmyLinesMarker.Auto()) UpdateArmyLines(country, st.Theatres);
-            using (MembershipMarker.Auto()) UpdateMembership(country, st, st.Theatres, own, labels);
+            if (!same) using (Cost(ArmyLinesMarker, "ai_army_lines")) UpdateArmyLines(country, st.Theatres);
+            using (Cost(MembershipMarker, "ai_membership")) UpdateMembership(country, st, st.Theatres, own, labels);
             UpdatePosture(st, st.Theatres);
         }
 
@@ -583,8 +592,8 @@ namespace Hoi4.Units
             // was first) and starved it of divisions
             int[] labels;
             Dictionary<ushort, FP> homeCost;
-            using (LandmassesMarker.Auto()) labels = Landmasses(country);
-            using (HomeCostsMarker.Auto()) homeCost = HomeCosts(country);
+            using (Cost(LandmassesMarker, "ai_landmasses")) labels = Landmasses(country);
+            using (Cost(HomeCostsMarker, "ai_home_costs")) homeCost = HomeCosts(country);
             foreach (var l in faced.Values)
                 for (int i = 1; i < l.Count; i++) if (labels[l[i]] == labels[l[0]]) Union(l[0], l[i]);
             var groups = Groups(front, Find);
@@ -675,7 +684,7 @@ namespace Hoi4.Units
                 foreach (ushort p in g) foreach (ushort n in Neighbours(p)) if (Land(n) && IsEnemy(C(n))) t.Enemies.Add(C(n));
                 t.Label = labels[g[0]];
                 t.Overseas = t.Label != home;
-                using (FacingMarker.Auto()) t.Facing = FacingDivisions(g, t.Enemies);
+                using (Cost(FacingMarker, "ai_facing")) t.Facing = FacingDivisions(g, t.Enemies);
                 // How many it takes: enough to fill the line (one per front province) and to match the enemy
                 // divisions facing it, whichever is more (the main effort: AttackRatio times them, below)
                 // Weighted by the danger to the homeland: an enemy here with a cheap route to our core victory
@@ -959,8 +968,8 @@ namespace Hoi4.Units
                 }
             }
 
-            using (ArmyLinesMarker.Auto()) UpdateArmyLines(country, theatres);
-            using (MembershipMarker.Auto()) UpdateMembership(country, st, theatres, own, labels);
+            using (Cost(ArmyLinesMarker, "ai_army_lines")) UpdateArmyLines(country, theatres);
+            using (Cost(MembershipMarker, "ai_membership")) UpdateMembership(country, st, theatres, own, labels);
 
             UpdatePosture(st, theatres);
 
@@ -1362,7 +1371,7 @@ namespace Hoi4.Units
         Dictionary<ushort, FP> RouteCosts(ushort enemy)
         {
             if (routes.TryGetValue(enemy, out var known)) return known;
-            using var _ = RouteCostsMarker.Auto();
+            using var _ = Cost(RouteCostsMarker, "ai_route_costs");
             var result = new Dictionary<ushort, FP>();
             routes[enemy] = result;
             if (!LandByController().TryGetValue(enemy, out var landList) || landList.Count == 0) return result; // (lists are kept empty between hours)

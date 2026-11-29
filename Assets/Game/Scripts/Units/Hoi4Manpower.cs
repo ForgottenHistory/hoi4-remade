@@ -140,7 +140,7 @@ namespace Hoi4.Units
                         FP manpower = FP.FromInt(d.Manpower);
                         if (d.Men >= manpower) continue;
                         // low supply slows the men reaching it (Hoi4Supply.ReinforceFactor)
-                        FP men = FP.Min(pool, FP.Min(manpower * ReinforceChunk * Hoi4.Supply.Hoi4Supply.ReinforceFactor(d.UnitId), manpower - d.Men));
+                        FP men = FP.Min(pool, FP.Min(manpower * (ReinforceChunk + Hoi4CommanderEffects.For(d.UnitId).ReinforceRate) * Hoi4.Supply.Hoi4Supply.ReinforceFactor(d.UnitId), manpower - d.Men));
                         d.Men += men;
                         pool -= men;
                         spent += men;

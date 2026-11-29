@@ -41,6 +41,7 @@ namespace Hoi4.Units
         readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
         double frameSum, frameMax;
         int frames;
+        int gcCount = -1; // garbage collections so far (GC.CollectionCount(0)), for the day's count in alloc.tsv
 
         void Measure(int slot, System.Action step)
         {
@@ -95,9 +96,16 @@ namespace Hoi4.Units
                 // alloc.tsv, one row per day: kilobytes of managed memory each system allocated (same columns as perf.tsv's systems)
                 var sb = new System.Text.StringBuilder();
                 long total = 0;
-                foreach (long b in alloc) { total += b; sb.Append(b / 1024).Append('	'); }
+                foreach (long b in alloc) { total += b; sb.Append(b / 1024).Append('\t'); }
                 sb.Append(total / 1024);
-                recorder.Table("alloc", string.Join("	", PerfNames) + "	total_kb").Row(sb.ToString());
+                // the battle plans' hourly parts, and how many garbage collections ran that day (their pauses land
+                // in whatever step was running, so a step's time can include another's garbage)
+                long[] parts = Hoi4BattlePlans.Instance != null ? Hoi4BattlePlans.Instance.TakePartAlloc() : new long[Hoi4BattlePlans.AllocParts.Length];
+                foreach (long b in parts) sb.Append('\t').Append(b / 1024);
+                int gcs = System.GC.CollectionCount(0);
+                sb.Append('\t').Append(gcCount < 0 ? 0 : gcs - gcCount);
+                gcCount = gcs;
+                recorder.Table("alloc", string.Join("\t", PerfNames) + "\ttotal_kb\t" + string.Join("\t", Hoi4BattlePlans.AllocParts) + "\tgcs").Row(sb.ToString());
             }
             System.Array.Clear(alloc, 0, alloc.Length);
             System.Array.Clear(perf, 0, perf.Length);
@@ -226,6 +234,9 @@ namespace Hoi4.Units
             Hoi4Occupation.SettleStanding(Engine.ArchonEngine.Instance.GameState); // a division left standing on enemy land takes it
             Hoi4ReturnHome.SimulateDay(Engine.ArchonEngine.Instance.GameState); // divisions on a non-enemy's land go home (cheap: no column)
             HaltUnitsCommand.RescueStranded(Engine.ArchonEngine.Instance.GameState); // divisions left standing at sea sail to the nearest port
+            // commanders: effects recomputed (Recently Promoted runs out), divisions' terrain and unit bonuses refreshed,
+            // AI armies without a general get one (cheap: a pass over the armies, refreshes only on change)
+            Hoi4CommanderEffects.SimulateDay(Engine.ArchonEngine.Instance.GameState, RunsAI, PlayerCountry);
             Measure(18, () => Hoi4.Supply.Hoi4Supply.SimulateDay(Engine.ArchonEngine.Instance.GameState, Hoi4Divisions.Instance)); // province supply, division supply ratios
             Hoi4UnitCounters.Instance?.MarkDirtyNextFrame(); // the low supply crates follow the day's ratios (drawn a frame later)
             Hoi4.Supply.Hoi4SupplyMapMode.Refresh(); // and the supply map mode, at once

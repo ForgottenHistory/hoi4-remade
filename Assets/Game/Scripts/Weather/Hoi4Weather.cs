@@ -165,6 +165,15 @@ namespace Hoi4.Weather
             return FP.Max(FP.FromFraction(2, 10), FP.One + FP.FromFraction(s, 100));
         }
 
+        /// <summary>The cold's share of Attrition: winter attrition 0.4 extremely cold, 0.25 very cold (a commander's
+        /// winter_attrition_factor scales it).</summary>
+        public static FP WinterAttrition(ushort p)
+        {
+            if (!Has(p)) return FP.Zero;
+            int band = TemperatureBand(p);
+            return band == -2 ? FP.FromFraction(40, 100) : band == -1 ? FP.FromFraction(25, 100) : FP.Zero;
+        }
+
         /// <summary>Attrition from the weather (HOI4 counts it only when the controller is at war): mud 0.7, winter
         /// attrition 0.4 extremely cold / 0.25 very cold, heat 0.1 very hot / 0.2 extremely hot.</summary>
         public static FP Attrition(ushort p)

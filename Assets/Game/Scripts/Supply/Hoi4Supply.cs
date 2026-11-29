@@ -223,7 +223,9 @@ namespace Hoi4.Supply
         {
             FP r = Ratio(unitId);
             if (r >= FP.One || !lowDays.TryGetValue(unitId, out int days) || days <= 0) return FP.Zero;
-            return (FP.One - r) * FP.FromInt(System.Math.Min(days, MaxOutOfSupplyDays)) / MaxOutOfSupplyDays;
+            // its commanders' out_of_supply_factor (Commando -25%) softens every penalty that follows from it
+            return (FP.One - r) * FP.FromInt(System.Math.Min(days, MaxOutOfSupplyDays)) / MaxOutOfSupplyDays
+                   * FP.Max(FP.Zero, FP.One + Hoi4.Units.Hoi4CommanderEffects.For(unitId).OutOfSupply);
         }
 
         /// <summary>Its attack (soft, hard) and defence (defence, breakthrough) multipliers in battle from low supply.</summary>
@@ -571,7 +573,9 @@ namespace Hoi4.Supply
                 ushort p = u.provinceID;
                 if (p >= size || Hoi4Regions.IsWater(p) || ctrl[p] != u.countryID) continue; // at sea / not its ground: keeps its ratio
                 var s = new Slot { Unit = id, Country = u.countryID, Province = p, State = Hoi4Regions.State(p),
-                                   Need = FP.Max(MinNeed, d.SupplyUse) * Hoi4.Weather.Hoi4Weather.ConsumptionFactor(p) };
+                                   // its commanders' supply_consumption_factor (logistics skill, Logistics Wizard)
+                                   Need = FP.Max(MinNeed, d.SupplyUse) * Hoi4.Weather.Hoi4Weather.ConsumptionFactor(p)
+                                          * Hoi4.Units.Hoi4CommanderEffects.Factor(Hoi4.Units.Hoi4CommanderEffects.For(id).SupplyConsumption) };
                 slots.Add(s);
                 long key = PoolKey(s.State, s.Country);
                 if (!byPool.TryGetValue(key, out var list)) byPool[key] = list = new List<Slot>();
@@ -663,8 +667,11 @@ namespace Hoi4.Supply
                 if (!atWar.TryGetValue(s.Country, out bool war))
                     atWar[s.Country] = war = gameState.Diplomacy != null && gameState.Diplomacy.GetEnemies(s.Country).Count > 0;
                 // weather attrition at war only; an exercise's (TRAINING_ATTRITION) always, on the same scale
-                Attrition(divisions.All[s.Unit], now, (war ? Hoi4.Weather.Hoi4Weather.Attrition(s.Province) : FP.Zero)
-                                                      + Hoi4.Units.Hoi4Training.Attrition(s.Unit));
+                // its commanders' winter_attrition_factor on the cold's share (Winter Specialist -50%)
+                FP weather = war ? Hoi4.Weather.Hoi4Weather.Attrition(s.Province)
+                                   + Hoi4.Weather.Hoi4Weather.WinterAttrition(s.Province) * Hoi4.Units.Hoi4CommanderEffects.For(s.Unit).WinterAttrition
+                                 : FP.Zero;
+                Attrition(divisions.All[s.Unit], now, FP.Max(FP.Zero, weather) + Hoi4.Units.Hoi4Training.Attrition(s.Unit));
                 byCountry.TryGetValue(s.Country, out var cs);
                 cs.Divisions++;
                 cs.Need += s.Need;

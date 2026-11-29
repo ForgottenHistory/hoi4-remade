@@ -277,6 +277,7 @@ namespace Hoi4.Units
                 gameState.EventBus.Subscribe<ProvinceControllerChangedEvent>(e => MarkBorder(e.OldController, e.NewController)),
                 gameState.EventBus.Subscribe<ProvinceOwnershipChangedEvent>(e => MarkBorder(e.OldOwner, e.NewOwner)),
             };
+            ClearRefreshCaches(); // a new game state: its versions start over
             borderDirty = true; // first hour: the AI draws its lines for the wars already going
             simReady = true;
 
@@ -374,17 +375,45 @@ namespace Hoi4.Units
 
         ushort Ctrl(ushort province) => ctrl != null ? ctrl[province] : Hoi4Occupation.ControllerOf(gameState, province);
 
-        // Shared by every plan during one refresh (null outside it), from the controller snapshot:
+        // Shared by every plan and the war AI while control stays the same (EnsureRefreshCaches: rebuilt when
+        // ProvinceSystem's ownership or control version moves; null before the first build), from the controller snapshot:
         // the border provinces of each (owner, enemy) pair, and the connected pieces of same-controller land,
         // with (pieceAll) and without (pieceWalk, impassable = -1) impassable provinces. Each plan used to scan the
         // whole map and flood both countries' land itself: hundreds of ms an hour in a world at war.
         Dictionary<(ushort, ushort), List<ushort>> borderOf;
         int[] pieceAll, pieceWalk;
         List<int> pieceAllSize;
+        // their memory, kept between refreshes (a war refreshes almost every hour: two province-sized label arrays
+        // and a list per border pair were most of the refresh's 3 MB of garbage a game day)
+        readonly Dictionary<(ushort, ushort), List<ushort>> borderStore = new Dictionary<(ushort, ushort), List<ushort>>();
+        int[] labelAllBuffer, labelWalkBuffer;
+        readonly List<int> labelAllSizes = new List<int>(), labelWalkSizes = new List<int>();
+        readonly List<ushort> labelQueue = new List<ushort>();
+
+        int cacheOwnership = -1, cacheControl = -1;
+
+        /// <summary>
+        /// The shared border and piece caches for the current controllers, built when ownership or control changed
+        /// since the last build. They lived only during the line refresh, so the war AI's army lines (FrontsAgainst
+        /// for every army and enemy) and the offensives traced borders by scanning the map and flooding both
+        /// countries' land through dictionaries: the war AI's army lines were its costliest step (79 ms a game week).
+        /// </summary>
+        void EnsureRefreshCaches()
+        {
+            var provinces = gameState.Provinces;
+            if (borderOf != null && cacheOwnership == provinces.OwnershipVersion && cacheControl == provinces.ControlVersion) return;
+            var saved = ctrl;
+            Hoi4Occupation.Snapshot(gameState, landNeighbours.Length, out ctrl, out _); // read only
+            using (RefreshCachesMarker.Auto()) BuildRefreshCaches();
+            ctrl = saved;
+            cacheOwnership = provinces.OwnershipVersion;
+            cacheControl = provinces.ControlVersion;
+        }
 
         void BuildRefreshCaches()
         {
-            borderOf = new Dictionary<(ushort, ushort), List<ushort>>();
+            foreach (var l in borderStore.Values) l.Clear(); // an empty list reads the same as none (TraceFronts)
+            borderOf = borderStore;
             var seen = new List<ushort>(8);
             foreach (ushort p in landProvinces)          // sorted: each list comes out sorted
             {
@@ -401,17 +430,19 @@ namespace Hoi4.Units
                     list.Add(p);
                 }
             }
-            pieceAll = Label(walkOnly: false, out pieceAllSize);
-            pieceWalk = Label(walkOnly: true, out _);
+            pieceAll = Label(walkOnly: false, ref labelAllBuffer, labelAllSizes);
+            pieceAllSize = labelAllSizes;
+            pieceWalk = Label(walkOnly: true, ref labelWalkBuffer, labelWalkSizes);
         }
 
         /// <summary>Connected same-controller land, one label per piece (flood in province order).</summary>
-        int[] Label(bool walkOnly, out List<int> sizes)
+        int[] Label(bool walkOnly, ref int[] buffer, List<int> sizes)
         {
-            var label = new int[landNeighbours.Length];
+            if (buffer == null || buffer.Length != landNeighbours.Length) buffer = new int[landNeighbours.Length];
+            var label = buffer;
             for (int i = 0; i < label.Length; i++) label[i] = -1;
-            sizes = new List<int>();
-            var queue = new List<ushort>();
+            sizes.Clear();
+            var queue = labelQueue;
             foreach (ushort s in landProvinces)
             {
                 if (label[s] >= 0 || (walkOnly && Hoi4Regions.IsImpassable(s))) continue;
@@ -430,6 +461,7 @@ namespace Hoi4.Units
 
         void ClearRefreshCaches()
         {
+            cacheOwnership = cacheControl = -1;
             borderOf = null;
             pieceAll = pieceWalk = null;
             pieceAllSize = null;
@@ -755,23 +787,30 @@ namespace Hoi4.Units
             pieceReach.Clear();
             hourOwner = hourCtrl = null;
             arcPairs = null;
+            ReportCost();
             bool refreshed = borderDirty;
+            long mem = System.GC.GetTotalMemory(false);
             if (borderDirty)
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 RefreshPlans();
                 refreshMs += sw.Elapsed.TotalMilliseconds; // timing only (perf.tsv)
             }
+            mem = Allocated(0, mem);
+            long t = CostStart();
             using (HourPruneMarker.Auto())
             {
                 PruneOffensives(refreshed);
                 PruneExecuting();
             }
+            Spent("prune", t);
+            mem = Allocated(1, mem);
             // The war AI's country and strategic layers, per country at its hour: armies, sections, lines (new
             // and moved lines are spread below, this hour). Before the no-plans return: a war starts with none
             var aiWatch = System.Diagnostics.Stopwatch.StartNew();
             using (HourAIMarker.Auto()) UpdateAI((int)(gameState.Time.CurrentTick % 24));
             aiMs += aiWatch.Elapsed.TotalMilliseconds; // timing only (perf.tsv)
+            mem = Allocated(2, mem);
             if (plans.Count == 0) return;
             var units = gameState.Units;
             var queue = units.MovementQueue;
@@ -793,8 +832,12 @@ namespace Hoi4.Units
                 });
                 if (removed > 0) touched.Add(plan);
             }
+            t = CostStart();
             using (HourAssignMarker.Auto()) AutoAssign(touched);
+            Spent("assign", t);
+            mem = Allocated(3, mem);
             bool playerTouched = false;
+            t = CostStart();
             using (HourHoldMarker.Auto())
                 foreach (var plan in plans)
                 {
@@ -802,12 +845,92 @@ namespace Hoi4.Units
                     if (touched.Contains(plan)) { Distribute(plan); playerTouched |= !plan.IsAI; }
                     else Hold(plan, force: march); // a new order: everyone to their place, as Distribute would have
                 }
+            Spent("hold", t);
+            mem = Allocated(4, mem);
             using (HourOffensivesMarker.Auto())
             {
+                t = CostStart();
                 AssignOffensives();
+                Spent("offensives_assign", t);
+                t = CostStart();
                 Advance();
+                Spent("offensives_advance", t);
             }
+            Allocated(5, mem);
             if (playerTouched) Changed?.Invoke();
+        }
+
+        // Cost (timing only, not simulation): Stopwatch ticks this week per part of the hourly step, written once a
+        // game week as a plans / cost note ("55.0 ms this week: ai_plan 20.1 refresh_caches 9.3 ..."), most first
+        readonly Dictionary<string, long> cost = new Dictionary<string, long>();
+        long costWeek = -1;
+
+        static long CostStart() => System.Diagnostics.Stopwatch.GetTimestamp();
+
+        /// <summary>A profiler marker that also counts into the cost note (a part of a part: it is counted inside
+        /// the part around it too, e.g. ai_membership inside ai_follow).</summary>
+        CostScope Cost(Unity.Profiling.ProfilerMarker marker, string part) => new CostScope(this, marker, part);
+
+        readonly struct CostScope : System.IDisposable
+        {
+            readonly Hoi4BattlePlans owner;
+            readonly Unity.Profiling.ProfilerMarker.AutoScope scope;
+            readonly string part;
+            readonly long start;
+            public CostScope(Hoi4BattlePlans owner, Unity.Profiling.ProfilerMarker marker, string part)
+            {
+                this.owner = owner; this.part = part; scope = marker.Auto(); start = CostStart();
+            }
+            public void Dispose() { owner.Spent(part, start); scope.Dispose(); }
+        }
+
+        void Spent(string part, long since)
+        {
+            long t = System.Diagnostics.Stopwatch.GetTimestamp() - since;
+            cost[part] = cost.TryGetValue(part, out long c) ? c + t : t;
+        }
+
+        void AddMs(string part, double ms)
+        {
+            long t = (long)(ms * System.Diagnostics.Stopwatch.Frequency / 1000.0);
+            cost[part] = cost.TryGetValue(part, out long c) ? c + t : t;
+        }
+
+        void ReportCost()
+        {
+            long week = (long)(gameState.Time.CurrentTick / (24 * 7));
+            if (week == costWeek) return;
+            bool first = costWeek < 0;
+            costWeek = week;
+            if (first || cost.Count == 0 || !Core.Recording.SessionRecorder.IsRecording) { cost.Clear(); return; }
+            var list = new List<KeyValuePair<string, long>>(cost);
+            list.Sort((a, b) => b.Value.CompareTo(a.Value));
+            double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency, total = 0;
+            foreach (var kv in list) total += kv.Value * f;
+            var sb = new System.Text.StringBuilder($"{total:0.0} ms this week:");
+            foreach (var kv in list) sb.Append($" {kv.Key} {kv.Value * f:0.0}");
+            cost.Clear();
+            Core.Recording.SessionRecorder.Note("plans", "cost", 0, 0, 0, 0, sb.ToString());
+        }
+
+        /// <summary>The hourly step's parts, for alloc.tsv: what each allocated (heap growth; a collection inside
+        /// a part makes it count as nothing).</summary>
+        public static readonly string[] AllocParts = { "plans_refresh", "plans_prune", "plans_ai", "plans_assign", "plans_hold", "plans_offensives" };
+        readonly long[] partAlloc = new long[6];
+
+        long Allocated(int part, long before)
+        {
+            long now = System.GC.GetTotalMemory(false);
+            if (now > before) partAlloc[part] += now - before;
+            return now;
+        }
+
+        /// <summary>Bytes each part allocated since the last call (Hoi4Simulation's alloc.tsv), then zero.</summary>
+        public long[] TakePartAlloc()
+        {
+            var v = (long[])partAlloc.Clone();
+            System.Array.Clear(partAlloc, 0, partAlloc.Length);
+            return v;
         }
 
         double refreshMs, aiMs;
@@ -1110,6 +1233,7 @@ namespace Hoi4.Units
         {
             var result = new List<List<ushort>>();
             if (owner == 0 || country == 0 || owner == country) return result;
+            EnsureRefreshCaches();
             List<ushort> front;
             if (borderOf != null)
                 front = borderOf.TryGetValue((owner, country), out var cached) ? new List<ushort>(cached) : new List<ushort>();
@@ -1384,6 +1508,7 @@ namespace Hoi4.Units
         Dictionary<ushort, int> EnemyPieces(IEnumerable<ushort> along, ushort country, List<int> sizes)
         {
             var piece = new Dictionary<ushort, int>();
+            EnsureRefreshCaches();
             if (pieceAll != null)
             {
                 // From the shared labels: the same ids (order found along `along`) and sizes as the flood below;
@@ -1558,8 +1683,9 @@ namespace Hoi4.Units
             // One snapshot of every land province's controller, shared by all plans this hour
             Hoi4Occupation.Snapshot(gameState, landNeighbours.Length, out ctrl, out _); // shared: read only
             part.Restart();
-            using (RefreshCachesMarker.Auto()) BuildRefreshCaches();
+            EnsureRefreshCaches();
             cachesMs = part.Elapsed.TotalMilliseconds;
+
             var changedCountries = new HashSet<ushort>(dirtyCountries);
             dirtyCountries.Clear();
             bool any = false;
@@ -1610,14 +1736,18 @@ namespace Hoi4.Units
                 distMs += part.Elapsed.TotalMilliseconds;
             }
             aiPlansMs = 0;
+            double refreshAll = total.Elapsed.TotalMilliseconds;
+            AddMs("refresh_caches", cachesMs);
+            AddMs("refresh_fronts", frontsMs);
+            AddMs("refresh_distribute", distMs);
+            AddMs("refresh_other", refreshAll - cachesMs - frontsMs - distMs);
             double totalMs = total.Elapsed.TotalMilliseconds;
             if (totalMs > 50) // where a slow refresh went, for the recording
                 Core.Recording.SessionRecorder.Note("perf", "slow_refresh", 0, 0, 0, 0,
                     $"{totalMs:0} ms: caches {cachesMs:0}, fronts {frontsMs:0} ({looked} plans looked at), " +
                     $"distribute {distMs:0} ({moved} lines moved, {distributeSearches - searches} path searches), " +
                     $"AI plans {aiPlansMs:0}; {plans.Count} plans, {changedCountries.Count} countries changed land");
-            ctrl = null; // outside a refresh, read live controllers
-            ClearRefreshCaches();
+            ctrl = null; // outside a refresh, read live controllers (the caches stay: EnsureRefreshCaches)
             EndFrontsMemo();
             if (Active) SetPreview(hoverProvince);
             if (any)
@@ -1892,7 +2022,9 @@ namespace Hoi4.Units
                         if (!pieceReach.TryGetValue(pieceKey, out ok))
                         {
                             distributeSearches++;
+                            long searchStart = CostStart();
                             var path = FriendlyPath(unit.provinceID, to, unit.countryID).Path;
+                            Spent("path_reach", searchStart);
                             ok = path != null && path.Count >= 2;
                             pieceReach[pieceKey] = ok;
                         }
@@ -2213,8 +2345,10 @@ namespace Hoi4.Units
                 // Re-ordering restarts the current hop, so leave a march to the right place alone
                 if (moving && (!force || HeadingTo(kv.Key) == kv.Value)) { marching++; continue; }
                 lastHoldPaths++;
+                long orderStart = CostStart();
                 if (OrderMove(kv.Key, unit, kv.Value, log: !plan.IsAI)) ordered++;
                 else noPath++;
+                Spent("path_orders", orderStart);
             }
             if (ordered > 0) Hoi4UnitCounters.Instance?.MarkDirty();
             if (!plan.IsAI && (force || ordered > 0) && (GameSettings.Instance?.ShouldLog(LogLevel.Debug) ?? false))

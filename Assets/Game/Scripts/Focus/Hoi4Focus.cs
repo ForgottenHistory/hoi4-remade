@@ -202,6 +202,9 @@ namespace Hoi4.Focus
             });
         }
 
+        /// <summary>Whether the country has completed the focus (has_completed_focus), for checks in C# (Hoi4ScriptGate).</summary>
+        public bool HasCompleted(ushort country, string focus) => Of(country).Done.Contains(Find(country, focus));
+
         /// <summary>A focus of the country's tree by id, -1 when the tree has none.</summary>
         int Find(ushort country, string id)
         {

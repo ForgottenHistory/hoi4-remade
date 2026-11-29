@@ -69,11 +69,13 @@ namespace Hoi4.Decisions
                     {
                         var d = decisions.Decision(i);
                         if (d.IsMission || (!d.Ai.IsValid && d.AiBase <= 0) || !decisions.IsAllowed(country, i)) continue;
-                        // the untargeted checks first: a decision the country can't afford needs no target list
+                        // the C# checks first, before any Lua: a decision the country can't afford, or whose gates
+                        // fail (Hoi4ScriptGate: hidden, or not available), needs no target list
                         if (!d.CustomCostTrigger.IsValid && Hoi4.Modifiers.Hoi4PoliticalPower.Of(country).ToDouble() < d.Cost) continue;
+                        if (!Hoi4Decisions.GateVisible(country, d) || !Hoi4Decisions.GateAvailable(country, d)) continue;
                         foreach (ushort target in decisions.Targets(country, d))
                         {
-                            if (!decisions.CanTake(country, i, target)) continue;
+                            if (!decisions.CanTake(country, i, target, targetChecked: true)) continue;
                             double w = d.Ai.IsValid ? Hoi4Script.Number(d.Ai, country, target, 1) : d.AiBase;
                             if (w <= 0) continue;
                             open.Add((i, target, w));

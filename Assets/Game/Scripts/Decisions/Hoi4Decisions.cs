@@ -48,6 +48,7 @@ namespace Hoi4.Decisions
                                  TargetTrigger, TargetRootTrigger, CustomCostTrigger;
         public ScriptFunctionRef Complete, Remove, Timeout, Cancel;
         public ScriptFunctionRef Ai;
+        public Hoi4ScriptGate VisibleGate, AvailableGate; // facts visible and available require, checked in C# first (null: none)
         public double AiBase = 1;
         public List<KeyValuePair<string, FP>> Modifier;
         public bool IsMission => MissionDays > 0;
@@ -241,6 +242,8 @@ namespace Hoi4.Decisions
                 Complete = t.Function("complete_effect"), Remove = t.Function("remove_effect"),
                 Timeout = t.Function("timeout_effect"), Cancel = t.Function("cancel_effect"),
             };
+            d.VisibleGate = Hoi4ScriptGate.Read(t.Table("visible_gate"));
+            d.AvailableGate = Hoi4ScriptGate.Read(t.Table("available_gate"));
             var targets = t.Table("targets");
             if (targets.IsValid && targets.Length > 0)
             {
@@ -361,7 +364,7 @@ namespace Hoi4.Decisions
             if (RunningOf(country, d.Index, target) != null) return true;
             if (d.IsMission || !s.Allowed.Contains(d.Index)) return false;
             if (s.ReEnable.TryGetValue((d.Index, target), out ulong at) && at > gameState.Time.CurrentTick) return false;
-            return Hoi4Script.Test(d.Visible, country, target);
+            return GateVisible(country, d) && Hoi4Script.Test(d.Visible, country, target);
         }
 
         /// <summary>Whether its cost can be paid: the custom cost trigger, else enough political power.</summary>
@@ -370,16 +373,28 @@ namespace Hoi4.Decisions
                                         : Hoi4PoliticalPower.Of(country).ToDouble() >= d.Cost;
 
         /// <summary>Whether the country can take the decision for the target now (a selectable mission: complete it).</summary>
-        public bool CanTake(ushort country, int decision, ushort target)
+        public bool CanTake(ushort country, int decision, ushort target) => CanTake(country, decision, target, false);
+
+        /// <summary>CanTake; targetChecked: the target comes from Targets (its target triggers already held), so they
+        /// don't run again. The C# checks come first (gates, political power), the Lua last.</summary>
+        public bool CanTake(ushort country, int decision, ushort target, bool targetChecked)
         {
             var d = Decision(decision);
             if (d == null || country == 0) return false;
             var running = RunningOf(country, decision, target);
-            if (d.IsMission) return running != null && d.SelectableMission && Hoi4Script.Test(d.Available, country, target);
-            if (running != null || !Shown(country, d, target)) return false;
-            if (d.Targeted && !TargetValid(country, d, target)) return false;
+            if (d.IsMission) return running != null && d.SelectableMission && GateAvailable(country, d) && Hoi4Script.Test(d.Available, country, target);
+            if (running != null || !GateAvailable(country, d)) return false;
+            if (!d.CustomCostTrigger.IsValid && Hoi4PoliticalPower.Of(country).ToDouble() < d.Cost) return false;
+            if (!Shown(country, d, target)) return false;
+            if (d.Targeted && !targetChecked && !TargetValid(country, d, target)) return false;
             return Hoi4Script.Test(d.Available, country, target) && Affordable(country, d, target);
         }
+
+        /// <summary>The C# facts visible requires (Hoi4ScriptGate): false means it is hidden, without running it.</summary>
+        public static bool GateVisible(ushort country, DecisionDef d) => d.VisibleGate == null || d.VisibleGate.Passes(country);
+
+        /// <summary>The C# facts available requires: false means it can't be taken, without running it.</summary>
+        public static bool GateAvailable(ushort country, DecisionDef d) => d.AvailableGate == null || d.AvailableGate.Passes(country);
 
         // ---- changes -------------------------------------------------------------------------------------
 

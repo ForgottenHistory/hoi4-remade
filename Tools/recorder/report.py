@@ -540,6 +540,36 @@ def main():
             if k in perf[0]:
                 w = max(perf, key=lambda r: f(r, k))
                 print(f"worst {k}: {f(w, k):.1f} ms on {w['date'][:10]}")
+    # alloc.tsv: managed memory per system and the plans' parts (KB per game day), garbage collections per day
+    _, alloc = rec.load(path, "alloc")
+    if alloc:
+        def g(r, k):
+            try:
+                return float(r[k])
+            except (KeyError, ValueError, TypeError):
+                return 0.0
+        cols = [k for k in alloc[0] if k not in ("tick", "date", "total_kb", "gcs")]
+        mean = {k: sum(g(r, k) for r in alloc) / len(alloc) for k in cols}
+        print(f"\n## Allocations (KB per game day): total {sum(g(r, 'total_kb') for r in alloc) / len(alloc):.0f}"
+              + (f", {sum(g(r, 'gcs') for r in alloc) / len(alloc):.1f} garbage collections a day" if "gcs" in alloc[0] else ""))
+        for k, v in sorted(mean.items(), key=lambda kv: -kv[1])[:12]:
+            if v >= 1:
+                print(f"  {k:20} {v:8.0f}")
+
+    # weekly cost notes: the recorder's own parts (engine SessionRecorder) and the decision AI's categories
+    for system, label in (("plans", "Battle plans cost"), ("recording", "Recording cost"), ("decision_ai", "Decision AI cost")):
+        rows = [r for r in notes if r["system"] == system and r["kind"] == "cost"]
+        if not rows:
+            continue
+        print(f"\n## {label} (ms per game week)")
+        parts = {}
+        for r in rows:
+            for name, ms in re.findall(r" ([A-Za-z_][\w]*) (\d+(?:\.\d+)?)", r["text"].split(":", 1)[-1]):
+                parts.setdefault(name, []).append(float(ms))
+        total = [float(r["text"].split()[0]) for r in rows]
+        print(f"{len(rows)} weeks: mean {sum(total) / len(total):.1f}, first {total[0]:.1f}, last {total[-1]:.1f}")
+        for name, v in sorted(parts.items(), key=lambda kv: -sum(kv[1]))[:12]:
+            print(f"  {name:32} mean {sum(v) / len(rows):6.1f}  max {max(v):6.1f}")
 
     print("\n## Commands")
     for k, n in Counter(r["command"] for r in cmds).most_common():

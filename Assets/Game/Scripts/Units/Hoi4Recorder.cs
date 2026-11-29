@@ -194,6 +194,8 @@ namespace Hoi4.Units
                 new Dictionary<ushort, (ushort, ushort, ushort, int, ushort, int, string)>(); // compared hourly, no text
             RecordingTable table;
             ulong nextSnapshot;
+            readonly HashSet<ushort> attacking = new HashSet<ushort>(), defending = new HashSet<ushort>(), alive = new HashSet<ushort>();
+            readonly List<ushort> gone = new List<ushort>();
 
             public DivisionsSource(int snapshotDays) => this.snapshotDays = Math.Max(1, snapshotDays);
 
@@ -216,8 +218,7 @@ namespace Hoi4.Units
                 bool snapshot = r.Tick >= nextSnapshot;
                 if (snapshot) nextSnapshot = r.Tick + (ulong)(snapshotDays * 24);
 
-                var attacking = new HashSet<ushort>();
-                var defending = new HashSet<ushort>();
+                attacking.Clear(); defending.Clear(); alive.Clear(); gone.Clear();
                 foreach (var b in Hoi4Combat.Battles)
                 {
                     if (b.Attackers != null) attacking.UnionWith(b.Attackers);
@@ -226,7 +227,6 @@ namespace Hoi4.Units
 
                 var ids = units.GetAllUnits();
                 ids.Sort();
-                var alive = new HashSet<ushort>();
                 foreach (ushort id in ids)
                 {
                     alive.Add(id);
@@ -253,7 +253,6 @@ namespace Hoi4.Units
                     string str = d != null && d.MaxStrength.ToFloat() > 0 ? ((int)(100 * d.Strength.ToFloat() / d.MaxStrength.ToFloat())).ToString() : "";
                     table.Row($"{(snapshot ? "snap" : "change")}\t{id}\t{key}\t{org}\t{str}");
                 }
-                var gone = new List<ushort>();
                 foreach (ushort id in last.Keys) if (!alive.Contains(id)) gone.Add(id);
                 gone.Sort();
                 foreach (ushort id in gone)
@@ -302,7 +301,8 @@ namespace Hoi4.Units
         {
             RecordingTable countries, divisions;
             readonly Dictionary<ushort, int> band = new Dictionary<ushort, int>();
-            long lastWeek = -1;
+            readonly List<ushort> ids = new List<ushort>();
+            long lastWeek = -1, lastDay = -1;
 
             public void Begin(SessionRecorder r)
             {
@@ -329,7 +329,11 @@ namespace Hoi4.Units
                                       + $"{s.FromHubs.ToDouble().ToString("0.00", inv)}	{s.Full}	{s.UnderHalf}	{(s.RatioSum.ToDouble() / s.Divisions).ToString("0.00", inv)}");
                     }
                 }
-                var ids = new List<ushort>(Hoi4Divisions.Instance.All.Keys);
+                long day = (long)(r.GameState.Time.CurrentTick / 24);
+                if (day == lastDay) return; // ratios change only in the daily supply step
+                lastDay = day;
+                ids.Clear();
+                ids.AddRange(Hoi4Divisions.Instance.All.Keys);
                 ids.Sort();
                 foreach (ushort id in ids)
                 {
@@ -387,7 +391,10 @@ namespace Hoi4.Units
 
         sealed class PlansSource : IRecordingSource
         {
-            readonly Dictionary<int, string> last = new Dictionary<int, string>();
+            readonly Dictionary<int, (ushort, bool, ushort, int, int, int, int, int, int, int, object)> last =
+                new Dictionary<int, (ushort, bool, ushort, int, int, int, int, int, int, int, object)>(); // compared hourly, no text
+            readonly HashSet<int> alive = new HashSet<int>();
+            readonly List<int> removed = new List<int>();
             readonly Dictionary<int, object> lastFronts = new Dictionary<int, object>(); // the fronts list: replaced when the line moves
             RecordingTable plansTable, frontsTable;
 
@@ -404,7 +411,7 @@ namespace Hoi4.Units
                 if (plans == null) return;
                 var units = r.GameState.Units;
                 var queue = units.MovementQueue;
-                var alive = new HashSet<int>();
+                alive.Clear(); removed.Clear();
                 foreach (var plan in plans.Plans)
                 {
                     alive.Add(plan.Id);
@@ -418,18 +425,19 @@ namespace Hoi4.Units
                         else if (queue.IsUnitMoving(u)) marching++;
                         else away++;
                     }
-                    string fronts = "none";
-                    if (plan.Fronts != null && plan.Fronts.Count > 0)
+                    // the fronts list is replaced when the line moves, so its reference tells a change
+                    var values = (plan.Owner, plan.IsAI, plan.Country, plan.ArmyId, plan.Units.Count, slotted, holding, marching, away, unslotted, (object)plan.Fronts);
+                    if (!last.TryGetValue(plan.Id, out var before) || !before.Equals(values))
                     {
-                        var parts = new List<string>();
-                        foreach (var f in plan.Fronts) parts.Add(f.Count.ToString());
-                        fronts = string.Join("+", parts);
-                    }
-                    string key = $"{r.Tag(plan.Owner)}\t{(plan.IsAI ? 1 : 0)}\t{r.Tag(plan.Country)}\t{plan.ArmyId}\t{plan.Units.Count}\t{slotted}\t{holding}\t{marching}\t{away}\t{unslotted}\t{fronts}";
-                    if (!last.TryGetValue(plan.Id, out string before) || before != key)
-                    {
-                        last[plan.Id] = key;
-                        plansTable.Row($"{plan.Id}\t{key}");
+                        last[plan.Id] = values;
+                        string fronts = "none";
+                        if (plan.Fronts != null && plan.Fronts.Count > 0)
+                        {
+                            var parts = new List<string>();
+                            foreach (var f in plan.Fronts) parts.Add(f.Count.ToString());
+                            fronts = string.Join("+", parts);
+                        }
+                        plansTable.Row($"{plan.Id}\t{r.Tag(plan.Owner)}\t{(plan.IsAI ? 1 : 0)}\t{r.Tag(plan.Country)}\t{plan.ArmyId}\t{plan.Units.Count}\t{slotted}\t{holding}\t{marching}\t{away}\t{unslotted}\t{fronts}");
                     }
 
                     if (plan.Fronts == null) continue;
@@ -438,7 +446,6 @@ namespace Hoi4.Units
                     for (int i = 0; i < plan.Fronts.Count; i++)
                         frontsTable.Row($"{plan.Id}\t{i}\t{plan.Fronts[i].Count}\t{string.Join(",", plan.Fronts[i])}");
                 }
-                var removed = new List<int>();
                 foreach (int id in last.Keys) if (!alive.Contains(id)) removed.Add(id);
                 removed.Sort();
                 foreach (int id in removed)

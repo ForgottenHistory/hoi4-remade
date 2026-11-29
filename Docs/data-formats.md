@@ -53,6 +53,7 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `gfx/interface/loading/*.png`, `gfx/interface/loading/pictures/*.jpg`, `gfx/interface/loading/tips.json5` | The loading screen: its frame textures, HOI4's loading pictures (JPEG: decoded fast while loading) and the `LOADING_TIP_N` quotes |
 | `common/hoi4_game_rules.json5` | Each game rule's default option (what `has_game_rule` answers) |
 | `common/hoi4_commanders.json5` | Per country its land commanders at the start: id, name, rank (field marshal or general), skill, attack, defense, planning, logistics, traits, advisor role (slot, ledger) |
+| `common/hoi4_leader_traits.json5` | What land commanders' skills and traits do: the experience per skill level, one level's modifiers per skill, and every land trait (kind, personality, skill bonuses, level-up weights, modifier, field marshal and corps commander blocks, own modifiers) |
 | `common/hoi4_commanders.lua` | The commanders' role `visible` triggers as Lua (`commander { tag, id, visible = function(c) }`): who is there for the country |
 | `gfx/leaders/army/*.png` | The commanders' army portraits (by character id) and HOI4's unknown leader and field marshal |
 | `gfx/interface/armies/*.png` | The army bar's cards (armies, army groups) and the army header's sprites |
@@ -157,5 +158,6 @@ Not input data: what the game writes while it runs, to `Recordings/<stamp>_<TAG>
 | `common/decisions` (and the missions `history/countries` activates) | `common/decisions/*.lua`, `common/hoi4_decision_texts.json5` |
 | `common/game_rules` | `common/hoi4_game_rules.json5` |
 | `common/characters` (the land commanders `history/countries` recruits) | `common/hoi4_commanders.json5`, `gfx/leaders/army/`, `gfx/interface/traits/` |
+| `common/unit_leader` (skill levels and land traits) | `common/hoi4_leader_traits.json5` |
 | `interface/*.gui`, `*.gfx`, `gfx/**/*.dds` | `gfx/**/*.png` and layout `.json5` |
 | `localisation/english/*.yml` | `localisation/english/*.yml` (country, state and province names); other names are written into the JSON5 that uses them |

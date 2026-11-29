@@ -125,6 +125,12 @@ end
         static readonly List<StateScope> noStates = new List<StateScope>();
         static readonly List<CountryScope> noCountries = new List<CountryScope>();
         static int ownedAt = -1, controlledAt = -1;
+        // the owner and controller of every province at the last refresh (RefreshStates diffs against them), and how
+        // many state provinces each country owns (it exists while it owns one)
+        static ushort[] lastOwner, lastCtrl;
+        static readonly Dictionary<ushort, int> ownedProvinces = new Dictionary<ushort, int>();
+        static readonly SortedSet<int> touchedStates = new SortedSet<int>();
+        static readonly Dictionary<ushort, int> tally = new Dictionary<ushort, int>();
         static bool neighboursFresh;
 
         // random picks of one effect run: seeded by RunEffect, so every machine picks the same
@@ -148,6 +154,7 @@ end
             stateOwner.Clear(); stateController.Clear(); ownedStates.Clear(); controlledStates.Clear();
             neighbours.Clear(); existing.Clear();
             ownedAt = controlledAt = -1;
+            lastOwner = lastCtrl = null; ownedProvinces.Clear(); touchedStates.Clear();
             neighboursFresh = false;
             randomSeed = randomCalls = 0;
         }
@@ -242,6 +249,10 @@ end
         public static CountryScope Country(ushort id) => countries.TryGetValue(id, out var c) ? c : noCountry;
 
         public static CountryScope Country(string tag) => tag != null && countriesByTag.TryGetValue(tag, out var c) ? c : noCountry;
+
+        /// <summary>Whether the country has the flag (has_country_flag), for checks in C# (Hoi4ScriptGate).</summary>
+        public static bool HasFlag(ushort country, string flag) =>
+            flag != null && flags.TryGetValue(country, out var set) && set.Contains(flag);
 
         /// <summary>The state's object, null for an id that is no state.</summary>
         public static StateScope State(int id) => states.TryGetValue(id, out var s) ? s : null;
@@ -409,6 +420,13 @@ end
 
         // ---- states' owners and controllers ----------------------------------------------------------------
 
+        /// <summary>
+        /// Who owns and controls each state (most of its provinces), each country's states (sorted by state id) and
+        /// the countries that exist (own a state province), brought up to date when ownership or control changed.
+        /// The first time builds everything; after that only the states with a province that changed hands are
+        /// worked out again (a war changes a few provinces an hour; rebuilding all states every hour cost the
+        /// first caller of the hour, often the decision AI, a few milliseconds).
+        /// </summary>
         static void RefreshStates()
         {
             var provinces = gameState.Provinces;
@@ -416,23 +434,105 @@ end
             ownedAt = provinces.OwnershipVersion;
             controlledAt = provinces.ControlVersion;
             neighboursFresh = false;
-            stateOwner.Clear(); stateController.Clear(); ownedStates.Clear(); controlledStates.Clear(); existing.Clear();
             Hoi4.Units.Hoi4Occupation.Snapshot(gameState, 0, out var ctrl, out var owner);
-            var tally = new Dictionary<ushort, int>();
-            var exists = new SortedSet<ushort>();
-            foreach (int state in Hoi4Regions.States)      // in id order: the lists below are sorted by state
+            bool full = lastOwner == null || lastOwner.Length != owner.Length || lastCtrl.Length != ctrl.Length;
+            if (full)
+            {
+                stateOwner.Clear(); stateController.Clear(); ownedStates.Clear(); controlledStates.Clear(); ownedProvinces.Clear();
+                lastOwner = new ushort[owner.Length];
+                lastCtrl = new ushort[ctrl.Length];
+                foreach (int state in Hoi4Regions.States)      // in id order: the lists below are sorted by state
+                {
+                    var provs = Hoi4Regions.ProvincesOf(state);
+                    var scope = states[state];
+                    ushort o = Most(provs, owner), c = Most(provs, ctrl);
+                    if (o != 0) { stateOwner[state] = o; ListOf(ownedStates, o).Add(scope); }
+                    if (c != 0) { stateController[state] = c; ListOf(controlledStates, c).Add(scope); }
+                    foreach (ushort p in provs) if (p < owner.Length && owner[p] != 0) Count(owner[p], 1);
+                }
+                System.Array.Copy(owner, lastOwner, owner.Length);
+                System.Array.Copy(ctrl, lastCtrl, ctrl.Length);
+                RebuildExisting();
+                return;
+            }
+            // the provinces that changed hands, and their states
+            touchedStates.Clear();
+            bool existsChanged = false;
+            for (int p = 0; p < owner.Length; p++)
+            {
+                ushort o = owner[p], c = p < ctrl.Length ? ctrl[p] : (ushort)0;
+                if (o == lastOwner[p] && c == lastCtrl[p]) continue;
+                int state = Hoi4Regions.State((ushort)p);
+                if (state >= 0 && states.ContainsKey(state))
+                {
+                    touchedStates.Add(state);
+                    if (o != lastOwner[p])
+                    {
+                        if (lastOwner[p] != 0) existsChanged |= Count(lastOwner[p], -1) == 0;
+                        if (o != 0) existsChanged |= Count(o, 1) == 1;
+                    }
+                }
+                lastOwner[p] = o;
+                lastCtrl[p] = c;
+            }
+            foreach (int state in touchedStates)
             {
                 var provs = Hoi4Regions.ProvincesOf(state);
                 var scope = states[state];
-                ushort o = Most(provs, owner, tally), c = Most(provs, ctrl, tally);
-                if (o != 0) { stateOwner[state] = o; ListOf(ownedStates, o).Add(scope); }
-                if (c != 0) { stateController[state] = c; ListOf(controlledStates, c).Add(scope); }
-                foreach (ushort p in provs) if (p < owner.Length && owner[p] != 0) exists.Add(owner[p]);
+                Move(stateOwner, ownedStates, state, scope, Most(provs, owner));
+                Move(stateController, controlledStates, state, scope, Most(provs, ctrl));
             }
-            foreach (ushort c in exists) if (countries.TryGetValue(c, out var scope)) existing.Add(scope);
+            if (existsChanged) RebuildExisting();
         }
 
-        static ushort Most(IReadOnlyList<ushort> provs, ushort[] of, Dictionary<ushort, int> tally)
+        // a state's owner or controller changes: out of the old one's list, into the new one's (kept sorted by id)
+        static void Move(Dictionary<int, ushort> holder, Dictionary<ushort, List<StateScope>> lists, int state, StateScope scope, ushort now)
+        {
+            holder.TryGetValue(state, out ushort before);
+            if (before == now) return;
+            if (before != 0 && lists.TryGetValue(before, out var old))
+            {
+                int i = IndexOf(old, state);
+                if (i >= 0) old.RemoveAt(i);
+            }
+            if (now == 0) { holder.Remove(state); return; }
+            holder[state] = now;
+            var list = ListOf(lists, now);
+            int at = IndexOf(list, state);
+            if (at < 0) list.Insert(~at, scope);
+        }
+
+        // binary search by state id: the index, or the complement of where it goes
+        static int IndexOf(List<StateScope> list, int state)
+        {
+            int lo = 0, hi = list.Count - 1;
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) >> 1;
+                int id = list[mid].Id;
+                if (id == state) return mid;
+                if (id < state) lo = mid + 1; else hi = mid - 1;
+            }
+            return ~lo;
+        }
+
+        static int Count(ushort country, int delta)
+        {
+            ownedProvinces.TryGetValue(country, out int n);
+            n += delta;
+            if (n <= 0) ownedProvinces.Remove(country); else ownedProvinces[country] = n;
+            return n;
+        }
+
+        static void RebuildExisting()
+        {
+            existing.Clear();
+            var ids = new List<ushort>(ownedProvinces.Keys);
+            ids.Sort();
+            foreach (ushort c in ids) if (countries.TryGetValue(c, out var scope)) existing.Add(scope);
+        }
+
+        static ushort Most(IReadOnlyList<ushort> provs, ushort[] of)
         {
             tally.Clear();
             foreach (ushort p in provs)

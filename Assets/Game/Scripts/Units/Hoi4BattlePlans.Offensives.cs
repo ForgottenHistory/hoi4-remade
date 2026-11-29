@@ -390,14 +390,14 @@ namespace Hoi4.Units
         static readonly Core.Data.FixedPoint64 PlanningGain = Core.Data.FixedPoint64.FromFraction(2, 100);  // HOI4 PLANNING_GAIN, per day
         static readonly Core.Data.FixedPoint64 PlanningDecay = Core.Data.FixedPoint64.FromFraction(1, 100); // HOI4 PLANNING_DECAY, per day
         static readonly Core.Data.FixedPoint64 ManualOrderDecay = Core.Data.FixedPoint64.FromFraction(3, 100); // HOI4 PLAYER_ORDER_PLANNING_DECAY, per day
-        static readonly Core.Data.FixedPoint64 PlanningMax = Core.Data.FixedPoint64.FromFraction(3, 10);    // HOI4 PLANNING_MAX (techs can raise it)
-        public static Core.Data.FixedPoint64 MaxPlanning => PlanningMax;
+        // PLANNING_MAX (30%) plus the commanders' max_planning: Hoi4CommanderEffects.MaxPlanning
 
         /// <summary>
         /// Daily (HOI4 wiki "Battle plan", Planning bonus): a division at the starting position of an offensive
         /// battle plan, i.e. on a front province of its army's front line when the army has an offensive line,
         /// neither moving nor fighting, gains PLANNING_GAIN up to PLANNING_MAX. Otherwise it loses PLANNING_DECAY,
-        /// or PLAYER_ORDER_PLANNING_DECAY while following a manual order. The bonus raises attack and
+        /// or PLAYER_ORDER_PLANNING_DECAY while following a manual order. Its commanders raise the gain
+        /// (planning_speed) and the cap (max_planning; Hoi4CommanderEffects). The bonus raises attack and
         /// breakthrough by the same percentage (Hoi4Combat).
         /// </summary>
         void UpdatePlanning()
@@ -417,7 +417,8 @@ namespace Hoi4.Units
                     && ArmyHasOffensive(plan.ArmyId)
                     && plan.FrontProvinces.Contains(units.GetUnit(u).provinceID);
                 d.Planning = planning
-                    ? Core.Data.FixedPoint64.Min(PlanningMax, d.Planning + PlanningGain)
+                    ? Core.Data.FixedPoint64.Min(Hoi4CommanderEffects.MaxPlanning(u),
+                        d.Planning + PlanningGain * Hoi4CommanderEffects.Factor(Hoi4CommanderEffects.For(u).PlanningSpeed))
                     : Core.Data.FixedPoint64.Max(Core.Data.FixedPoint64.Zero, d.Planning - (manualOrders.ContainsKey(u) ? ManualOrderDecay : PlanningDecay));
             }
         }

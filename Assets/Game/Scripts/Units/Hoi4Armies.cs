@@ -30,7 +30,8 @@ namespace Hoi4.Units
     }
 
     /// <summary>
-    /// GAME: armies, HOI4's grouping of divisions. There is no size limit; a general's limit (debuffs past it) is not modelled yet. A division belongs to at most one army.
+    /// GAME: armies, HOI4's grouping of divisions. There is no size limit; past 24 divisions a general's bonuses
+    /// fall off (Hoi4CommanderEffects). A division belongs to at most one army.
     /// The player's armies are created from the selection and can take more divisions later; an AI country's
     /// are made by its war AI (Hoi4BattlePlans.AICountry, Docs/ai-layers.md) and may be empty while it fills
     /// them. A player army that loses its last division disappears. The bottom-of-screen cards are
@@ -52,6 +53,10 @@ namespace Hoi4.Units
 
         /// <summary>Fires when armies are created, change or are disbanded.</summary>
         public event Action Changed;
+
+        /// <summary>Bumped on any change to any country's armies, army groups or commanders (membership, a commander
+        /// assigned or promoted), the player's or not (Hoi4CommanderEffects recomputes what commanders give).</summary>
+        public int Version { get; private set; }
 
         public IReadOnlyList<Hoi4Army> All => armies;
 
@@ -171,6 +176,7 @@ namespace Hoi4.Units
         {
             if (id == null || promoted.ContainsKey(Key(owner, id))) return;
             promoted[Key(owner, id)] = hour;
+            Version++;
             Changed?.Invoke();
         }
 
@@ -206,6 +212,7 @@ namespace Hoi4.Units
             }
             if (groupId != 0) { var g = Group(groupId); if (g != null) g.Marshal = id; }
             else { var a = Get(armyId); if (a != null) a.General = id; }
+            Version++;
             Changed?.Invoke();
         }
 
@@ -222,7 +229,7 @@ namespace Hoi4.Units
         /// <summary>The group goes; its armies stay, ungrouped.</summary>
         public void DisbandGroup(Hoi4ArmyGroup group)
         {
-            if (groups.Remove(group)) Changed?.Invoke();
+            if (groups.Remove(group)) { Version++; Changed?.Invoke(); }
         }
 
         /// <summary>The divisions of the group's armies.</summary>
@@ -236,6 +243,7 @@ namespace Hoi4.Units
         // a group whose armies are gone goes with them
         void PruneGroups()
         {
+            Version++; // every change to armies and groups comes through here
             foreach (var g in groups) g.Armies.RemoveAll(id => Get(id) == null);
             groups.RemoveAll(g => g.Armies.Count == 0);
         }

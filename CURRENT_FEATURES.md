@@ -4,7 +4,7 @@
 
 One line per feature. The details are in the code, `Docs/` and the prototypes under `Tools/prototypes/`. The goal is to stress-test Archon-Engine, not to ship a game, so big visual wins come before exact HOI4 fidelity.
 
-**Not implemented:** laws and advisors (shown, not changeable), strategic resources and trade, doctrines, commander traits and skills in combat, air and navy (the sea is open to everyone), naval invasions, factions and war goals, conditional surrender, saving and loading HOI4 state, multiplayer in practice.
+**Not implemented:** laws and advisors (shown, not changeable), strategic resources and trade, doctrines, command power, commander traits gained in play, air and navy (the sea is open to everyone), naval invasions, factions and war goals, conditional surrender, saving and loading HOI4 state, multiplayer in practice.
 
 ---
 
@@ -41,7 +41,9 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 ## Armies and Battle Plans
 
 - **Armies and army groups** - Army cards with colours, field marshals over army groups, an army header over the division list
-- **Commanders** - Generals and field marshals from HOI4 characters, the commander picker with promotion, sorting and search (no traits or skills in combat yet)
+- **Commanders** - Generals and field marshals from HOI4 characters, the commander picker with promotion, sorting and search
+- **Commander effects** - Skills (attack, defence, planning, logistics) and traits (terrain, unit type, dig-in, doctrines) apply to the army's divisions; field marshals pass on half; bonuses fall off past 24 divisions
+- **Commander experience** - Generals and field marshals gain experience in battle with HOI4's formula and level up with weighted skill points; AI armies get generals
 - **Front lines** - Per border stretch, partial lines by dragging, split per pocket, retraced as land changes hands
 - **Offensives** - Drag over targets, arrows from the front, broad-front advance when executed, planning bonus
 - **Fallback lines and area defence** - HOI4's fallback line and garrison order for chosen states
@@ -118,7 +120,7 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 
 ## Known Gaps
 
-- Combat ignores forts, commanders, night and stacking
+- Combat ignores forts, night and stacking; commanders gain no new traits, and recon, speed and capture traits do nothing yet
 - Offensives are broad-front only; the AI draws no offensives, fallback lines or area defence and never exercises
 - Many triggers and effects the scripts call are still missing (see the `script` / `missing` notes); state-targeted decisions aren't offered
 - Party popularity, war support and experience change little: no elections, no war support effects, no tension limits

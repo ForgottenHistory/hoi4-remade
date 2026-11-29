@@ -337,7 +337,8 @@ namespace Hoi4.Units
         }
 
         static FP Want(Hoi4Division d, int a) =>
-            d.Need == null || d.Have[a] >= d.Need[a] ? FP.Zero : FP.Min(d.Need[a] * DeliveryChunk, d.Need[a] - d.Have[a]);
+            d.Need == null || d.Have[a] >= d.Need[a] ? FP.Zero
+                : FP.Min(d.Need[a] * (DeliveryChunk + Hoi4CommanderEffects.For(d.UnitId).ReinforceRate), d.Need[a] - d.Have[a]); // + land_reinforce_rate (Organisational Leader)
 
         /// <summary>A note per country with lines or deliveries in the last week: made, delivered, stockpile
         /// ("made infantry_equipment=378 ... | delivered ... | stock ...", Tools/recorder/report.py reads it).</summary>

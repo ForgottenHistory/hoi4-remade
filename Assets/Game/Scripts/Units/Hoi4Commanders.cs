@@ -5,6 +5,7 @@ using Core.Modding;
 using Newtonsoft.Json.Linq;
 using Hoi4.Scripts;
 using Scripting;
+using FP = Core.Data.FixedPoint64;
 
 namespace Hoi4.Units
 {
@@ -13,7 +14,11 @@ namespace Hoi4.Units
     {
         public string Id, Name;
         public bool FieldMarshal;
+        // Skill level and specialised skills as they are now: the history's, plus what the traits add (Brilliant
+        // Strategist +1 attack and planning: HOI4 shows Gerd von Rundstedt's 4/3/4/2 as 5/3/5/2), plus level-ups
+        // (Hoi4CommanderEffects). Game state: they change in play
         public int Skill, Attack, Defense, Planning, Logistics;
+        public FP Experience;                       // towards the next skill level (Hoi4LeaderTraits.LevelCost)
         public string[] Traits;
         public bool HasPortrait;
         public string AdvisorSlot, AdvisorLedger;   // their advisor role ("theorist", "army"), null: none
@@ -26,8 +31,10 @@ namespace Hoi4.Units
 
     /// <summary>
     /// GAME: each country's land commanders at the 1936 start (common/hoi4_commanders.json5, written by the
-    /// converter from the characters its history recruits). Static data: who leads what, and who was promoted, is
-    /// the armies' business (Hoi4Armies: an army's general, an army group's field marshal, IsFieldMarshal).
+    /// converter from the characters its history recruits), with their traits' skill bonuses added
+    /// (Hoi4LeaderTraits). Who leads what, and who was promoted, is the armies' business (Hoi4Armies: an army's
+    /// general, an army group's field marshal, IsFieldMarshal); what they do and how they gain experience and
+    /// levels is Hoi4CommanderEffects.
     /// </summary>
     public static class Hoi4Commanders
     {
@@ -117,6 +124,13 @@ namespace Hoi4.Units
                             AdvisorSlot = (string)t["advisor"]?["slot"], AdvisorLedger = (string)t["advisor"]?["ledger"],
                             HasVisible = (bool?)t["visible"] ?? false,
                         });
+                foreach (var c in list) // the traits' skill bonuses (attack_skill = 1...) on top of the history's
+                    foreach (string id in c.Traits)
+                    {
+                        var t = Hoi4LeaderTraits.Get(id);
+                        if (t == null) continue;
+                        c.Attack += t.Attack; c.Defense += t.Defense; c.Planning += t.Planning; c.Logistics += t.Logistics;
+                    }
                 byTag[p.Name] = list;
             }
         }
