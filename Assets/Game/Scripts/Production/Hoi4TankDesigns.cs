@@ -718,16 +718,75 @@ namespace Hoi4.Production
         static bool TypeUnlocked(HashSet<string> haveTypes, string type) =>
             type != null && types.TryGetValue(type, out var t) && (haveTypes.Contains(type) || haveTypes.Contains(t.Family));
 
-        /// <summary>The modules of a category the country has researched, in the file's order, and whether each fits
-        /// the slot (HOI4 lists what is researched and crosses out what does not fit).</summary>
-        public static List<(string module, bool fits)> ModulesFor(ushort country, Design d, string slot, string category)
+        /// <summary>The modules the country may use in the designer: researched, those on any tank design the
+        /// country has, and those KEPT (the design being edited) has. HOI4 has no flag for it, but Germany's 1936
+        /// designs carry the radio and the close support gun, whose technologies it only has in the 1939 start, and
+        /// it may fit both on a brand new design: modules on the country's designs stay usable.</summary>
+        static HashSet<string> Usable(ushort country, Design kept, HashSet<string> haveTypes = null)
+        {
+            var haveModules = new HashSet<string>();
+            Unlocked(country, haveTypes ?? new HashSet<string>(), haveModules);
+            string tag = Engine.ArchonEngine.Instance?.GameState?.Countries.GetCountryTag(country);
+            if (tag != null)
+                foreach (var e in Hoi4EquipmentCatalog.All)
+                    if (e.Design != null && e.Owner == tag)
+                        foreach (var (_, m) in e.Design.Modules) haveModules.Add(m);
+            if (kept != null) foreach (var (_, m) in kept.Modules) haveModules.Add(m);
+            return haveModules;
+        }
+
+        /// <summary>The module may go in the slot in some role of the design's chassis (an anti-air gun on a plain
+        /// heavy tank: it fits the anti-air role). HOI4 lets the player pick it; the role then settles (SettleRole)
+        /// and the design cannot be saved until a role takes it.</summary>
+        public static bool ModuleFitsSomeRole(Design d, string slot, string module)
+        {
+            if (d == null || module == null || !modules.TryGetValue(module, out var m)) return false;
+            var chosen = Chosen(d, slot);
+            string current = RoleOf(d.Type);
+            foreach (string role in DesignerRoles)
+            {
+                string type = role == current ? d.Type : RoleType(d.Type, role);
+                if (type != null && types.TryGetValue(type, out var t) && Fits(t, slot, m, chosen)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>After a module change: a role the design no longer qualifies for (a module does not fit it, or
+        /// none allows it) falls back to the plain tank of the chassis, as in HOI4 (an anti-air gun in place of a
+        /// heavy artillery tank's howitzer makes it a heavy tank). True when the type changed.</summary>
+        public static bool SettleRole(Design d)
+        {
+            if (d == null || !types.TryGetValue(d.Type, out var t) || RoleOf(d.Type) == "armor") return false;
+            bool ok = HasRoleModule(t, Chosen(d));
+            foreach (var (slot, name) in d.Modules)
+                if (!modules.TryGetValue(name, out var m) || !Fits(t, slot, m, Chosen(d, slot))) ok = false;
+            if (ok) return false;
+            string plain = RoleType(d.Type, "armor");
+            if (plain == null) return false;
+            d.Type = plain;
+            return true;
+        }
+
+        /// <summary>The modules of a category the country may use (Usable), in the file's order, and whether each
+        /// may be picked: it fits the slot in some role of the chassis (ModuleFitsSomeRole). HOI4 crosses out only
+        /// what fits no role (a gun too big for the turret).</summary>
+        public static List<(string module, bool fits)> ModulesFor(ushort country, Design d, string slot, string category, Design kept = null)
         {
             var list = new List<(string, bool)>();
-            var haveTypes = new HashSet<string>();
-            var haveModules = new HashSet<string>();
-            Unlocked(country, haveTypes, haveModules);
+            var haveModules = Usable(country, kept);
             foreach (var m in moduleOrder)
-                if (m.Category == category && haveModules.Contains(m.Name)) list.Add((m.Name, ModuleFits(d, slot, m.Name)));
+                if (m.Category == category && haveModules.Contains(m.Name)) list.Add((m.Name, ModuleFitsSomeRole(d, slot, m.Name)));
+            return list;
+        }
+
+        /// <summary>The slot's categories that have a module the country may use (the module list hides the others).</summary>
+        public static List<string> SlotCategoriesWithModules(ushort country, Design d, string slot, Design kept = null)
+        {
+            var haveModules = Usable(country, kept);
+            var list = new List<string>();
+            foreach (string c in SlotCategories(d, slot))
+                foreach (var m in moduleOrder)
+                    if (m.Category == c && haveModules.Contains(m.Name)) { list.Add(c); break; }
             return list;
         }
 
@@ -792,14 +851,14 @@ namespace Hoi4.Production
         }
 
         /// <summary>Why the country cannot build the design (null: it can): a required slot is empty, a module is not
-        /// researched or does not fit, the role lacks its module.</summary>
-        public static string Problem(ushort country, Design d)
+        /// researched (and not one KEPT, the design being edited, already has) or does not fit, the role lacks its
+        /// module.</summary>
+        public static string Problem(ushort country, Design d, Design kept = null)
         {
             if (d == null || !types.TryGetValue(d.Type, out var t)) return "Unknown chassis";
             if (System.Array.IndexOf(Hoi4.Units.Hoi4Divisions.Archetypes, t.Archetype) < 0) return "No unit uses this chassis";
             var haveTypes = new HashSet<string>();
-            var haveModules = new HashSet<string>();
-            Unlocked(country, haveTypes, haveModules);
+            var haveModules = Usable(country, kept, haveTypes);
             if (!TypeUnlocked(haveTypes, d.Type)) return "The chassis is not researched";
             foreach (var (slot, required, _, _) in SlotsOf(d.Type))
                 if (required && d.Module(slot) == null) return $"{SlotLabel(slot)} is empty";
@@ -819,7 +878,7 @@ namespace Hoi4.Production
             var b = Hoi4EquipmentCatalog.Get(baseEquipment);
             if (country == 0 || b?.Design == null || design == null || Hoi4Production.Instance == null
                 || Hoi4Production.Instance.ArchetypeOf(country, baseEquipment) < 0) return false;
-            if (b.Design.Same(design) || Problem(country, design) != null) return false;
+            if (b.Design.Same(design) || Problem(country, design, b.Design) != null) return false;
             foreach (var (u, level) in design.Upgrades) // a level over what the technologies allow only where the old design had it
                 if (level < 0 || (level > UpgradeCapFor(u, country) && level > b.Design.Level(u))) return false;
             return Hoi4.Units.Hoi4Experience.Of(country, Hoi4.Units.Hoi4Experience.Kind.Army) >= FP.FromInt(DesignXp(b.Design, design));

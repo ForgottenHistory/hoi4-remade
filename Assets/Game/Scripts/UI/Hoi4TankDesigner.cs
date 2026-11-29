@@ -119,7 +119,6 @@ namespace Hoi4.UI
                 int index = i;
                 window.Q($"td-up-dec-{i}").RegisterCallback<ClickEvent>(_ => ChangeLevel(index, -1));
                 window.Q($"td-up-inc-{i}").RegisterCallback<ClickEvent>(_ => ChangeLevel(index, +1));
-                window.Q<Label>($"td-up-name-{i}").text = Hoi4TankDesigns.UpgradeLabel(Hoi4TankDesigns.DesignerUpgrades[i]);
             }
         }
 
@@ -141,6 +140,9 @@ namespace Hoi4.UI
             string picture = Hoi4EquipmentCatalog.Picture(tag, equipment);
             Hoi4Sprites.Apply(window.Q("td-icon"), picture);
             Hoi4Sprites.Apply(window.Q("td-view"), picture);
+            // the upgrades' names (here, not at start: the tank data may not be loaded then)
+            for (int i = 0; i < Hoi4TankDesigns.DesignerUpgrades.Length; i++)
+                window.Q<Label>($"td-up-name-{i}").text = Hoi4TankDesigns.UpgradeLabel(Hoi4TankDesigns.DesignerUpgrades[i]);
             ShowRoles(false);
             CloseSelector();
             window.style.display = DisplayStyle.Flex;
@@ -163,7 +165,7 @@ namespace Hoi4.UI
         {
             if (rolesBox.resolvedStyle.display != DisplayStyle.None) { ShowRoles(false); return true; }
             if (pickSlot == null) return false;
-            if (pickCategory != null && Hoi4TankDesigns.SlotCategories(design, pickSlot).Count > 1) { pickCategory = null; FillSelector(); }
+            if (pickCategory != null && Hoi4TankDesigns.SlotCategoriesWithModules(country, design, pickSlot, baseDesign).Count > 1) { pickCategory = null; FillSelector(); }
             else CloseSelector();
             return true;
         }
@@ -309,7 +311,8 @@ namespace Hoi4.UI
         {
             ShowRoles(false);
             pickSlot = slot;
-            var categories = Hoi4TankDesigns.SlotCategories(design, slot);
+            // categories without a module the country may use are hidden; with one left the list opens on it
+            var categories = Hoi4TankDesigns.SlotCategoriesWithModules(country, design, slot, baseDesign);
             pickCategory = categories.Count == 1 ? categories[0] : null;
             selector.style.display = DisplayStyle.Flex;
             selector.BringToFront();
@@ -332,7 +335,7 @@ namespace Hoi4.UI
                 $"<color=#F7D45A>Module Slot:</color> {Hoi4TankDesigns.SlotLabel(pickSlot)}\nSelect a Module:";
             if (pickCategory == null)
             {
-                foreach (string category in Hoi4TankDesigns.SlotCategories(design, pickSlot))
+                foreach (string category in Hoi4TankDesigns.SlotCategoriesWithModules(country, design, pickSlot, baseDesign))
                 {
                     string c = category;
                     var e = MakeEntry($"{Dir}modules/{category}.png", Hoi4TankDesigns.CategoryLabel(category), -1, null, true);
@@ -347,7 +350,7 @@ namespace Hoi4.UI
             string was = baseDesign.Module(pickSlot);
             if (!required && fitted != null) // a slot that need not be filled can be emptied
                 selectorList.Add(Pickable(MakeEntry($"{Dir}slot_empty.png", "No Module", Hoi4TankDesigns.ModuleXp(was, null), "to remove", true), null));
-            foreach (var (module, fits) in Hoi4TankDesigns.ModulesFor(country, design, pickSlot, pickCategory))
+            foreach (var (module, fits) in Hoi4TankDesigns.ModulesFor(country, design, pickSlot, pickCategory, baseDesign))
             {
                 var e = MakeEntry($"{Dir}modules/{module}.png", Hoi4TankDesigns.ModuleLabel(module),
                                   Hoi4TankDesigns.ModuleXp(was, module), was == null ? "to add" : "to replace", fits);
@@ -364,12 +367,14 @@ namespace Hoi4.UI
             {
                 preview = design.Clone();
                 preview.SetModule(pickSlot, module);
+                Hoi4TankDesigns.SettleRole(preview);
                 RefreshFigures();
             });
             e.RegisterCallback<PointerLeaveEvent>(_ => { preview = null; RefreshFigures(); });
             e.RegisterCallback<ClickEvent>(_ =>
             {
                 design.SetModule(pickSlot, module);
+                Hoi4TankDesigns.SettleRole(design);   // a role it no longer qualifies for falls back to the plain tank
                 CloseSelector();
                 Refresh();
             });
@@ -423,7 +428,9 @@ namespace Hoi4.UI
 
         // ---- save -------------------------------------------------------------------------------------
 
-        bool Renaming => baseDesign.Same(design);
+        /// <summary>The button renames only when the design is unchanged and a new name was typed; otherwise it is
+        /// Save (greyed while there is nothing to save).</summary>
+        bool Renaming => baseDesign.Same(design) && CanRename;
         bool CanRename => !string.IsNullOrWhiteSpace(nameField.value) && nameField.value.Trim() != openName;
 
         void Save()
@@ -525,7 +532,7 @@ namespace Hoi4.UI
             save.EnableInClassList("rename", rename);
             saveCost.EnableInClassList("lack", have < FP.FromInt(xpCost));
             save.EnableInClassList("disabled", rename ? !CanRename : !Hoi4TankDesigns.CanSave(country, Equipment, design));
-            problem.text = rename ? "" : Hoi4TankDesigns.Problem(country, design) ?? "";
+            problem.text = rename ? "" : Hoi4TankDesigns.Problem(country, design, baseDesign) ?? "";
         }
 
         void ShowResources(IReadOnlyDictionary<string, int> uses)
