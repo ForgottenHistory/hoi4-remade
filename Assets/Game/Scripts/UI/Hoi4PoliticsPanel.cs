@@ -13,7 +13,9 @@ namespace Hoi4.UI
     /// top bar. Structure is Resources/Hoi4UI/PoliticsPanel.uxml, look is PoliticsPanelStyle.uss + Hoi4Theme.uss.
     /// - Leader: the country's leader under the ruling ideology, with the portrait (Hoi4Politics).
     /// - National focus: the one in progress with its progress, else "Select a National Focus" and the days saved
-    ///   while idle (Hoi4Focus). Its button opens the focus tree (Hoi4FocusPanel).
+    ///   while idle (Hoi4Focus). Its button opens the focus tree (Hoi4FocusPanel). The focus in progress shows its
+    ///   icon over the blue glow (GFX_ongoing_focus_goal_polview, three frames blended a second, real time) and,
+    ///   unless it is cancelable = no, the cancel button (CancelFocusCommand: its progress is kept as saved days).
     /// - National spirits: the country's ideas of a national spirit category (Hoi4Modifiers), six a row; more
     ///   than six are drawn at half size in two rows, like HOI4.
     /// - Faction, ruling ideology, elections, the popularity pie and the parties (Hoi4Politics).
@@ -39,6 +41,8 @@ namespace Hoi4.UI
         public static bool IsOpen => Instance != null && Instance.open;
 
         UIDocument document;
+        VisualElement goalIcon, goalGlow, goalGlowB, goalCancel;
+        int goalIconFocus = -2, goalGlowFrame = -1;
         VisualElement panel, viewBg, createFaction, leader, spirits, ideologyIcon, pie, parties, categories, goalBar;
         Label leaderName, goalTitle, faction, ideology, elections, exilesLabel;
         VisualElement exilesIcon;
@@ -103,6 +107,15 @@ namespace Hoi4.UI
             leaderName = panel.Q<Label>("pol-leader-name");
             goalTitle = panel.Q<Label>("pol-goal-title");
             goalBar = panel.Q("pol-goal-bar");
+            goalIcon = panel.Q("pol-goal-icon");
+            goalGlow = panel.Q("pol-goal-glow");
+            goalGlowB = panel.Q("pol-goal-glow-b");
+            goalCancel = panel.Q("pol-goal-cancel");
+            goalCancel.RegisterCallback<ClickEvent>(evt =>
+            {
+                var gs = Engine.ArchonEngine.Instance?.GameState;
+                if (gs != null && gs.TryExecuteCommand(new CancelFocusCommand { CountryId = Player }, out _)) nextRefresh = 0f;
+            });
             spirits = panel.Q("pol-spirits");
             faction = panel.Q<Label>("pol-faction");
             ideologyIcon = panel.Q("pol-ideology-icon");
@@ -148,7 +161,8 @@ namespace Hoi4.UI
             else Open();
         }
 
-        void Open()
+        /// <summary>Show the screen (the top bar's flag; the focus tree after a focus is started).</summary>
+        public void Open()
         {
             if (panel == null || Player == 0 || !Hoi4Politics.IsReady) return;
             // the state view lives behind the left-side panels: drop the selected state (and its panel)
@@ -159,6 +173,7 @@ namespace Hoi4.UI
             open = true;
             panel.style.display = DisplayStyle.Flex;
             shownCountry = 0; // rebuild
+            goalIconFocus = -2;
             nextRefresh = 0f;
         }
 
@@ -180,6 +195,7 @@ namespace Hoi4.UI
             }
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
             Hoi4UiHover.Report(this, open ? panel : null);
+            if (open) AnimateGoalGlow();
             if (!open || Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshSeconds;
             if (shownCountry != Player)
@@ -273,6 +289,55 @@ namespace Hoi4.UI
             }
             goalTitle.text = title;
             goalBar.style.width = Mathf.Round(GoalBarWidth * fill);
+
+            // the icon of the focus in progress over its glow, and its cancel button
+            int running = focus != null && focus.IsReady ? focus.Current(country) : -1;
+            if (running != goalIconFocus)
+            {
+                goalIconFocus = running;
+                var def = running >= 0 ? focus.Focus(running) : null;
+                var tex = def != null ? Hoi4FocusPanel.Instance?.IconOf(def) : null;
+                if (tex != null)
+                {
+                    goalIcon.style.backgroundImage = new StyleBackground(tex);
+                    goalIcon.style.width = tex.width;
+                    goalIcon.style.height = tex.height;
+                    goalIcon.style.left = 47f - tex.width / 2f;
+                    goalIcon.style.top = 48f - tex.height / 2f;
+                }
+                else
+                {
+                    // none running: GFX_goal_unknown (set inline like the sprite binding does, so set it back)
+                    Hoi4Sprites.Apply(goalIcon, "gfx/interface/politics/goal_unknown.png");
+                    goalIcon.style.width = 94f;
+                    goalIcon.style.height = 76f;
+                    goalIcon.style.left = 0f;
+                    goalIcon.style.top = 10f;
+                }
+                var shown = running >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                goalGlow.style.display = shown;
+                goalGlowB.style.display = shown;
+            }
+            goalCancel.style.display = running >= 0 && focus.CanCancel(country) ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        /// <summary>The glow's three frames cross-faded at a frame a second (real time, like the focus tree's), as
+        /// HOI4's buttonstate_blendframes lerps them. The sprite's alpha is already made as faint as HOI4's gamma-space
+        /// blending (the converter's gamma_alpha).</summary>
+        void AnimateGoalGlow()
+        {
+            if (goalGlow == null || goalGlow.style.display == DisplayStyle.None) return;
+            float t = Time.unscaledTime;
+            int frame = Mathf.FloorToInt(t) % 3;
+            float blend = Mathf.SmoothStep(0f, 1f, t - Mathf.Floor(t));
+            if (frame != goalGlowFrame)
+            {
+                goalGlowFrame = frame;
+                Hoi4Sprites.Apply(goalGlow, $"gfx/interface/politics/goal_glow_{frame}.png");
+                Hoi4Sprites.Apply(goalGlowB, $"gfx/interface/politics/goal_glow_{(frame + 1) % 3}.png");
+            }
+            goalGlow.style.opacity = 1f - blend;
+            goalGlowB.style.opacity = blend;
         }
 
         /// <summary>A focus id as a title until focus names are converted: "industrial_effort" -> "Industrial Effort".</summary>

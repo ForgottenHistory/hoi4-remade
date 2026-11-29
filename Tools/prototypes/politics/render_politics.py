@@ -5,7 +5,10 @@ screenshot before porting to UXML / C#.
 What it shows, and where the data comes from:
 - leader: the first recruited character (history/countries) whose country_leader ideology belongs to the ruling
   ideology group (common/ideologies), with its large civilian portrait (common/characters).
-- national focus box: none picked ("Select a National Focus", GFX_goal_unknown).
+- national focus box: none picked ("Select a National Focus", GFX_goal_unknown), or with --focus the one in progress:
+  its icon centred at (47, 48) over GFX_ongoing_focus_goal_polview (3 frames blended, scale 0.9, at (-16, -6)), its
+  name, the progress bar, and the cancel button GFX_nf_close_button (scale 0.9, at (327, 12)) unless the focus has
+  cancelable = no.
 - national spirits: the country's ideas of a category with type = national_spirit (common/idea_tags), in history order.
   HOI4 also lists dynamic modifiers there (Germany's navy one), which we do not model.
 - faction: the history's create_faction_from_template name, in the name box of GFX_pol_view_bg_no_dlc (the look
@@ -202,6 +205,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tag", nargs="?", default="GER")
     ap.add_argument("--height", type=int, default=1040)
+    ap.add_argument("--focus", help="a focus in progress, e.g. GER_rhineland")
+    ap.add_argument("--progress", type=float, default=0.3)
     a = ap.parse_args()
     tag = a.tag
     sprites = gui.load_sprites(HOI4)
@@ -250,12 +255,32 @@ def main():
     c.put(spr("GFX_pol_leader_frame"), *P("leader_frame2"))
     c.text(L(name_key) if name_key else "", *P("leader_name"), size=16, width=155, align="center", height=36)
 
-    # national focus (none picked)
+    # national focus: none picked, or the one in progress (--focus)
     gx, gy = P("active_goal")
     c.put(spr("GFX_pol_goal_bg"), gx, gy)
     c.put(spr("GFX_add_national_goal_button"), gx + 100, gy + 7)
-    c.put(spr("GFX_goal_unknown"), gx + 47, gy + 48, centre=True)
-    c.text(L("POLITICS_SELECT_FOCUS"), gx + 128, gy + 34, size=16, width=200, align="center", height=20)
+    if a.focus:
+        import json
+        import re
+        view = json.loads((DATA / "common" / "hoi4_focus_view.json5").read_text(encoding="utf-8").split("\n", 1)[1])
+        lua = "".join(f.read_text(encoding="utf-8") for f in (DATA / "common" / "focus").glob("*.lua"))
+        m = re.search(r'id = "' + a.focus + r'",\s*icon = "(GFX_\w+)"', lua)
+        icon = m.group(1) if m else view["icons"].get(a.focus)
+        name = view["names"].get(a.focus, a.focus)
+        name = name.get(ruling) if isinstance(name, dict) else name
+        glow = spr("GFX_ongoing_focus_goal_polview")
+        glow = glow.resize((round(glow.width * 0.9), round(glow.height * 0.9)))
+        c.put(glow, gx - 16, gy - 6)
+        c.put(spr(icon) or spr("GFX_goal_unknown"), gx + 47, gy + 48, centre=True)
+        c.text(name, gx + 128, gy + 34, size=16, width=200, align="center", height=20)
+        bar = spr("GFX_activegoal_progress")
+        if bar is not None:
+            c.put(bar.crop((0, 0, round(bar.width * a.progress), bar.height)), gx + 112, gy + 72)
+        x = spr("GFX_nf_close_button")
+        c.put(x.resize((round(x.width * 0.9), round(x.height * 0.9))), gx + 327, gy + 12)
+    else:
+        c.put(spr("GFX_goal_unknown"), gx + 47, gy + 48, centre=True)
+        c.text(L("POLITICS_SELECT_FOCUS"), gx + 128, gy + 34, size=16, width=200, align="center", height=20)
     c.put(spr("GFX_pol_goal_progress_frame"), gx + 110, gy + 72)
 
     # national spirits

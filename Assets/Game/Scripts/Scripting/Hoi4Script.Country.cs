@@ -219,51 +219,89 @@ namespace Hoi4.Scripts
             Iterators(t, "allied_country", id => Related(id, enemies: false));
 
             // ---- effects
+            // each starts with its describe-mode check (Hoi4Script.Describe.cs): in a description it only records itself
             t.SetMethod("add_political_power", (ref ScriptCall call) =>
-                Hoi4PoliticalPower.Add(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1))));
+            {
+                if (DescribedOnCountry(ref call, "add_political_power", call.Number(1))) return;
+                Hoi4PoliticalPower.Add(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1)));
+            });
             t.SetMethod("add_popularity", (ref ScriptCall call) =>
-                Hoi4Politics.AddPopularity(call.Self<CountryScope>().Id, call.String(1), FP.FromDouble(call.Number(2))));
+            {
+                if (DescribedOnCountry(ref call, "add_popularity", call.String(1), call.Number(2))) return;
+                Hoi4Politics.AddPopularity(call.Self<CountryScope>().Id, call.String(1), FP.FromDouble(call.Number(2)));
+            });
             t.SetMethod("set_politics", (ref ScriptCall call) =>
-                Hoi4Politics.SetRuling(call.Self<CountryScope>().Id, call.Table(1).String("ruling_party")));
+            {
+                if (DescribedOnCountry(ref call, "set_politics", call.Table(1).String("ruling_party"))) return;
+                Hoi4Politics.SetRuling(call.Self<CountryScope>().Id, call.Table(1).String("ruling_party"));
+            });
             t.SetMethod("add_threat", (ref ScriptCall call) =>
-                Hoi4.War.Hoi4WorldTension.Add(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1)), "script"));
+            {
+                if (DescribedOnCountry(ref call, "add_threat", call.Number(1))) return;
+                Hoi4.War.Hoi4WorldTension.Add(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1)), "script");
+            });
             t.SetMethod("add_named_threat", (ref ScriptCall call) =>
             {
                 var b = call.Table(1);
+                if (DescribedOnCountry(ref call, "add_threat", b.Number("threat"))) return;
                 Hoi4.War.Hoi4WorldTension.Add(call.Self<CountryScope>().Id, FP.FromDouble(b.Number("threat")), b.String("name", "script"));
             });
             t.SetMethod("add_stability", (ref ScriptCall call) =>
-                Hoi4Stability.AddStability(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1))));
+            {
+                if (DescribedOnCountry(ref call, "add_stability", call.Number(1))) return;
+                Hoi4Stability.AddStability(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1)));
+            });
             t.SetMethod("add_war_support", (ref ScriptCall call) =>
-                Hoi4Stability.AddWarSupport(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1))));
+            {
+                if (DescribedOnCountry(ref call, "add_war_support", call.Number(1))) return;
+                Hoi4Stability.AddWarSupport(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1)));
+            });
             t.SetMethod("add_tech_bonus", (ref ScriptCall call) =>
             {
                 // { name, bonus, uses, ahead_reduction, categories = { ... }, technologies = { ... } }
                 var b = call.Table(1);
+                if (DescribedOnCountry(ref call, "add_tech_bonus", b.Number("bonus"), b.Number("ahead_reduction"), (int)b.Number("uses", 1),
+                                       Strings(b.Table("categories")), Strings(b.Table("technologies")))) return;
                 var research = Hoi4Research.Instance;
                 if (!b.IsValid || research == null) return;
                 research.AddBonus(call.Self<CountryScope>().Id, b.String("name"), FP.FromDouble(b.Number("bonus")),
                                   FP.FromDouble(b.Number("ahead_reduction")), (int)b.Number("uses", 1),
                                   Strings(b.Table("categories")), Strings(b.Table("technologies")));
             });
-            t.SetMethod("add_idea", (ref ScriptCall call) => Hoi4Modifiers.AddIdea(call.Self<CountryScope>().Id, call.String(1)));  // a timed idea's days are not kept: it stays
-            t.SetMethod("remove_idea", (ref ScriptCall call) => Hoi4Modifiers.RemoveIdea(call.Self<CountryScope>().Id, call.String(1)));
+            t.SetMethod("add_idea", (ref ScriptCall call) =>
+            {
+                if (DescribedOnCountry(ref call, "add_idea", call.String(1))) return;
+                Hoi4Modifiers.AddIdea(call.Self<CountryScope>().Id, call.String(1));  // a timed idea's days are not kept: it stays
+            });
+            t.SetMethod("remove_idea", (ref ScriptCall call) =>
+            {
+                if (DescribedOnCountry(ref call, "remove_idea", call.String(1))) return;
+                Hoi4Modifiers.RemoveIdea(call.Self<CountryScope>().Id, call.String(1));
+            });
             t.SetMethod("swap_idea", (ref ScriptCall call) =>
             {
+                if (DescribedOnCountry(ref call, "swap_idea", call.String(1), call.String(2))) return;
                 ushort id = call.Self<CountryScope>().Id;
                 Hoi4Modifiers.RemoveIdea(id, call.String(1));
                 Hoi4Modifiers.AddIdea(id, call.String(2));
             });
+            // tooltip only: lists an idea in a description, does nothing
+            t.SetMethod("show_ideas_tooltip", (ref ScriptCall call) => DescribedOnCountry(ref call, "show_idea", call.String(1)));
             t.SetMethod("add_research_slot", (ref ScriptCall call) =>
-                Hoi4Research.Instance?.AddSlots(call.Self<CountryScope>().Id, (int)call.Number(1)));
+            {
+                if (DescribedOnCountry(ref call, "add_research_slot", (int)call.Number(1))) return;
+                Hoi4Research.Instance?.AddSlots(call.Self<CountryScope>().Id, (int)call.Number(1));
+            });
             t.SetMethod("set_flag", (ref ScriptCall call) =>
             {
+                if (Silent) return;
                 ushort id = call.Self<CountryScope>().Id;
                 string flag = call.String(1) ?? call.Table(1).String("flag");
                 if (id != 0 && flag != null) Flags(id).Add(flag);
             });
             t.SetMethod("clear_flag", (ref ScriptCall call) =>
             {
+                if (Silent) return;
                 if (flags.TryGetValue(call.Self<CountryScope>().Id, out var set) && call.String(1) != null) set.Remove(call.String(1));
             });
         }

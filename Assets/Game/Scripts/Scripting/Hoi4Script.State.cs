@@ -102,6 +102,7 @@ namespace Hoi4.Scripts
 
             t.SetMethod("add_building", (ref ScriptCall call) =>
             {
+                if (DescribedOnState(ref call, "add_building", call.String(1), (int)call.Number(2, 1))) return;
                 int state = call.Self<StateScope>().Id;
                 string building = call.String(1);
                 var construction = Hoi4Construction.Instance;
@@ -115,9 +116,13 @@ namespace Hoi4.Scripts
                     $"{levels} {building} in state {state} (now {Hoi4Buildings.Level(state, building)})");
             });
             t.SetMethod("add_building_slots", (ref ScriptCall call) =>
-                Hoi4Buildings.AddSlots(call.Self<StateScope>().Id, (int)call.Number(1)));
+            {
+                if (DescribedOnState(ref call, "add_building_slots", (int)call.Number(1))) return;
+                Hoi4Buildings.AddSlots(call.Self<StateScope>().Id, (int)call.Number(1));
+            });
             t.SetMethod("set_flag", (ref ScriptCall call) =>
             {
+                if (Silent) return;
                 int id = call.Self<StateScope>().Id;
                 string flag = call.String(1) ?? call.Table(1).String("flag");
                 if (flag == null) return;
@@ -126,6 +131,7 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("clear_flag", (ref ScriptCall call) =>
             {
+                if (Silent) return;
                 if (stateFlags.TryGetValue(call.Self<StateScope>().Id, out var set) && call.String(1) != null) set.Remove(call.String(1));
             });
         }

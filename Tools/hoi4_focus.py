@@ -20,7 +20,9 @@ How Paradox script becomes Lua:
   none(...): every line is evaluated, so the tooltip can tick or cross each one. Inside effects (an `if`'s limit,
   an iterator's filter) they are Lua's own `and`, `or`, `not`.
 - any_/all_ iterators take a function: c:any_owned_state(function(s) return s:is_coastal() end).
-- every_ iterators are loops: for _, s in ipairs(c:owned_states()) do ... end.
+- every_ iterators are loops: for _, s in ipairs(c:owned_states()) do ... end. With random_select_amount = N the
+  loop runs over N random ones of those passing the limit:
+  for _, s in ipairs(random_amount(N, c:owned_states(), function(s) return <limit> end)) do ... end.
 - random_ iterators return one scope or nil: local s = c:random_owned_controlled_state(function(s) ... end).
 - if / else_if / else are Lua's.
 Names are HOI4's, but for a few made clearer (RENAME_TRIGGER, RENAME_EFFECT). The translator does not know which
@@ -430,8 +432,16 @@ def effect(k, op, v, ctx, ind):
         source = f"{plural(what)}()" if what in GLOBAL_ITERATORS else f"{recv}:{plural(what)}()"
         stats[plural(what)] += 1
         limit = get(v, "limit")
-        rest = [t for t in v if t[0] != "limit"]
+        amount = get(v, "random_select_amount")
+        rest = [t for t in v if t[0] not in ("limit", "random_select_amount")]
         ctx.stack.append((var, kind))
+        if amount is not None:
+            # N random ones of those passing the limit
+            filt = "nil" if limit is None else f"function({var}) return {condition(limit, ctx, inner, 8)} end"
+            lines = [f"{ind}for _, {var} in ipairs(random_amount({lit(amount, ctx)}, {source}, {filt})) do"]
+            lines += effects(rest, ctx, inner)
+            ctx.stack.pop()
+            return lines + [f"{ind}end"]
         lines = [f"{ind}for _, {var} in ipairs({source}) do"]
         if limit is not None:
             lines += [f"{inner}if {condition(limit, ctx, inner, 8)} then"] + effects(rest, ctx, inner + "  ") + [f"{inner}end"]

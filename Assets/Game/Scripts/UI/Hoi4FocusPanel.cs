@@ -30,8 +30,12 @@ namespace Hoi4.UI
     ///   ({ROOT_ADJ}...) are filled in (Hoi4Politics.FillCountry). Long names wrap onto two lines.
     /// - Filters (the tree's search filters, by HOI4's priority) and the search box light up matching focuses
     ///   (GFX_highlight_focus_goal).
-    /// - Clicking a focus that can start starts it (SelectFocusCommand, like the AI) and closes the screen. Hovering
-    ///   shows its name, days and why it cannot start. Selecting divisions closes the screen too.
+    /// - Clicking a focus opens its detail window (national_focus_detail_view; prototype render_focus_detail.py): name,
+    ///   icon, days or progress, the prerequisites (red until done, green after), the mutually exclusive focuses,
+    ///   whether its own requirements fail, its description, and its effect as HOI4's tooltip words it (the reward run
+    ///   in describe mode: Hoi4Script.Describe, Hoi4EffectText). Its Start button (greyed while it cannot start)
+    ///   starts it (SelectFocusCommand, like the AI) and goes back to the political screen. The window can be dragged by its top.
+    ///   Hovering a focus shows its name, days and why it cannot start. Selecting divisions closes the screen.
     /// - Holding the left or middle button and dragging pans; the wheel (around the pointer), the zoom buttons and
     ///   Page Up / Page Down zoom.
     /// Built once per country and tree; states refresh four times a real second and the glows animate on real time
@@ -101,6 +105,15 @@ namespace Hoi4.UI
         bool open, highlightDirty;
         float nextRefresh;
         Item hovered;
+        // the detail window
+        VisualElement detail, detailIcon, detailBar, detailStart;
+        Label detailName, detailStatus, detailStartLabel, detailPrereq, detailDesc, detailEffect;
+        int detailFocus = -1;
+        bool detailDragging;
+        Vector2 detailDragStart, detailAt;
+        readonly Dictionary<string, string> descs = new Dictionary<string, string>();
+        readonly Dictionary<string, JObject> descsByIdeology = new Dictionary<string, JObject>();
+        const float DetailBarWidth = 166f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
@@ -160,6 +173,7 @@ namespace Hoi4.UI
             findText = panel.Q<TextField>("fc-find-text");
             findClear = panel.Q("fc-find-clear");
             hover = panel.Q("fc-hover");
+            SetUpDetail();
             scroll = panel.Q<ScrollView>("fc-scroll");
             // GFX_tiled_focus_bg has 495 px corners: on a tree area smaller than two of them, half of it each
             var frame = panel.Q(className: "fc-tree-frame");
@@ -227,6 +241,12 @@ namespace Hoi4.UI
                     else names[p.Name] = (string)p.Value;
                 }
             if (view["icons"] is JObject ic) foreach (var p in ic.Properties()) chosenIcons[p.Name] = (string)p.Value;
+            if (view["descs"] is JObject ds)
+                foreach (var p in ds.Properties())
+                {
+                    if (p.Value is JObject per) descsByIdeology[p.Name] = per;
+                    else descs[p.Name] = (string)p.Value;
+                }
             if (view["filters"] is JObject f)
                 foreach (var p in f.Properties())
                     filterInfo[p.Name] = (p.Value["priority"] != null ? (double)p.Value["priority"] : 0, (string)p.Value["name"] ?? p.Name);
@@ -282,6 +302,7 @@ namespace Hoi4.UI
         {
             open = false;
             hovered = null;
+            CloseDetail();
             if (panel != null)
             {
                 panel.style.display = DisplayStyle.None;
@@ -304,9 +325,28 @@ namespace Hoi4.UI
             return Hoi4.Modifiers.Hoi4Politics.FillCountry(n, country);
         }
 
+        /// <summary>A focus's description for a country, the same way as its name (empty when it has none).</summary>
+        string FocusDesc(ushort country, string id)
+        {
+            string n;
+            if (descsByIdeology.TryGetValue(id, out var per)) n = (string)per[Hoi4.Modifiers.Hoi4Politics.Ruling(country)];
+            else descs.TryGetValue(id, out n);
+            return n == null ? "" : Hoi4.Modifiers.Hoi4Politics.FillCountry(n, country);
+        }
+
+        /// <summary>A focus's icon: its own, else the one the converter chose for a trigger-picked icon, else the
+        /// unknown goal.</summary>
+        public Texture2D IconOf(FocusDef f)
+        {
+            string gfx = !string.IsNullOrEmpty(f.Icon) ? f.Icon : chosenIcons.TryGetValue(f.Id, out string chosen) ? chosen : null;
+            return (gfx != null ? Hoi4UiAssets.Texture($"{Dir}goals/{gfx}.png", optional: true) : null)
+                   ?? Hoi4UiAssets.Texture(Dir + "goal_unknown.png");
+        }
+
         void Build(Hoi4Focus focus, FocusTree tree)
         {
             builtFor = Player;
+            CloseDetail();
             builtTree = tree.Index;
             items.Clear();
             links.Clear();
@@ -415,9 +455,7 @@ namespace Hoi4.UI
                 item.GlowB = Piece(root, "fc-glow");
                 item.Plate = Piece(root, "fc-plate");
                 var icon = Piece(root, "fc-icon");
-                string gfx = !string.IsNullOrEmpty(f.Icon) ? f.Icon : chosenIcons.TryGetValue(f.Id, out string chosen) ? chosen : null;
-                var tex = (gfx != null ? Hoi4UiAssets.Texture($"{Dir}goals/{gfx}.png", optional: true) : null)
-                          ?? Hoi4UiAssets.Texture(Dir + "goal_unknown.png");
+                var tex = IconOf(f);
                 if (tex != null)
                 {
                     icon.style.backgroundImage = new StyleBackground(tex);
@@ -598,11 +636,11 @@ namespace Hoi4.UI
         string CountryName(string tag) => Hoi4.Modifiers.Hoi4Politics.CountryName(Player) ?? tag;
 
         /// <summary>HOI4's header font as rich text: capitals, the name's own capitals bigger.</summary>
-        static string SmallCaps(string s)
+        static string SmallCaps(string s, int big = 26)
         {
             var sb = new System.Text.StringBuilder();
             foreach (char ch in s)
-                sb.Append(char.IsUpper(ch) ? $"<size=26>{ch}</size>" : char.ToUpperInvariant(ch).ToString());
+                sb.Append(char.IsUpper(ch) ? $"<size={big}>{ch}</size>" : char.ToUpperInvariant(ch).ToString());
             return sb.ToString();
         }
 
@@ -637,11 +675,183 @@ namespace Hoi4.UI
         void OnClick(Item item)
         {
             if (panEndFrame == Time.frameCount) return; // the release of a pan
+            OpenDetail(item.Focus);
+        }
+
+        void StartFocus(int f)
+        {
             var focus = Hoi4Focus.Instance;
             var gameState = Engine.ArchonEngine.Instance?.GameState;
-            if (focus == null || gameState == null || !focus.CanSelect(Player, item.Focus)) return;
-            if (gameState.TryExecuteCommand(new SelectFocusCommand { CountryId = Player, Focus = item.Focus }, out _))
-                Close(); // picked: back to the map
+            if (focus == null || gameState == null || f < 0 || !CanStart(focus, f)) return;
+            if (gameState.TryExecuteCommand(new SelectFocusCommand { CountryId = Player, Focus = f }, out _))
+            {
+                Close();
+                Hoi4PoliticsPanel.Instance?.Open(); // picked: back to the political screen, where it shows
+            }
+        }
+
+        bool CanStart(Hoi4Focus focus, int f) =>
+            focus.Idle(Player) && focus.CanSelect(Player, f) && !focus.IsDone(Player, f);
+
+        // ---- the detail window ------------------------------------------------------------------------
+
+        void SetUpDetail()
+        {
+            detail = panel.Q("fc-detail");
+            detailName = panel.Q<Label>("fc-detail-name");
+            detailName.enableRichText = true;
+            detailIcon = panel.Q("fc-detail-icon");
+            detailBar = panel.Q("fc-detail-bar");
+            detailStatus = panel.Q<Label>("fc-detail-status");
+            detailStart = panel.Q("fc-detail-start");
+            detailStartLabel = panel.Q<Label>("fc-detail-start-label");
+            detailPrereq = panel.Q<Label>("fc-detail-prereq");
+            detailDesc = panel.Q<Label>("fc-detail-desc");
+            detailEffect = panel.Q<Label>("fc-detail-effect");
+            foreach (var l in new[] { detailStatus, detailPrereq, detailDesc, detailEffect }) l.enableRichText = true;
+            detailStartLabel.text = Hoi4Text.Rich(Hoi4Text.Get("START_FOCUS"));
+            panel.Q<Label>("fc-detail-effect-label").text = Hoi4Text.Rich(Hoi4Text.Get("FOCUS_REWARD"));
+            Hoi4Scrollbar.Apply(panel.Q<ScrollView>("fc-detail-effect-scroll"));
+            Hoi4Scrollbar.Apply(panel.Q<ScrollView>("fc-detail-prereq-scroll"));
+            panel.Q("fc-detail-close").RegisterCallback<ClickEvent>(_ => CloseDetail());
+            detailStart.RegisterCallback<ClickEvent>(_ => StartFocus(detailFocus));
+            // clicks on the window stay in it (no pan of the tree under it)
+            detail.RegisterCallback<PointerDownEvent>(evt => evt.StopPropagation());
+
+            // moveable = yes: drag it by its top
+            var drag = panel.Q("fc-detail-drag");
+            detailAt = new Vector2(detail.resolvedStyle.left, detail.resolvedStyle.top);
+            drag.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button != 0) return;
+                detailDragging = true;
+                detailDragStart = evt.position;
+                detailAt = new Vector2(detail.resolvedStyle.left, detail.resolvedStyle.top);
+                drag.CapturePointer(evt.pointerId);
+                evt.StopPropagation();
+            });
+            drag.RegisterCallback<PointerMoveEvent>(evt =>
+            {
+                if (!detailDragging) return;
+                Vector2 to = detailAt + ((Vector2)evt.position - detailDragStart);
+                var size = panel.layout.size;
+                to.x = Mathf.Clamp(to.x, 0f, Mathf.Max(0f, size.x - 550f));
+                to.y = Mathf.Clamp(to.y, 0f, Mathf.Max(0f, size.y - 550f));
+                detail.style.left = to.x;
+                detail.style.top = to.y;
+            });
+            drag.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                detailDragging = false;
+                if (drag.HasPointerCapture(evt.pointerId)) drag.ReleasePointer(evt.pointerId);
+            });
+        }
+
+        void OpenDetail(int f)
+        {
+            var focus = Hoi4Focus.Instance;
+            if (focus == null || detail == null) return;
+            var def = focus.Focus(f);
+            if (def == null) return;
+            detailFocus = f;
+            detail.style.display = DisplayStyle.Flex;
+            detail.BringToFront();
+            hover.BringToFront();
+            detailName.text = SmallCaps(NameOf(def), 22);
+            var tex = IconOf(def);
+            if (tex != null)
+            {
+                detailIcon.style.backgroundImage = new StyleBackground(tex);
+                detailIcon.style.width = tex.width;
+                detailIcon.style.height = tex.height;
+            }
+            detailDesc.text = Hoi4Text.Rich(FocusDesc(Player, def.Id));
+            // the effect as HOI4's tooltip lists it: the shown reward (complete_tooltip) when the focus has one
+            var shown = def.ShownReward.IsValid ? def.ShownReward : def.Reward;
+            var description = Hoi4.Scripts.Hoi4Script.Describe(shown, Player, def.Index);
+            detailEffect.text = Hoi4EffectText.Render(description, id => FocusName(Player, id));
+            RefreshDetail(focus);
+        }
+
+        void CloseDetail()
+        {
+            detailFocus = -1;
+            detailDragging = false;
+            if (detail != null) detail.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>The parts that change while it is open: status, progress, the Start button, the prerequisites.</summary>
+        void RefreshDetail(Hoi4Focus focus)
+        {
+            if (detailFocus < 0) return;
+            var def = focus.Focus(detailFocus);
+            ushort c = Player;
+            bool done = focus.IsDone(c, detailFocus), current = focus.Current(c) == detailFocus;
+            float fill = 0f;
+            string status;
+            if (done) status = Hoi4Text.Get("FOCUS_STATUS_COMPLETED");
+            else if (current)
+            {
+                status = Hoi4Text.Format(Hoi4Text.Get("FOCUS_STATUS_IN_PROGRESS"), ("CURR", focus.Progress(c)), ("TOT", def.Days));
+                fill = Mathf.Clamp01(focus.Progress(c) / (float)def.Days);
+            }
+            else status = Hoi4Text.Format(Hoi4Text.Get("FOCUS_STATUS_COST"), ("TOT", def.Days));
+            detailStatus.text = Hoi4Text.Rich(status.Trim());
+            detailBar.style.width = Mathf.Round(DetailBarWidth * fill);
+            detailBar.style.display = fill > 0f ? DisplayStyle.Flex : DisplayStyle.None;
+            bool can = CanStart(focus, detailFocus);
+            detailStart.EnableInClassList("disabled", !can);
+            detailPrereq.text = Hoi4Text.Rich(PrerequisiteText(focus, def, done || current));
+        }
+
+        /// <summary>HOI4's prerequisite lines (FOCUS_*_PREREQ: red until done, green after), the mutually exclusive
+        /// focuses, and FOCUS_CANNOT_START when only the focus's own requirements fail.</summary>
+        string PrerequisiteText(Hoi4Focus focus, FocusDef def, bool takenOrRunning)
+        {
+            ushort c = Player;
+            string Name(int i) => FocusName(c, focus.Focus(i).Id);
+            string One(string key, int i) => Hoi4Text.Format(Hoi4Text.Get(focus.IsDone(c, i) ? key + "_HAS" : key), ("FOCUS", Name(i)));
+            bool AnyDone(int[] g) { foreach (int i in g) if (focus.IsDone(c, i)) return true; return false; }
+
+            var groups = def.Prerequisites;
+            var sb = new System.Text.StringBuilder();
+            bool allSingle = true;
+            foreach (var g in groups) if (g.Length != 1) allSingle = false;
+            if (groups.Length == 0) sb.Append(Hoi4Text.Get("FOCUS_NO_PREREQ"));
+            else if (groups.Length == 1 && groups[0].Length == 1) sb.Append(One("FOCUS_SINGLE_PREREQ", groups[0][0]));
+            else if (groups.Length == 1)
+            {
+                sb.Append(Hoi4Text.Get("FOCUS_SINGLE_OR_PREREQ_HEADER"));
+                foreach (int i in groups[0]) sb.Append(One("FOCUS_SINGLE_OR_PREREQ", i));
+            }
+            else if (allSingle)
+            {
+                sb.Append(Hoi4Text.Get("FOCUS_AND_PREREQ_HEADER"));
+                foreach (var g in groups) sb.Append(One("FOCUS_AND_PREREQ", g[0]));
+            }
+            else
+            {
+                sb.Append(Hoi4Text.Get("FOCUS_MIX_PREREQ_HEADER"));
+                foreach (var g in groups)
+                {
+                    if (g.Length == 1) { sb.Append(One("FOCUS_MIX_AND_PREREQ", g[0])); continue; }
+                    sb.Append(Hoi4Text.Get(AnyDone(g) ? "FOCUS_MIX_OR_PREREQ_HEADER_HAS" : "FOCUS_MIX_OR_PREREQ_HEADER"));
+                    foreach (int i in g) sb.Append(One("FOCUS_MIX_OR_PREREQ", i));
+                }
+            }
+            string text = sb.ToString().Replace("\\n", "\n").TrimEnd();   // the templates end in line breaks
+            if (def.Exclusive.Length > 0)
+            {
+                var names = new List<string>();
+                foreach (int x in def.Exclusive) names.Add(Hoi4Text.Yellow(Name(x)));
+                text += "\n" + Hoi4Text.Get("NATIONAL_FOCUS_EXCLUSIVE_INFO_DESC") + " " + string.Join(", ", names);
+            }
+            if (!takenOrRunning && focus.Unlocked(c, def.Index) && !focus.CanSelect(c, def.Index))
+                text += "\n" + Hoi4Text.Get("FOCUS_CANNOT_START");
+            else if (!takenOrRunning && !focus.Idle(c))   // HOI4: wait for the running one (or cancel it)
+                text += "\n§R" + Hoi4Text.Format(Hoi4Text.Get("FOCUS_OTHER_IN_PROGRESS"),
+                    ("FOCUS", FocusName(c, focus.Focus(focus.Current(c)).Id))) + "§!";
+            return text;
         }
 
         void ShowHover()
@@ -654,7 +864,7 @@ namespace Hoi4.UI
             else if (focus.Current(Player) == f.Index) text += $"\nIn progress: {focus.DaysLeft(Player)} days left";
             else if (!focus.Unlocked(Player, f.Index)) text += "\n<color=#E05A46>Prerequisites not met, or a mutually exclusive focus is done</color>";
             else if (!focus.CanSelect(Player, f.Index)) text += "\n<color=#E05A46>Not available yet</color>";
-            else text += "\nClick to start";
+            else text += "\nClick for details";
             var label = (Label)hover;
             label.enableRichText = true;
             label.text = text;
@@ -676,7 +886,12 @@ namespace Hoi4.UI
             if (open && (Hoi4ResearchPanel.IsOpen || Hoi4ProductionPanel.IsOpen || Hoi4ConstructionPanel.IsOpen
                          || Hoi4DeploymentPanel.IsOpen || Hoi4PoliticsPanel.IsOpen))
                 Close();
-            if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
+            if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
+            {
+                if (detailFocus >= 0) CloseDetail();
+                else Close();
+            }
+            if (open && detailFocus >= 0 && global::Utils.KeyboardFocus.KeyDown(KeyCode.Return)) StartFocus(detailFocus);
             Hoi4UiHover.Report(this, open ? panel : null);
             if (!open) return;
             if (builtFor != Player) { Open(); return; }
@@ -715,6 +930,7 @@ namespace Hoi4.UI
             if (Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshSeconds;
             Refresh(focus);
+            RefreshDetail(focus);
             if (hovered != null) ShowHover();
         }
 

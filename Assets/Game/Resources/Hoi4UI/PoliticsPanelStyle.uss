@@ -23,7 +23,12 @@
 .pol-goal { position: absolute; left: 179px; top: 48px; width: 359px; height: 95px; }
 .pol-goal-bg { --sprite: "gfx/interface/politics/goal_bg.png"; left: 0; top: 0; width: 359px; height: 95px; }
 .pol-goal-button { --sprite: "gfx/interface/politics/goal_button_0.png"; left: 100px; top: 7px; width: 259px; height: 83px; }
+/* goal_icon centred at (47, 48): the focus in progress (its size set in code), else GFX_goal_unknown */
 .pol-goal-icon { --sprite: "gfx/interface/politics/goal_unknown.png"; left: 0; top: 10px; width: 94px; height: 76px; }
+/* continuous_glow (-16, -6), GFX_ongoing_focus_goal_polview 141 x 115 at scale 0.9 */
+.pol-goal-glow { left: -16px; top: -6px; width: 127px; height: 104px; display: none; }
+/* drop_focus_button (327, 12), GFX_nf_close_button 27 x 27 at scale 0.9 */
+.pol-goal-cancel { --sprite: "gfx/interface/politics/goal_cancel.png"; left: 327px; top: 12px; width: 24px; height: 24px; display: none; }
 .pol-goal-title { left: 110px; top: 30px; width: 239px; height: 28px; font-size: 15px; -unity-font-style: bold; }
 .pol-goal-bar-frame { --sprite: "gfx/interface/politics/goal_progress_frame.png"; left: 110px; top: 72px; width: 239px; height: 8px; }
 .pol-goal-bar-bg { --sprite: "gfx/interface/politics/goal_progress_bg.png"; left: 111px; top: 73px; width: 237px; height: 6px; }

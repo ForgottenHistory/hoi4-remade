@@ -23,6 +23,8 @@ namespace Hoi4.Focus
         public string[] Filters = System.Array.Empty<string>();
         public ScriptFunctionRef Available, Bypass, AllowBranch;     // triggers of the country (not valid: none, holds)
         public ScriptFunctionRef Reward, OnSelect, OnBypass;         // effects
+        public ScriptFunctionRef ShownReward;                        // listed in place of the reward's own effects (complete_tooltip)
+        public bool Cancelable = true;                               // the player may drop it while it runs (cancelable = no: not)
         public ScriptFunctionRef Ai;                                 // the AI's weight, when it is a function
         public double AiBase = 1;                                    // and when it is a number (1 when the focus has none)
 
@@ -67,7 +69,7 @@ namespace Hoi4.Focus
     ///   the game doesn't know stays unavailable, and a reward does the parts the game has.
     /// - Not modelled yet: cancel triggers and cancel_if_invalid, available_if_capitulated, continue_if_invalid,
     ///   joint focuses (loaded, in no tree), focus speed modifiers, tree changes in play (civil wars, releases).
-    /// Changes come only through SelectFocusCommand and the daily tick (Hoi4Simulation).
+    /// Changes come only through SelectFocusCommand, CancelFocusCommand and the daily tick (Hoi4Simulation).
     /// </summary>
     public sealed class Hoi4Focus : MonoBehaviour
     {
@@ -185,6 +187,7 @@ namespace Hoi4.Focus
             });
             country.SetMethod("complete_national_focus", (ref ScriptCall call) =>
             {
+                if (Hoi4Script.DescribeCountryEffect(ref call, "complete_national_focus", call.String(1))) return;
                 ushort id = call.Self<CountryScope>().Id;
                 int focus = Find(id, call.String(1));
                 if (focus < 0 || !countries.TryGetValue(id, out var c) || !c.Done.Add(focus)) return;
@@ -229,6 +232,7 @@ namespace Hoi4.Focus
                 Filters = Strings(t.Table("filters")), ExclusiveIds = Strings(t.Table("mutually_exclusive")),
                 Available = t.Function("available"), Bypass = t.Function("bypass"), AllowBranch = t.Function("allow_branch"),
                 Reward = t.Function("reward"), OnSelect = t.Function("on_select"), OnBypass = t.Function("on_bypass"),
+                ShownReward = t.Function("shown_reward"), Cancelable = t.Bool("cancelable", true),
             };
             var groups = t.Table("prerequisites");
             f.PrerequisiteIds = new string[groups.Length][];
@@ -425,11 +429,38 @@ namespace Hoi4.Focus
 
         // ---- commands and the day -------------------------------------------------------------------------
 
-        /// <summary>Start a focus (SelectFocusCommand). The one running before loses its progress; saved days go
-        /// to the new one at once. A focus whose bypass holds is done here and now.</summary>
+        /// <summary>Whether the country may start a focus now: none runs (HOI4: wait for it, or cancel it).</summary>
+        public bool Idle(ushort country) => Of(country).Current < 0;
+
+        /// <summary>Whether the country may drop the focus it runs (CancelFocusCommand): one runs and it is
+        /// cancelable.</summary>
+        public bool CanCancel(ushort country)
+        {
+            int f = Of(country).Current;
+            return f >= 0 && focuses[f].Cancelable;
+        }
+
+        /// <summary>The days a cancel keeps (FOCUS_CANCEL_BUTTON_DESC): the progress, up to MaxSavedDays.</summary>
+        public int CancelSaves(ushort country) => Mathf.Min(Of(country).Progress, MaxSavedDays);
+
+        /// <summary>Drop the running focus (CancelFocusCommand). Its progress becomes saved days, up to
+        /// MaxSavedDays, which the next focus starts with.</summary>
+        public void Cancel(ushort country)
+        {
+            if (!CanCancel(country)) return;
+            var c = countries[country];
+            Core.Recording.SessionRecorder.Note("focus", "cancel", country, 0, 0, 0, $"{focuses[c.Current].Id} ({c.Progress} days)");
+            c.Saved = Mathf.Max(c.Saved, CancelSaves(country));
+            c.Current = -1;
+            c.Progress = 0;
+            Changed?.Invoke(country);
+        }
+
+        /// <summary>Start a focus (SelectFocusCommand) when none runs; saved days go to it at once. A focus whose
+        /// bypass holds is done here and now.</summary>
         public void Select(ushort country, int focus)
         {
-            if (!CanSelect(country, focus)) return;
+            if (!Idle(country) || !CanSelect(country, focus)) return;
             var c = countries[country];
             var f = focuses[focus];
             if (Hoi4Script.TestSure(f.Bypass, country))

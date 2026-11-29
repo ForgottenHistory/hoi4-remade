@@ -28,7 +28,7 @@ namespace Hoi4.Scripts
     /// - Scopes: country and state objects whose methods are HOI4's triggers and effects (c:has_war(),
     ///   s:add_building("arms_factory", 1)): Hoi4Script.Country.cs and Hoi4Script.State.cs. Names are HOI4's, with
     ///   the translator's few renames (Tools/hoi4_focus.py).
-    /// - Globals: has_start_date, global flags (has_global_flag, set_global_flag, clear_global_flag), has_game_rule
+    /// - Globals: random_amount(n, list, filter) (an every_ loop's random_select_amount), has_start_date, global flags (has_global_flag, set_global_flag, clear_global_flag), has_game_rule
     ///   (always false: there are none), country("GER"), state(64), date("<", "1939.1.1"), countries(), states() and their any_, all_ and
     ///   random_ forms with a filter, country_exists, has_dlc (Hoi4Dlc: everything up to Expansion Pass 1),
     ///   is_historical_focus_on (always true), and the combinators of shown triggers in Lua (Prelude): all, any,
@@ -42,7 +42,10 @@ namespace Hoi4.Scripts
     ///   a number trigger takes the operator and the value (c:num_of_factories(">", 50)), a bare value meaning
     ///   equal; a country argument is a tag or a country object.
     /// - Effects change game state directly, so call an effect function only from the simulation (a command, the
-    ///   daily tick): RunEffect. Triggers only read: Test and Number are safe from the UI.
+    ///   daily tick): RunEffect. Triggers only read: Test and Number are safe from the UI. Describe runs an effect
+    ///   function in describe mode (HOI4's effect tooltip): every effect records what it would do and returns
+    ///   (Hoi4Script.Describe.cs), so it is safe from the UI too. A new effect must start with its
+    ///   DescribedOnCountry / DescribedOnState (or Silent) check.
     /// - State owners: a state's owner is the country owning most of its provinces, its controller the one
     ///   controlling most (ties: the lower id). Cached until ownership or control changes.
     /// </summary>
@@ -71,14 +74,19 @@ function when(limit, yes, no)
   return no
 end
 function tooltip(key, value)
-  if value == nil then return true end
+  if value == nil then describe_text(key) return true end
   return value
 end
 function hidden(value)
-  if type(value) == 'function' then return value() end
+  if type(value) == 'function' then
+    if describing() then return end
+    return value()
+  end
   return value
 end
-function tooltip_only(effects) end
+function tooltip_only(effects)
+  if describing() then effects() end
+end
 -- a list the game doesn't provide yet reads as false: looping over it does nothing, the rest of the effect still runs
 local lua_ipairs = ipairs
 function ipairs(list)
@@ -182,6 +190,7 @@ end
             });
             Engine.SetFunction("has_dlc", (ref ScriptCall call) => call.Return(Hoi4.Hoi4Dlc.Owned(call.String(0)))); // as in the converter (Hoi4Dlc)
             Engine.SetFunction("is_historical_focus_on", (ref ScriptCall call) => call.Return(true));   // the AI plays historically
+            Engine.SetFunction("random_amount", (ref ScriptCall call) => RandomAmount(ref call));
             Engine.SetFunction("random_state", (ref ScriptCall call) => call.Return(Pick(ref call, AllStates(), call.Function(0))));
             // every country that exists and every state: the lists every_country / every_state loop over, and
             // their any_ / all_ / random_ forms
@@ -206,10 +215,12 @@ end
             });
             Engine.SetFunction("set_global_flag", (ref ScriptCall call) =>
             {
+                if (Silent) return;
                 string flag = call.String(0) ?? call.Table(0).String("flag");
                 if (flag != null) globalFlags.Add(flag);
             });
-            Engine.SetFunction("clear_global_flag", (ref ScriptCall call) => { if (call.String(0) != null) globalFlags.Remove(call.String(0)); });
+            Engine.SetFunction("clear_global_flag", (ref ScriptCall call) => { if (!Silent && call.String(0) != null) globalFlags.Remove(call.String(0)); });
+            DescribeBindings();
             CountryBindings(countryType);
             StateBindings(stateType);
             if (!Engine.Run(Prelude, "prelude.lua"))
@@ -327,6 +338,25 @@ end
             if (passing.Count == 0) return null;
             var rng = new DeterministicRandom(randomSeed + (++randomCalls) * 40503u + 1u);
             return passing[rng.NextInt(passing.Count)];
+        }
+
+        /// <summary>random_amount(n, list, filter): n of the list's objects passing the filter (all of them when
+        /// fewer pass), picked by the effect run's random sequence and kept in the list's order (HOI4's
+        /// random_select_amount in an every_ loop).</summary>
+        static void RandomAmount(ref ScriptCall call)
+        {
+            int n = (int)call.Number(0);
+            var list = call.Table(1);
+            var filter = call.Function(2);
+            var passing = new List<ScriptObject>();
+            for (int i = 1; i <= list.Length; i++)
+            {
+                var item = list[i].Object<ScriptObject>();
+                if (item != null && (!filter.IsValid || call.Engine.CallBool(filter, item))) passing.Add(item);
+            }
+            var rng = new DeterministicRandom(randomSeed + (++randomCalls) * 40503u + 1u);
+            while (passing.Count > n && passing.Count > 0) passing.RemoveAt(rng.NextInt(passing.Count));
+            call.ReturnList(passing);
         }
 
         static HashSet<string> Flags(ushort country)

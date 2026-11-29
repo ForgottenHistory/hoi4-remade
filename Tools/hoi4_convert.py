@@ -2436,6 +2436,7 @@ POLITICS_SPRITES = {
     "rules": "GFX_rules_sum_icon", "view_bg": "GFX_pol_view_bg", "view_bg_faction": "GFX_pol_view_bg_no_dlc", "leader_unknown": "GFX_leader_unknown",
     "leader_frame": "GFX_pol_leader_frame", "goal_bg": "GFX_pol_goal_bg", "goal_button": "GFX_add_national_goal_button",
     "goal_unknown": "GFX_goal_unknown", "goal_progress_frame": "GFX_pol_goal_progress_frame",
+    "goal_glow": "GFX_ongoing_focus_goal_polview", "goal_cancel": "GFX_nf_close_button",
     "dismantle_faction": "GFX_dismantle_faction_button", "pie_overlay": "GFX_pol_piechart_overlay_63x63",
     "party_leading_bg": "GFX_leading_pol_party_bg", "party_colour_bg": "GFX_pol_party_colour_bg",
     "bottom": "GFX_main_screens_bottom", "government_button": "GFX_government_button",
@@ -2489,6 +2490,8 @@ def convert_politics_gfx(hoi4: Path, out: Path, categories):
             print(f"  politics: no sprite {spr}")
             continue
         for i, fr in enumerate(frames):
+            if name in GAMMA_ALPHA_SPRITES:
+                fr = gamma_alpha(fr)
             fr.save(dst / (f"{name}.png" if len(frames) == 1 else f"{name}_{i}.png"))
     for name, rel in POLITICS_BARS.items():
         img = gui.load_image(hoi4, rel)
@@ -3550,7 +3553,44 @@ FOCUS_SPRITES = {
     "exclusive": "GFX_focus_link_exclusive", "exclusive_line": "GFX_focus_exclusive_line1", "ongoing": "GFX_ongoing_focus_goal", "highlight": "GFX_highlight_focus_goal",
     "filter_bg": "GFX_FOCUS_FILTER_ICON_BG", "zoom_in": "GFX_focus_zoom_in", "zoom_out": "GFX_focus_zoom_out",
     "find_bg": "GFX_FOCUS_FILTER_FIND_BG", "clear_search": "GFX_focus_clear_text", "goal_unknown": "GFX_goal_unknown",
+    # the detail window (national_focus_detail_view)
+    "detail_bg": "GFX_tiled_window_thin_border2", "detail_top": "GFX_tech_info_top_win",
+    "prereq_bg": "GFX_generic_bg_307x113", "paper_bg": "GFX_tiled_paper_bg2", "effect_header": "GFX_unit_list_header",
+    "button": "GFX_button_123x34", "progress_frame": "GFX_production_progressbar_frame2",
 }
+
+# Soft glows drawn over dark UI. The game renders in linear colour space, where a half-transparent pixel blends
+# much brighter than in HOI4's gamma-space blending (a pixel of alpha a over black shows at about a ** 0.45 of its
+# colour instead of a). Their alpha is raised to the power 2.2 so they look as faint as in HOI4.
+GAMMA_ALPHA_SPRITES = {"goal_glow"}
+
+
+def gamma_alpha(img, power=2.2):
+    """img with its alpha as alpha ** power (0..1): HOI4's gamma-space blend of a glow, for linear-space UI."""
+    import numpy as np
+    from PIL import Image
+    a = np.array(img.convert("RGBA")).astype(np.float32)
+    a[..., 3] = 255.0 * (a[..., 3] / 255.0) ** power
+    return Image.fromarray(a.round().clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# HOI4 texts the game shows outside the engine's localisation (common/hoi4_texts.json5): the focus screens' labels and
+# the effect templates the describe mode fills (Hoi4EffectText)
+HOI4_TEXT_KEYS = (
+    "START_FOCUS", "FOCUS_REWARD", "FOCUS_STATUS_COST", "FOCUS_STATUS_IN_PROGRESS", "FOCUS_STATUS_COMPLETED",
+    "FOCUS_NO_PREREQ", "FOCUS_SINGLE_PREREQ", "FOCUS_SINGLE_PREREQ_HAS", "FOCUS_AND_PREREQ_HEADER", "FOCUS_AND_PREREQ",
+    "FOCUS_AND_PREREQ_HAS", "FOCUS_SINGLE_OR_PREREQ_HEADER", "FOCUS_SINGLE_OR_PREREQ", "FOCUS_SINGLE_OR_PREREQ_HAS",
+    "FOCUS_MIX_PREREQ_HEADER", "FOCUS_MIX_AND_PREREQ", "FOCUS_MIX_AND_PREREQ_HAS", "FOCUS_MIX_OR_PREREQ_HEADER",
+    "FOCUS_MIX_OR_PREREQ_HEADER_HAS", "FOCUS_MIX_OR_PREREQ", "FOCUS_MIX_OR_PREREQ_HAS",
+    "NATIONAL_FOCUS_EXCLUSIVE_INFO_DESC", "FOCUS_CANNOT_START", "FOCUS_IN_PROGRESS", "FOCUS_ALREADY_COMPLETE",
+    "FOCUS_OTHER_IN_PROGRESS", "FOCUS_CANCEL_BUTTON_DESC", "FOCUS_CANNOT_BE_CANCELLED_MANUALLY",
+    "EFFECT_ADD_BUILDING_CONSTRUCTION_INSTANT", "EFFECT_ADD_EXTRA_STATE_SHARED_BUILDING_SLOTS",
+    "EFFECT_REMOVE_EXTRA_STATE_SHARED_BUILDING_SLOTS", "EFFECT_ADD_STABILITY", "EFFECT_ADD_WAR_SUPPORT",
+    "POLITICS_ADD_POLITICAL_POWER", "EFFECT_TECH_BONUS_USES", "EFFECT_ADD_TECH_BONUS_AHEAD_ONLY",
+    "EFFECT_ADD_TECH_BONUS_BONUS_ONLY", "EFFECT_ADD_TECH_BONUS", "EFFECT_ADD_RESEARCH_SLOT", "EFFECT_ADD_THREAT",
+    "EFFECT_ADD_IDEA", "EFFECT_REMOVE_IDEA", "EFFECT_SWAP_IDEAS_REPLACE", "EFFECT_SET_POLITICS",
+    "EFFECT_SET_POLITICS_RULING_PARTY",
+)
 
 
 def load_scripted_loc(hoi4: Path):
@@ -3642,11 +3682,15 @@ def convert_focus_gfx(hoi4: Path, out: Path, loc):
     filter_<FILTER>.png (a search filter's icon, GFX_<FILTER>) and goals/<GFX_goal_...>.png, the icon of every focus.
     common/hoi4_focus_view.json5: "names", each focus's name (its `text` key's localisation, else its id's) by id,
     with scripted localisation resolved (resolve_loc): a string, or {ideology: name} when it differs by ideology;
+    "descs", each focus's description (<id>_desc) the same way;
     "filters", every search filter with its priority (search_filter_prios: higher first on the screen, 0 when
     unlisted) and name; "icons", for a focus whose icon is chosen by triggers (icon = { GFX_a = { trigger }
     GFX_b = yes }, or blocks of trigger and value), the one shown: the unconditional one, else the last. The tree's
     layout comes from the focus Lua (Hoi4Focus).
-    Prototype: Tools/prototypes/focus/render_focus.py"""
+    common/hoi4_texts.json5: HOI4_TEXT_KEYS, the technology categories' names, building names and every tooltip key
+    the focus scripts show (custom_effect_tooltip, localization_key), kept with HOI4's colour codes (§Y...§!) and
+    $FIELD|format$ fields, scripted localisation resolved like the names.
+    Prototypes: Tools/prototypes/focus/render_focus.py, render_focus_detail.py"""
     import hoi4_gui as gui
     dst = out / "gfx" / "interface" / "focus"
     (dst / "goals").mkdir(parents=True, exist_ok=True)
@@ -3659,10 +3703,20 @@ def convert_focus_gfx(hoi4: Path, out: Path, loc):
         for i, fr in enumerate(frames):
             fr.save(dst / (f"{name}.png" if len(frames) == 1 else f"{name}_{i}.png"))
 
-    names, icons, prios, filters, chosen = {}, set(), {}, set(), {}
+    names, descs, icons, prios, filters, chosen = {}, {}, set(), {}, set(), {}
+    tooltip_keys = set()
     scripted = load_scripted_loc(hoi4)
+
+    def resolved(raw):
+        """A text with its scripted localisation resolved: a string, or {ideology: text} when it differs."""
+        if "[" in raw or "$" in raw:
+            per = {i: resolve_loc(raw, loc, scripted, i) for i in IDEOLOGIES}
+            return per[IDEOLOGIES[0]] if len(set(per.values())) == 1 else per
+        return raw
     for f in sorted((hoi4 / "common" / "national_focus").glob("*.txt")):
-        root = parse_pdx(read_text(f))
+        text = read_text(f)
+        root = parse_pdx(text)
+        tooltip_keys.update(re.findall(r"(?:custom_effect_tooltip|localization_key)\s*=\s*\"?([A-Za-z0-9_.]+)", text))
 
         def focuses(items):
             for k, _, v in items:
@@ -3682,12 +3736,10 @@ def convert_focus_gfx(hoi4: Path, out: Path, loc):
             if not fid:
                 continue
             key = get(b, "text") or fid
-            raw = loc.get(key) or loc.get(fid) or fid
-            if "[" in raw or "$" in raw:
-                per = {i: resolve_loc(raw, loc, scripted, i) for i in IDEOLOGIES}
-                names[fid] = per[IDEOLOGIES[0]] if len(set(per.values())) == 1 else per
-            else:
-                names[fid] = raw
+            names[fid] = resolved(loc.get(key) or loc.get(fid) or fid)
+            desc = loc.get(f"{key}_desc") or loc.get(f"{fid}_desc")
+            if desc:
+                descs[fid] = resolved(desc)
             icon = get(b, "icon")
             if isinstance(icon, str):
                 icons.add(icon)
@@ -3722,9 +3774,31 @@ def convert_focus_gfx(hoi4: Path, out: Path, loc):
         shown[flt] = {"priority": prios.get(flt, 0.0), "name": loc.get(flt, flt)}
     (out / "common" / "hoi4_focus_view.json5").write_text(
         "// Generated by hoi4_convert.py from common/national_focus and the localisation\n"
-        + json.dumps({"names": dict(sorted(names.items())), "filters": shown, "icons": dict(sorted(chosen.items()))}, indent=1, ensure_ascii=False) + "\n",
+        + json.dumps({"names": dict(sorted(names.items())), "descs": dict(sorted(descs.items())), "filters": shown,
+                      "icons": dict(sorted(chosen.items()))}, indent=1, ensure_ascii=False) + "\n",
         encoding="utf-8")
-    print(f"Focus screen: {len(names)} focus names, {written}/{len(icons)} icons, {len(shown)} filters")
+    # the progress bar of the detail window (a progressbartype: its fill texture)
+    bar = gui.load_image(hoi4, "gfx/interface/prod_progress_bar3.dds")
+    if bar is not None:
+        bar.save(dst / "progress_bar.png")
+
+    texts = {k: loc[k] for k in HOI4_TEXT_KEYS if k in loc}
+    for tags in (hoi4 / "common" / "technology_tags").glob("*.txt"):
+        for k, _, v in parse_pdx(read_text(tags)):
+            if k == "technology_categories" and isinstance(v, list):
+                texts.update({c: loc[c] for c in values(v) if c in loc})
+    for b in ("industrial_complex", "arms_factory", "dockyard", "infrastructure", "air_base", "naval_base",
+              "anti_air_building", "radar_station", "synthetic_refinery", "fuel_silo", "rocket_site", "nuclear_reactor",
+              "bunker", "coastal_bunker", "supply_node", "rail_way", "land_facility", "air_facility", "naval_facility",
+              "nuclear_facility", "mega_gun_emplacement", "stronghold_network", "landmark"):
+        if b in loc:
+            texts[b] = loc[b]
+    tooltips = {k: resolved(loc[k]) for k in sorted(tooltip_keys) if k in loc}
+    (out / "common" / "hoi4_texts.json5").write_text(
+        "// Generated by hoi4_convert.py from the localisation: HOI4 texts the game shows (colour codes kept)\n"
+        + json.dumps({"texts": texts, "tooltips": tooltips}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"Focus screen: {len(names)} focus names, {len(descs)} descriptions, {written}/{len(icons)} icons, "
+          f"{len(shown)} filters, {len(texts)} texts, {len(tooltips)} tooltips")
 
 
 def convert_techtree_gfx(hoi4: Path, out: Path, loc):

@@ -70,6 +70,58 @@
 .fc-exclusive { position: absolute; width: 32px; height: 32px; }
 .fc-exclusive-line { position: absolute; height: 16px; background-repeat: repeat-x; background-size: 16px 16px; }
 
+/* national_focus_detail_view: 550 x 550 at (500, 100) of the screen (the window starts 78 px down) */
+.fc-detail { position: absolute; left: 503px; top: 22px; width: 550px; height: 550px; display: none; }
+.fc-detail-bg {
+    --sprite: "gfx/interface/focus/detail_bg.png"; left: 0; top: 0; width: 550px; height: 550px;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.fc-detail-top { --sprite: "gfx/interface/focus/detail_top.png"; left: 1px; top: 1px; width: 548px; height: 220px; }
+.fc-detail-paper {
+    --sprite: "gfx/interface/focus/paper_bg.png"; left: 20px; top: 220px; right: 13px; bottom: 13px;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.fc-detail-drag { position: absolute; left: 0; top: 0; width: 500px; height: 48px; }
+.fc-detail-name {
+    left: 30px; top: 10px; width: 450px; height: 34px; font-size: 16px; letter-spacing: 3px;
+    -unity-text-align: middle-center;
+}
+.fc-detail-close { --sprite: "gfx/interface/focus/close.png"; right: 11px; top: 9px; width: 32px; height: 33px; }
+.fc-detail-icon { position: absolute; left: 42px; top: 88px; }
+/* the cost box: frame (205, 57), the progress fill (209, 59) 166 x 21, the status (208, 60) 170 wide */
+.fc-detail-frame { --sprite: "gfx/interface/focus/progress_frame.png"; left: 205px; top: 57px; width: 175px; height: 30px; }
+.fc-detail-bar { --sprite: "gfx/interface/focus/progress_bar.png"; left: 209px; top: 61px; height: 21px; width: 0; }
+.fc-detail-status {
+    left: 208px; top: 57px; width: 170px; height: 30px; font-size: 16px; -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+.fc-detail-start { --sprite: "gfx/interface/focus/button.png"; left: 390px; top: 53px; width: 123px; height: 36px; }
+.fc-detail-start-label {
+    left: 0; top: 0; width: 123px; height: 36px; font-size: 17px; -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+.fc-detail-start.disabled { -unity-background-image-tint-color: rgb(95, 95, 95); }
+.fc-detail-start.disabled .fc-detail-start-label { color: rgb(150, 150, 145); }
+/* prerequisites: GFX_generic_bg_307x113 at (205, 92), the text at (215, 100), 287 x 100 (scrolls) */
+.fc-detail-prereq-bg { --sprite: "gfx/interface/focus/prereq_bg.png"; left: 205px; top: 92px; width: 307px; height: 113px; }
+.fc-detail-prereq-scroll { position: absolute; left: 215px; top: 99px; width: 293px; height: 102px; }
+.fc-detail-text {
+    position: relative; font-size: 13px; -unity-font-style: bold; white-space: normal;
+    -unity-text-align: upper-left; margin: 0; padding: 0;
+}
+/* the description (34, 250), 485 wide, centred */
+.fc-detail-desc {
+    left: 34px; top: 248px; width: 485px; height: 105px; font-size: 14px; -unity-font-style: bold;
+    white-space: normal; -unity-text-align: upper-center;
+}
+/* the Effect header (84, 363) and the effect text (50, 397), 455 x 138 (scrolls) */
+.fc-detail-header { --sprite: "gfx/interface/focus/effect_header.png"; left: 84px; top: 363px; width: 392px; height: 35px; }
+.fc-detail-effect-label {
+    left: 84px; top: 363px; width: 392px; height: 35px; font-size: 16px; -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+.fc-detail-effect-scroll { position: absolute; left: 50px; top: 400px; width: 475px; height: 130px; }
+
 .fc-hover {
     position: absolute; display: none; max-width: 340px; padding: 6px 9px;
     background-color: rgba(16, 16, 14, 0.94); border-width: 1px; border-color: rgb(110, 100, 80);

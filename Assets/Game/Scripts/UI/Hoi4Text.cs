@@ -1,0 +1,141 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using Core;
+using Core.Loaders;
+using Core.Modding;
+using Newtonsoft.Json.Linq;
+
+namespace Hoi4.UI
+{
+    /// <summary>
+    /// GAME: HOI4 texts the game shows that are not in the engine's localisation (common/hoi4_texts.json5, written by
+    /// the converter): screen labels, the effect templates (EFFECT_*), technology category and building names, and the
+    /// tooltip texts focus scripts list (custom_effect_tooltip). They keep HOI4's markup, which this class turns into
+    /// UI Toolkit rich text:
+    /// - §X ... §! colour codes (Y and H yellow, G green, R red, O orange, B blue, g grey, W and T white...), nested;
+    /// - $FIELD|format$ fields (Format): a colour letter, + colours by sign (green above zero, red below), = shows the
+    ///   plus sign, % shows a share as percent, a digit is the decimals;
+    /// - \n (written as a backslash and n in the localisation) breaks the line; £icon£ text icons are left out.
+    /// </summary>
+    public static class Hoi4Text
+    {
+        const string File = "common/hoi4_texts.json5";
+        static Dictionary<string, string> texts;
+        static Dictionary<string, JToken> tooltips;
+
+        static readonly Dictionary<char, string> Colours = new Dictionary<char, string>
+        {
+            ['Y'] = "#EAC522", ['H'] = "#EAC522", ['G'] = "#55A95A", ['R'] = "#D15142", ['O'] = "#EA8C22",
+            ['B'] = "#5AA0E0", ['g'] = "#A0A0A0", ['W'] = "#F2F0E6", ['T'] = "#F2F0E6", ['C'] = "#4ED1D1",
+            ['L'] = "#C39BD3", ['b'] = "#202020",
+        };
+        static readonly Regex Field = new Regex(@"\$([A-Za-z_]+)(?:\|([^$]*))?\$", RegexOptions.Compiled);
+        static readonly Regex Icon = new Regex(@"£[A-Za-z0-9_]+£?", RegexOptions.Compiled);
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() { texts = null; tooltips = null; }
+
+        static void Load()
+        {
+            if (texts != null) return;
+            texts = new Dictionary<string, string>();
+            tooltips = new Dictionary<string, JToken>();
+            if (!DataFileResolver.IsInitialized) { texts = null; return; }
+            string path = DataFileResolver.Resolve(File);
+            if (!System.IO.File.Exists(path))
+            {
+                ArchonLogger.LogWarning($"Hoi4Text: no {File} (run Tools/hoi4_convert.py); texts show their keys", "game_ui");
+                return;
+            }
+            var doc = Json5Loader.LoadJson5File(path);
+            if (doc["texts"] is JObject t) foreach (var p in t.Properties()) texts[p.Name] = (string)p.Value;
+            if (doc["tooltips"] is JObject tt) foreach (var p in tt.Properties()) tooltips[p.Name] = p.Value;
+        }
+
+        /// <summary>A text by key, with its markup (the key itself when missing).</summary>
+        public static string Get(string key)
+        {
+            Load();
+            return texts != null && key != null && texts.TryGetValue(key, out string s) ? s : key;
+        }
+
+        /// <summary>Whether the file has the text.</summary>
+        public static bool Has(string key)
+        {
+            Load();
+            return texts != null && key != null && texts.ContainsKey(key);
+        }
+
+        /// <summary>A script's tooltip text for a country (its ruling ideology's version where it differs, the
+        /// country's own names filled in); null when there is none.</summary>
+        public static string Tooltip(string key, ushort country)
+        {
+            Load();
+            if (tooltips == null || key == null || !tooltips.TryGetValue(key, out var v)) return null;
+            string s = v is JObject per ? (string)per[Hoi4.Modifiers.Hoi4Politics.Ruling(country)] : (string)v;
+            return Hoi4.Modifiers.Hoi4Politics.FillCountry(s, country);
+        }
+
+        /// <summary>Fill a template's $FIELD|format$ fields (the result keeps HOI4's markup: pass it to Rich).
+        /// A field without a value stays as it is.</summary>
+        public static string Format(string template, params (string key, object value)[] fields)
+        {
+            if (string.IsNullOrEmpty(template)) return template;
+            return Field.Replace(template, m =>
+            {
+                string key = m.Groups[1].Value, flags = m.Groups[2].Value;
+                object value = null;
+                foreach (var f in fields) if (f.key == key) { value = f.value; break; }
+                if (value == null) return m.Value;
+                string text;
+                char colour = '\0';
+                foreach (char ch in flags) if (ch == 'G' || ch == 'R' || ch == 'Y' || ch == 'H') { colour = ch; break; }
+                if (value is string str) text = str;
+                else
+                {
+                    double n = System.Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                    bool percent = flags.IndexOf('%') >= 0;
+                    if (percent) n *= 100;
+                    int decimals = -1;
+                    foreach (char ch in flags) if (char.IsDigit(ch)) { decimals = ch - '0'; break; }
+                    if (decimals < 0) decimals = System.Math.Abs(n - System.Math.Round(n)) < 1e-9 ? 0 : 1;
+                    text = n.ToString("F" + decimals, CultureInfo.InvariantCulture) + (percent ? "%" : "");
+                    if (flags.IndexOf('=') >= 0 && n > 0) text = "+" + text;
+                    if (flags.IndexOf('+') >= 0) colour = n > 0 ? 'G' : n < 0 ? 'R' : colour;
+                }
+                return colour != '\0' ? $"§{colour}{text}§!" : text;
+            });
+        }
+
+        /// <summary>HOI4 markup as UI Toolkit rich text: colour codes to colour tags (open ones closed at the end),
+        /// \n to a line break, text icons left out.</summary>
+        public static string Rich(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            s = Icon.Replace(s.Replace("\\n", "\n"), "");
+            var sb = new StringBuilder(s.Length + 32);
+            int open = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                if (ch == '§' && i + 1 < s.Length)
+                {
+                    char code = s[++i];
+                    if (code == '!') { if (open > 0) { sb.Append("</color>"); open--; } }
+                    else if (Colours.TryGetValue(code, out string hex)) { sb.Append("<color=").Append(hex).Append('>'); open++; }
+                    continue;
+                }
+                if (ch == '<') { sb.Append("<noparse><</noparse>"); continue; }
+                sb.Append(ch);
+            }
+            for (; open > 0; open--) sb.Append("</color>");
+            return sb.ToString();
+        }
+
+        /// <summary>A name in yellow (§Y...§!).</summary>
+        public static string Yellow(string s) => $"§Y{s}§!";
+    }
+}

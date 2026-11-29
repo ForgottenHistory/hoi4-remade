@@ -8,10 +8,16 @@ namespace Hoi4.UI
     /// property (--sprite: "gfx/interface/stateview/bg.png", a path under the data directory) on elements
     /// with the "spr" class; this loads it through Hoi4UiAssets, so no HOI4 art is ever baked into the
     /// project or a build. Data-driven sprites (flags, building icons) use Apply directly.
+    /// Styles resolve again whenever the panel re-lays out (a screen resize, entering fullscreen), so a --sprite is
+    /// applied only when its path changes (a class switching sprites): an image a panel set from code over it (a
+    /// leader portrait, a focus icon) stays.
     /// </summary>
     public static class Hoi4Sprites
     {
         static readonly CustomStyleProperty<string> SpriteProperty = new CustomStyleProperty<string>("--sprite");
+        // the --sprite path each element last got from its style
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VisualElement, string> resolved =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<VisualElement, string>();
 
         /// <summary>Hook every ".spr" element under root (call on a freshly cloned tree, before it is attached).</summary>
         public static void Bind(VisualElement root)
@@ -37,8 +43,11 @@ namespace Hoi4.UI
         static void OnStyleResolved(CustomStyleResolvedEvent evt)
         {
             var e = (VisualElement)evt.currentTarget;
-            if (e.customStyle.TryGetValue(SpriteProperty, out string path))
-                Apply(e, path.Trim('"'));
+            if (!e.customStyle.TryGetValue(SpriteProperty, out string path)) return;
+            path = path.Trim('"');
+            if (resolved.TryGetValue(e, out string last) && last == path) return;   // the same style resolved again
+            resolved.AddOrUpdate(e, path);
+            Apply(e, path);
         }
 
         /// <summary>Set the element's background to a data-directory PNG (null clears it).</summary>

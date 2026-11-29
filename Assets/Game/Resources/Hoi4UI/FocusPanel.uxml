@@ -30,6 +30,33 @@
 
         <ui:VisualElement name="fc-close" class="spr hoi4-button fc-close" picking-mode="Position" />
 
+        <!-- national_focus_detail_view: opened by clicking a focus (prototype render_focus_detail.py) -->
+        <ui:VisualElement name="fc-detail" class="fc-detail" picking-mode="Position">
+            <ui:VisualElement class="spr fc-detail-bg" picking-mode="Ignore" />
+            <ui:VisualElement class="spr fc-detail-top" picking-mode="Ignore" />
+            <ui:VisualElement class="spr fc-detail-paper" picking-mode="Ignore" />
+            <ui:VisualElement name="fc-detail-drag" class="fc-detail-drag" picking-mode="Position" />
+            <ui:Label name="fc-detail-name" class="hoi4-label fc-detail-name" picking-mode="Ignore" />
+            <ui:VisualElement name="fc-detail-close" class="spr hoi4-button fc-detail-close" picking-mode="Position" />
+            <ui:VisualElement name="fc-detail-icon" class="fc-detail-icon" picking-mode="Ignore" />
+            <ui:VisualElement name="fc-detail-bar" class="spr fc-detail-bar" picking-mode="Ignore" />
+            <ui:VisualElement class="spr fc-detail-frame" picking-mode="Ignore" />
+            <ui:Label name="fc-detail-status" class="hoi4-label fc-detail-status" picking-mode="Ignore" />
+            <ui:VisualElement name="fc-detail-start" class="spr hoi4-button fc-detail-start" picking-mode="Position">
+                <ui:Label name="fc-detail-start-label" class="hoi4-label fc-detail-start-label" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement class="spr fc-detail-prereq-bg" picking-mode="Ignore" />
+            <ui:ScrollView name="fc-detail-prereq-scroll" class="fc-detail-prereq-scroll" mode="Vertical">
+                <ui:Label name="fc-detail-prereq" class="hoi4-label fc-detail-text" picking-mode="Ignore" />
+            </ui:ScrollView>
+            <ui:Label name="fc-detail-desc" class="hoi4-label fc-detail-desc" picking-mode="Ignore" />
+            <ui:VisualElement class="spr fc-detail-header" picking-mode="Ignore" />
+            <ui:Label name="fc-detail-effect-label" class="hoi4-label fc-detail-effect-label" picking-mode="Ignore" />
+            <ui:ScrollView name="fc-detail-effect-scroll" class="fc-detail-effect-scroll" mode="Vertical">
+                <ui:Label name="fc-detail-effect" class="hoi4-label fc-detail-text" picking-mode="Ignore" />
+            </ui:ScrollView>
+        </ui:VisualElement>
+
         <!-- hover box: name, days, why it cannot start -->
         <ui:Label name="fc-hover" class="fc-hover" picking-mode="Ignore" />
     </ui:VisualElement>

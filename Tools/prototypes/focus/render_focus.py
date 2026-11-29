@@ -38,7 +38,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "Tools"))
 import hoi4_gui as gui  # noqa: E402
-from hoi4_convert import get, get_all, values, parse_pdx, read_text, load_localisation  # noqa: E402
+from hoi4_convert import get, get_all, values, parse_pdx, read_text, load_localisation, resolve_loc, load_scripted_loc  # noqa: E402
 
 HOI4 = Path(r"C:\Program Files (x86)\Steam\steamapps\common\Hearts of Iron IV")
 DATA = ROOT / "Hoi4Data"
