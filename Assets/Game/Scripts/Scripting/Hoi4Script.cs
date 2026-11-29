@@ -30,7 +30,7 @@ namespace Hoi4.Scripts
     ///   the translator's few renames (Tools/hoi4_focus.py).
     /// - Globals: has_start_date, global flags (has_global_flag, set_global_flag, clear_global_flag), has_game_rule
     ///   (always false: there are none), country("GER"), state(64), date("<", "1939.1.1"), countries(), states() and their any_, all_ and
-    ///   random_ forms with a filter, country_exists, has_dlc (always true),
+    ///   random_ forms with a filter, country_exists, has_dlc (Hoi4Dlc: everything up to Expansion Pass 1),
     ///   is_historical_focus_on (always true), and the combinators of shown triggers in Lua (Prelude): all, any,
     ///   none, when, tooltip, hidden, tooltip_only.
     /// - What the game doesn't have yet is simply not defined: the engine reports each such name once and it
@@ -180,7 +180,7 @@ end
                 var now = gameState.Time.GetCurrentGameTime();
                 call.Return(Compare(call.String(0), now.Year * 10000 + now.Month * 100 + now.Day, DateNumber(call.String(1))));
             });
-            Engine.SetFunction("has_dlc", (ref ScriptCall call) => call.Return(true));                  // every DLC is assumed owned, as in the converter
+            Engine.SetFunction("has_dlc", (ref ScriptCall call) => call.Return(Hoi4.Hoi4Dlc.Owned(call.String(0)))); // as in the converter (Hoi4Dlc)
             Engine.SetFunction("is_historical_focus_on", (ref ScriptCall call) => call.Return(true));   // the AI plays historically
             Engine.SetFunction("random_state", (ref ScriptCall call) => call.Return(Pick(ref call, AllStates(), call.Function(0))));
             // every country that exists and every state: the lists every_country / every_state loop over, and

@@ -28,6 +28,8 @@ namespace Hoi4.Production
     ///   until its file's newer light tank has its guns). Production then builds it for new lines and the production
     ///   AI switches its lines (90% for another design of the same chassis). Each country is looked at when a
     ///   technology of its unlocks a chassis or module, and every 30 days (war, factories). No army experience.
+    /// - The player designs in the tank designer screen (Hoi4TankDesigner, SaveTankDesignCommand): a new design made
+    ///   from one of its own, for army experience (DesignXp). Its old design stays current equipment.
     /// Countries and designs go in id and file order: the same on every machine.
     /// </summary>
     public static class Hoi4TankDesigns
@@ -42,6 +44,39 @@ namespace Hoi4.Production
             public string Type;
             public readonly List<(string slot, string module)> Modules = new List<(string, string)>();
             public readonly List<(string upgrade, int level)> Upgrades = new List<(string, int)>();
+
+            public Design Clone()
+            {
+                var d = new Design { Type = Type };
+                d.Modules.AddRange(Modules);
+                d.Upgrades.AddRange(Upgrades);
+                return d;
+            }
+
+            /// <summary>The slot's module, null when empty.</summary>
+            public string Module(string slot)
+            {
+                foreach (var (s, m) in Modules) if (s == slot) return m;
+                return null;
+            }
+
+            public void SetModule(string slot, string module)
+            {
+                Modules.RemoveAll(x => x.slot == slot);
+                if (module != null) Modules.Add((slot, module));
+            }
+
+            public int Level(string upgrade)
+            {
+                foreach (var (u, l) in Upgrades) if (u == upgrade) return l;
+                return 0;
+            }
+
+            public void SetLevel(string upgrade, int level)
+            {
+                Upgrades.RemoveAll(x => x.upgrade == upgrade);
+                if (level > 0) Upgrades.Add((upgrade, level));
+            }
 
             public static Design FromJson(JObject o)
             {
@@ -88,7 +123,8 @@ namespace Hoi4.Production
 
         sealed class TypeDef
         {
-            public string Name, Archetype, Parent, Family, Legacy;
+            public string Name, Archetype, Parent, Family, Legacy, Label;
+            public readonly Dictionary<string, int> Resources = new Dictionary<string, int>();
             public int Year;
             public Dictionary<string, FP> Stats, Boost;
             public HashSet<string> Roles;
@@ -96,7 +132,8 @@ namespace Hoi4.Production
 
         sealed class ModuleDef
         {
-            public string Name, Category, ForbidExact, Parent;
+            public string Name, Category, ForbidExact, Parent, Label;
+            public int Xp = -1;      // army experience to fit it (-1: the defines' add / replace / convert cost)
             public string[] Forbid;  // roles it may not go on
             public Dictionary<string, FP> Add, Mult;
             public Dictionary<string, string[]> Widen;
@@ -108,7 +145,8 @@ namespace Hoi4.Production
         sealed class UpgradeDef
         {
             public Dictionary<string, FP> Add, Mult;
-            public int Max;
+            public int Max, Xp = 1;  // Xp: army experience per level changed
+            public string Label;
             public List<(int level, Hoi4ResearchAI.Trigger need)> Levels;
         }
 
@@ -139,6 +177,9 @@ namespace Hoi4.Production
         static readonly List<ModuleDef> moduleOrder = new List<ModuleDef>();
         static readonly Dictionary<string, UpgradeDef> upgrades = new Dictionary<string, UpgradeDef>();
         static readonly Dictionary<string, string[]> techModules = new Dictionary<string, string[]>();
+        static readonly Dictionary<string, string> categoryNames = new Dictionary<string, string>(), slotNames = new Dictionary<string, string>(),
+            archetypeNames = new Dictionary<string, string>();
+        static readonly List<(int, int)> slotPositions = new List<(int, int)>(); // the designer's slot buttons, in slot order
         static readonly List<AiGroup> groups = new List<AiGroup>();
         static readonly Dictionary<JToken, Hoi4ResearchAI.Trigger> triggerCache = new Dictionary<JToken, Hoi4ResearchAI.Trigger>();
         static readonly HashSet<ushort> due = new HashSet<ushort>();      // a technology changed what it may use
@@ -152,6 +193,7 @@ namespace Hoi4.Production
         static void Reset()
         {
             types.Clear(); slots.Clear(); modules.Clear(); moduleOrder.Clear(); upgrades.Clear(); techModules.Clear();
+            categoryNames.Clear(); slotNames.Clear(); archetypeNames.Clear(); slotPositions.Clear();
             groups.Clear(); triggerCache.Clear(); due.Clear(); designCount.Clear();
             loaded = compiled = subscribed = false;
             designed.Clear();
@@ -201,12 +243,14 @@ namespace Hoi4.Production
                 foreach (var p in ts.Properties())
                 {
                     var o = (JObject)p.Value;
-                    types[p.Name] = new TypeDef
+                    var def = new TypeDef
                     {
                         Name = p.Name, Archetype = (string)o["archetype"], Parent = (string)o["parent"], Family = (string)o["family"],
                         Legacy = (string)o["legacy"], Year = (int?)o["year"] ?? 0, Stats = Stats(o["stats"]), Boost = Stats(o["boost"]),
-                        Roles = new HashSet<string>(Strings(o["roles"])),
+                        Roles = new HashSet<string>(Strings(o["roles"])), Label = (string)o["name"],
                     };
+                    if (o["resources"] is JObject res) foreach (var r in res.Properties()) def.Resources[r.Name] = (int)r.Value;
+                    types[p.Name] = def;
                 }
             if (doc["archetypes"] is JObject archs)
                 foreach (var p in archs.Properties())
@@ -225,6 +269,7 @@ namespace Hoi4.Production
                         Name = p.Name, Category = (string)o["category"], Forbid = Strings(o["forbid"]), ForbidExact = (string)o["forbid_exact"],
                         Parent = (string)o["parent"], Add = Stats(o["add"]), Mult = Stats(o["mult"]), Allows = Strings(o["allows"]),
                         Widen = new Dictionary<string, string[]>(), ForbidExactCategory = new Dictionary<string, string>(),
+                        Label = (string)o["name"], Xp = o["xp"] != null && o["xp"].Type != JTokenType.Null ? (int)o["xp"] : -1,
                     };
                     if (o["widen"] is JObject w) foreach (var x in w.Properties()) m.Widen[x.Name] = Strings(x.Value);
                     if (o["forbid_exact_category"] is JObject f) foreach (var x in f.Properties()) m.ForbidExactCategory[x.Name] = (string)x.Value;
@@ -235,7 +280,19 @@ namespace Hoi4.Production
                 for (var x = m; x?.Parent != null && m.Depth < 16; x = modules.TryGetValue(x.Parent, out var px) ? px : null) m.Depth++;
             if (doc["upgrades"] is JObject us)
                 foreach (var p in us.Properties())
-                    upgrades[p.Name] = new UpgradeDef { Add = Stats(p.Value["add"]), Mult = Stats(p.Value["mult"]), Max = (int?)p.Value["max"] ?? 20 };
+                    upgrades[p.Name] = new UpgradeDef
+                    {
+                        Add = Stats(p.Value["add"]), Mult = Stats(p.Value["mult"]), Max = (int?)p.Value["max"] ?? 20,
+                        Xp = (int?)p.Value["xp"] ?? 1, Label = (string)p.Value["name"],
+                    };
+            void Names(JToken t, Dictionary<string, string> into)
+            {
+                if (t is JObject o) foreach (var p in o.Properties()) into[p.Name] = (string)p.Value;
+            }
+            Names(doc["categories"], categoryNames);
+            Names(doc["slot_names"], slotNames);
+            Names(doc["archetype_names"], archetypeNames);
+            if (doc["slot_positions"] is JArray sp) foreach (var xy in sp) slotPositions.Add(((int)xy[0], (int)xy[1]));
             if (doc["tech_modules"] is JObject tm)
                 foreach (var p in tm.Properties()) techModules[p.Name] = Strings(p.Value);
             if (doc["ai"] is JArray ai)
@@ -546,14 +603,14 @@ namespace Hoi4.Production
             }
         }
 
-        static string Pack(List<(string slot, string module)> l)
+        public static string Pack(List<(string slot, string module)> l)
         {
             var sb = new System.Text.StringBuilder();
             foreach (var (s, m) in l) sb.Append(s).Append('=').Append(m).Append(';');
             return sb.ToString();
         }
 
-        static string PackUpgrades(List<(string upgrade, int level)> l)
+        public static string PackUpgrades(List<(string upgrade, int level)> l)
         {
             var sb = new System.Text.StringBuilder();
             foreach (var (u, v) in l) sb.Append(u).Append('=').Append(v).Append(';');
@@ -579,10 +636,212 @@ namespace Hoi4.Production
 
         public static bool IsKnownType(string type) => type != null && types.ContainsKey(type);
 
+        // ---- the designer screen (Hoi4TankDesigner) ------------------------------------------------------
+        // Rules checked against HOI4 in Tools/prototypes/tanks/render_designer.py.
+
+        const int AddXp = 5, ReplaceXp = 6, ConvertXp = 3, RemoveXp = 1; // NDefines.NProduction EQUIPMENT_MODULE_*_XP_COST
+
+        /// <summary>The roles the designer's dropdown offers, in HOI4's order ("armor": the plain tank).</summary>
+        public static readonly string[] DesignerRoles = { "armor", "anti_tank", "artillery", "anti_air" };
+
+        public static string TypeLabel(string type) => type != null && types.TryGetValue(type, out var t) ? t.Label ?? type : type;
+        public static string ArchetypeOf(string type) => type != null && types.TryGetValue(type, out var t) ? t.Archetype : null;
+        public static string ArchetypeLabel(string archetype) => archetype != null && archetypeNames.TryGetValue(archetype, out var n) ? n : archetype;
+        public static IReadOnlyDictionary<string, int> TypeResources(string type) => type != null && types.TryGetValue(type, out var t) ? t.Resources : null;
+        public static string ModuleLabel(string module) => module != null && modules.TryGetValue(module, out var m) ? m.Label ?? module : module;
+        public static string ModuleCategory(string module) => module != null && modules.TryGetValue(module, out var m) ? m.Category : null;
+        public static string CategoryLabel(string category) => category != null && categoryNames.TryGetValue(category, out var n) ? n : category;
+        public static string SlotLabel(string slot) => slot != null && slotNames.TryGetValue(slot, out var n) ? n : slot;
+        public static string UpgradeLabel(string upgrade) => upgrade != null && upgrades.TryGetValue(upgrade, out var u) ? u.Label ?? upgrade : upgrade;
+
+        /// <summary>The upgrades of a tank design, the engine first (the designer's order).</summary>
+        public static readonly string[] DesignerUpgrades = { "tank_nsb_engine_upgrade", "tank_nsb_armor_upgrade" };
+
+        /// <summary>The type's module slots in the chassis' order, with where the designer draws each button.</summary>
+        public static List<(string slot, bool required, int x, int y)> SlotsOf(string type)
+        {
+            var list = new List<(string, bool, int, int)>();
+            if (type == null || !types.TryGetValue(type, out var t) || !slots.TryGetValue(t.Archetype, out var ss)) return list;
+            for (int i = 0; i < ss.Count; i++)
+            {
+                var pos = i < slotPositions.Count ? slotPositions[i] : (0, 0);
+                list.Add((ss[i].slot, ss[i].required, pos.Item1, pos.Item2));
+            }
+            return list;
+        }
+
+        /// <summary>The type's role: anti_tank, artillery, anti_air, flame, amphibious; "armor" for a plain tank.</summary>
+        public static string RoleOf(string type)
+        {
+            if (type != null && types.TryGetValue(type, out var t))
+                foreach (string r in t.Roles) if (r != "armor") return r;
+            return "armor";
+        }
+
+        /// <summary>The chassis type of the same tier for another role (light_tank_chassis_2 as a tank destroyer:
+        /// light_tank_destroyer_chassis_2); null when there is none.</summary>
+        public static string RoleType(string type, string role)
+        {
+            if (type == null || !types.TryGetValue(type, out var t)) return null;
+            string best = null;
+            foreach (var kv in types) // the same on every machine: the smallest name
+                if (kv.Value.Family == t.Family && RoleOf(kv.Key) == role && kv.Value.Roles.Count == (role == "armor" ? 1 : 2)
+                    && (best == null || string.CompareOrdinal(kv.Key, best) < 0)) best = kv.Key;
+            return best;
+        }
+
+        static Dictionary<string, string> Chosen(Design d, string without = null)
+        {
+            var chosen = new Dictionary<string, string>();
+            foreach (var (s, m) in d.Modules) if (s != without) chosen[s] = m;
+            return chosen;
+        }
+
+        /// <summary>The module may go in the slot beside the design's other modules.</summary>
+        public static bool ModuleFits(Design d, string slot, string module) =>
+            d != null && types.TryGetValue(d.Type, out var t) && module != null && modules.TryGetValue(module, out var m)
+            && Fits(t, slot, m, Chosen(d, slot));
+
+        /// <summary>The module categories a slot takes: the chassis', and what the other modules add (a turret
+        /// widens the gun's).</summary>
+        public static List<string> SlotCategories(Design d, string slot)
+        {
+            var cats = new List<string>();
+            if (d == null || !types.TryGetValue(d.Type, out var t) || !slots.TryGetValue(t.Archetype, out var ss)) return cats;
+            foreach (var s in ss) if (s.slot == slot) cats.AddRange(s.cats);
+            foreach (var (other, name) in d.Modules)
+                if (other != slot && modules.TryGetValue(name, out var m) && m.Widen.TryGetValue(slot, out var extra))
+                    foreach (string c in extra) if (!cats.Contains(c)) cats.Add(c);
+            return cats;
+        }
+
+        static bool TypeUnlocked(HashSet<string> haveTypes, string type) =>
+            type != null && types.TryGetValue(type, out var t) && (haveTypes.Contains(type) || haveTypes.Contains(t.Family));
+
+        /// <summary>The modules of a category the country has researched, in the file's order, and whether each fits
+        /// the slot (HOI4 lists what is researched and crosses out what does not fit).</summary>
+        public static List<(string module, bool fits)> ModulesFor(ushort country, Design d, string slot, string category)
+        {
+            var list = new List<(string, bool)>();
+            var haveTypes = new HashSet<string>();
+            var haveModules = new HashSet<string>();
+            Unlocked(country, haveTypes, haveModules);
+            foreach (var m in moduleOrder)
+                if (m.Category == category && haveModules.Contains(m.Name)) list.Add((m.Name, ModuleFits(d, slot, m.Name)));
+            return list;
+        }
+
+        /// <summary>The country may use the upgrade up to this level (its engine and armour technologies).</summary>
+        public static int UpgradeCapFor(string upgrade, ushort country)
+        {
+            if (!compiled) Prepare();
+            return UpgradeCap(upgrade, country, 0);
+        }
+
+        /// <summary>The design could take the role: the country has that chassis, the design's modules fit it and
+        /// one of them allows the role (a howitzer or the close support gun for artillery).</summary>
+        public static bool RoleOpen(ushort country, Design d, string role)
+        {
+            string type = RoleType(d?.Type, role);
+            if (type == null) return false;
+            var haveTypes = new HashSet<string>();
+            Unlocked(country, haveTypes, new HashSet<string>());
+            if (!TypeUnlocked(haveTypes, type)) return false;
+            if (System.Array.IndexOf(Hoi4.Units.Hoi4Divisions.Archetypes, types[type].Archetype) < 0) return false; // no unit uses it
+            var t = types[type];
+            var chosen = Chosen(d);
+            foreach (var (slot, name) in d.Modules)
+                if (!modules.TryGetValue(name, out var m) || !Fits(t, slot, m, Chosen(d, slot))) return false;
+            return HasRoleModule(t, chosen);
+        }
+
+        static bool Related(string a, string b)
+        {
+            bool InChain(string of, string find)
+            {
+                int guard = 0;
+                for (string x = of; x != null && guard++ < 16; x = modules.TryGetValue(x, out var m) ? m.Parent : null)
+                    if (x == find) return true;
+                return false;
+            }
+            return InChain(a, b) || InChain(b, a);
+        }
+
+        /// <summary>Army experience to change a slot from one module to another (null: empty): the new module's own
+        /// cost, else 5 into an empty slot, 3 from a module of its line, 6 otherwise; 1 to empty it.</summary>
+        public static int ModuleXp(string from, string to)
+        {
+            if (from == to) return 0;
+            if (to == null) return RemoveXp;
+            if (modules.TryGetValue(to, out var m) && m.Xp >= 0) return m.Xp;
+            return from == null ? AddXp : Related(from, to) ? ConvertXp : ReplaceXp;
+        }
+
+        /// <summary>Army experience to make AFTER out of BEFORE: its changed slots (ModuleXp) and the upgrades' cost
+        /// per level changed (1).</summary>
+        public static int DesignXp(Design before, Design after)
+        {
+            int cost = 0;
+            var slotNamesSeen = new HashSet<string>();
+            foreach (var (s, _) in before.Modules) slotNamesSeen.Add(s);
+            foreach (var (s, _) in after.Modules) slotNamesSeen.Add(s);
+            foreach (string s in slotNamesSeen) cost += ModuleXp(before.Module(s), after.Module(s));
+            foreach (var kv in upgrades)
+                cost += System.Math.Abs(after.Level(kv.Key) - before.Level(kv.Key)) * System.Math.Max(0, kv.Value.Xp);
+            return cost;
+        }
+
+        /// <summary>Why the country cannot build the design (null: it can): a required slot is empty, a module is not
+        /// researched or does not fit, the role lacks its module.</summary>
+        public static string Problem(ushort country, Design d)
+        {
+            if (d == null || !types.TryGetValue(d.Type, out var t)) return "Unknown chassis";
+            if (System.Array.IndexOf(Hoi4.Units.Hoi4Divisions.Archetypes, t.Archetype) < 0) return "No unit uses this chassis";
+            var haveTypes = new HashSet<string>();
+            var haveModules = new HashSet<string>();
+            Unlocked(country, haveTypes, haveModules);
+            if (!TypeUnlocked(haveTypes, d.Type)) return "The chassis is not researched";
+            foreach (var (slot, required, _, _) in SlotsOf(d.Type))
+                if (required && d.Module(slot) == null) return $"{SlotLabel(slot)} is empty";
+            foreach (var (slot, name) in d.Modules)
+            {
+                if (!modules.TryGetValue(name, out var m) || !haveModules.Contains(name)) return $"{ModuleLabel(name)} is not researched";
+                if (!Fits(t, slot, m, Chosen(d, slot))) return $"{ModuleLabel(name)} does not fit";
+            }
+            if (!HasRoleModule(t, Chosen(d))) return "No module allows this role";
+            return null;
+        }
+
+        /// <summary>The country can save DESIGN as a new design made from the equipment BASE (its own tank design): it
+        /// can build it, it differs, and it has the army experience.</summary>
+        public static bool CanSave(ushort country, string baseEquipment, Design design)
+        {
+            var b = Hoi4EquipmentCatalog.Get(baseEquipment);
+            if (country == 0 || b?.Design == null || design == null || Hoi4Production.Instance == null
+                || Hoi4Production.Instance.ArchetypeOf(country, baseEquipment) < 0) return false;
+            if (b.Design.Same(design) || Problem(country, design) != null) return false;
+            foreach (var (u, level) in design.Upgrades) // a level over what the technologies allow only where the old design had it
+                if (level < 0 || (level > UpgradeCapFor(u, country) && level > b.Design.Level(u))) return false;
+            return Hoi4.Units.Hoi4Experience.Of(country, Hoi4.Units.Hoi4Experience.Kind.Army) >= FP.FromInt(DesignXp(b.Design, design));
+        }
+
+        /// <summary>SaveTankDesignCommand: spend the experience and make the design (Create).</summary>
+        public static void Save(GameState gameState, ushort country, string baseEquipment, string name, Design design)
+        {
+            var b = Hoi4EquipmentCatalog.Get(baseEquipment);
+            int cost = DesignXp(b.Design, design);
+            Hoi4.Units.Hoi4Experience.Add(country, Hoi4.Units.Hoi4Experience.Kind.Army, -FP.FromInt(cost));
+            int archetype = System.Array.IndexOf(Hoi4.Units.Hoi4Divisions.Archetypes, types[design.Type].Archetype);
+            name = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+            Create(gameState, country, archetype, $"designer, {cost} army xp", design, name ?? Hoi4EquipmentCatalog.Name(b.Owner, baseEquipment), true);
+        }
+
         /// <summary>Make the design the country's current one of the archetype (CreateTankDesignCommand): a catalogue
         /// entry "TAG:Light Tank II 3" (the fixed design of its chassis names it and gives its picture) for new
-        /// lines; the production AI switches its lines to it.</summary>
-        public static void Create(GameState gameState, ushort country, int archetype, string spec, Design d)
+        /// lines; the production AI switches its lines to it. A design of the player's designer has its own name
+        /// (DISPLAYNAME) and leaves the old design current (KEEPOLD).</summary>
+        public static void Create(GameState gameState, ushort country, int archetype, string spec, Design d,
+                                  string displayName = null, bool keepOld = false)
         {
             var t = types[d.Type];
             var st = StatsOf(d);
@@ -595,17 +854,43 @@ namespace Hoi4.Production
             {
                 Name = $"{tag}:{general} {n}", Archetype = t.Archetype, Year = t.Year,
                 Cost = st.TryGetValue("build_cost_ic", out var cost) ? cost : FP.One,
-                General = $"{general} ({n})", ArchetypeName = legacy?.ArchetypeName, Sprite = Hoi4EquipmentCatalog.SpriteName(tag, t.Legacy) ?? legacy?.Sprite,
+                General = displayName != null ? general : $"{general} ({n})", DisplayName = displayName, ArchetypeName = legacy?.ArchetypeName, Sprite = Hoi4EquipmentCatalog.SpriteName(tag, t.Legacy) ?? legacy?.Sprite,
                 Chassis = d.Type, Family = t.Family, ChassisParent = t.Parent, LegacyOf = t.Legacy, Owner = tag, Design = d,
             };
             foreach (string k in new[] { "soft_attack", "hard_attack", "defense", "breakthrough", "hardness", "armor_value", "ap_attack", "air_attack", "reliability", "maximum_speed" })
                 e.Stats[k] = st.TryGetValue(k, out var v) ? v : FP.Zero;
             e.Resolve();
             Hoi4EquipmentCatalog.Register(e);
-            Hoi4Production.Instance.SetBuildable(country, archetype, e.Name, $"tank design {spec}: {d.Describe()}");
+            Hoi4Production.Instance.SetBuildable(country, archetype, e.Name, $"tank design {spec}: {d.Describe()}", keepOld);
             Core.Recording.SessionRecorder.Note("tank_design", "new", country, 0, 0, 0,
                 $"{e.Name} ({spec}): {d.Describe()} | soft {e.SoftAttack.ToFloat():0.0} hard {e.HardAttack.ToFloat():0.0} " +
                 $"ap {e.ApAttack.ToFloat():0.0} armor {e.ArmorValue.ToFloat():0.0} bt {e.Breakthrough.ToFloat():0.0} cost {e.Cost.ToFloat():0.00}");
+        }
+    }
+
+    /// <summary>The country saves a design made in the tank designer from one of its own tank designs (Base), under
+    /// Name. Costs army experience (Hoi4TankDesigns.DesignXp).</summary>
+    public sealed class SaveTankDesignCommand : Core.Commands.BaseCommand
+    {
+        public ushort CountryId;
+        public string Base, Name, Type, Modules, Upgrades;
+
+        public override bool Validate(GameState gameState) =>
+            Hoi4TankDesigns.IsKnownType(Type) && Hoi4TankDesigns.CanSave(CountryId, Base, Hoi4TankDesigns.Unpack(Type, Modules, Upgrades));
+
+        public override void Execute(GameState gameState) =>
+            Hoi4TankDesigns.Save(gameState, CountryId, Base, Name, Hoi4TankDesigns.Unpack(Type, Modules, Upgrades));
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId); w.Write(Base ?? ""); w.Write(Name ?? ""); w.Write(Type ?? ""); w.Write(Modules ?? ""); w.Write(Upgrades ?? "");
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); Base = r.ReadString(); Name = r.ReadString(); Type = r.ReadString(); Modules = r.ReadString(); Upgrades = r.ReadString();
         }
     }
 

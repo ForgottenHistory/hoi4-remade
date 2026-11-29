@@ -14,7 +14,7 @@ namespace Hoi4.Research
     /// loses no research. Score of each tech it can start:
     /// - ai_will_do (common/technologies): the base, then each modifier whose trigger holds, in order (factor multiplies,
     ///   add adds). Triggers it knows: AND, OR, NOT, date, tag, original_tag, is_major, has_war, has_tech, factory counts,
-    ///   has_dlc (every DLC owned), always, is_ai. A modifier with any other trigger is left out.
+    ///   has_dlc (Hoi4Dlc), always, is_ai. A modifier with any other trigger is left out.
     /// - x (1 + value / 100) for each active AI strategy weighting it (common/ai_strategy research_weight_factor: allowed
     ///   and enable hold, abort doesn't); a research_tech strategy's tech is picked first.
     /// - Ahead of time: none past MAX_AHEAD_RESEARCH_PENALTY (3, the 2 x years ahead penalty), else
@@ -464,7 +464,7 @@ namespace Hoi4.Research
                 case "is_major": return new Node { Kind = Kind.Major, Yes = (string)v == "yes" };
                 case "has_war": return new Node { Kind = Kind.War, Yes = (string)v == "yes" };
                 case "has_tech": return new Node { Kind = Kind.HasTech, Value = research.Tech((string)v)?.Index ?? -1 };
-                case "has_dlc": return new Node { Kind = Kind.Const, Yes = true };   // every DLC owned
+                case "has_dlc": return new Node { Kind = Kind.Const, Yes = Hoi4.Hoi4Dlc.Owned((string)v) };
                 case "always": return new Node { Kind = Kind.Const, Yes = (string)v == "yes" };
                 case "is_ai": return new Node { Kind = Kind.Const, Yes = (string)v == "yes" }; // the AI is asking
                 case "num_of_military_factories": return Count(Kind.Mil, op, v);

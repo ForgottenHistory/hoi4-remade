@@ -6,7 +6,8 @@ namespace Hoi4.Units
     /// <summary>
     /// GAME: HOI4 army, navy and air experience, per country: a stored number each, 0 to MAX_*_EXPERIENCE 500
     /// (NDefines.NCountry). Focus rewards add to it (add_army_experience ...) and scripts can ask for it.
-    /// Nothing earns it in play and nothing spends it yet (division templates, equipment designs, doctrines).
+    /// Nothing earns it in play yet. Equipment variants spend army experience (Hoi4EquipmentVariants); division
+    /// templates, tank designs and doctrines do not yet.
     /// Part of the simulation: Add is called from commands and the daily tick only.
     /// </summary>
     public static class Hoi4Experience

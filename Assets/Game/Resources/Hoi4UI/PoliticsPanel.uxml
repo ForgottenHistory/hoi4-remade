@@ -1,0 +1,74 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- HOI4 political screen (interface/countrypoliticsview.gui), positions in HOI4 pixels.
+         Prototype: Tools/prototypes/politics/render_politics.py -->
+    <ui:VisualElement name="politics-panel" class="pol-window" picking-mode="Position">
+        <ui:VisualElement class="spr pol-plain-bg" picking-mode="Ignore" />
+        <ui:VisualElement class="spr pol-header-bg" picking-mode="Ignore" />
+        <ui:Label class="hoi4-label pol-title" text="POLITICAL" picking-mode="Ignore" />
+        <ui:VisualElement class="spr pol-rules" picking-mode="Ignore" />
+        <ui:VisualElement name="pol-view-bg" class="spr pol-view-bg" picking-mode="Ignore" />
+
+        <!-- leader -->
+        <ui:VisualElement name="pol-leader" class="spr pol-leader" picking-mode="Ignore" />
+        <ui:VisualElement class="spr pol-leader-frame" picking-mode="Ignore" />
+        <ui:Label name="pol-leader-name" class="hoi4-label center pol-leader-name" picking-mode="Ignore" />
+
+        <!-- active_goal: the national focus -->
+        <ui:VisualElement class="pol-goal" picking-mode="Ignore">
+            <ui:VisualElement class="spr pol-goal-bg" picking-mode="Ignore" />
+            <ui:VisualElement name="pol-goal-button" class="spr hoi4-button pol-goal-button" picking-mode="Position" />
+            <ui:VisualElement class="spr pol-goal-icon" picking-mode="Ignore" />
+            <ui:Label name="pol-goal-title" class="hoi4-label center pol-goal-title" text="Select a National Focus" picking-mode="Ignore" />
+            <ui:VisualElement class="spr pol-goal-bar-bg" picking-mode="Ignore" />
+            <ui:VisualElement name="pol-goal-bar" class="pol-goal-bar" picking-mode="Ignore">
+                <ui:VisualElement class="spr pol-goal-bar-fill" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement class="spr pol-goal-bar-frame" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <!-- national spirits: spirit_grid, slots of 59 x 68 -->
+        <ui:Label class="hoi4-label pol-spirit-title" text="National Spirit" picking-mode="Ignore" />
+        <ui:VisualElement name="pol-spirits" class="pol-spirits" picking-mode="Ignore" />
+
+        <!-- faction (the name box of the background), ideology, elections, the popularity pie and the parties -->
+        <ui:Label name="pol-faction" class="hoi4-label pol-faction" picking-mode="Ignore" />
+        <!-- no_faction: the grey Create Faction button. Factions are not in yet: it does nothing -->
+        <ui:VisualElement name="pol-create-faction" class="spr hoi4-button pol-create-faction" picking-mode="Position" tooltip="Factions are not in yet">
+            <ui:VisualElement class="spr pol-create-faction-icon" picking-mode="Ignore" />
+            <ui:Label class="hoi4-label pol-create-faction-label" text="Create Faction" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="pol-ideology-icon" class="spr pol-ideology-icon" picking-mode="Ignore" />
+        <!-- ideology and elections, stacked and centred in the background's black box -->
+        <ui:VisualElement class="pol-ruling" picking-mode="Ignore">
+            <ui:Label name="pol-ideology" class="pol-ideology" picking-mode="Ignore" />
+            <ui:Label name="pol-elections" class="pol-elections" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="pol-pie" class="pol-pie" picking-mode="Ignore" />
+        <ui:VisualElement class="spr pol-pie-overlay" picking-mode="Ignore" />
+        <ui:VisualElement name="pol-parties" class="pol-parties" picking-mode="Ignore" />
+
+        <!-- the bar of buttons: none of their screens exists yet -->
+        <ui:VisualElement class="spr pol-bottom" picking-mode="Ignore" />
+        <ui:VisualElement class="spr pol-gov-button pol-gov-1" picking-mode="Ignore">
+            <ui:VisualElement class="spr pol-gov-icon pol-icon-occupied" picking-mode="Ignore" />
+            <ui:Label class="hoi4-label center pol-gov-label" text="Occupied territories" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement class="spr pol-gov-button pol-gov-2" picking-mode="Ignore">
+            <!-- Exiled Governments for an ideology that hosts them (democracies), else Collaborations -->
+            <ui:VisualElement name="pol-exiles-icon" class="spr pol-gov-icon pol-icon-collaboration" picking-mode="Ignore" />
+            <ui:Label name="pol-exiles-label" class="hoi4-label center pol-gov-label" text="Collaborations" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement class="spr pol-gov-button pol-gov-3" picking-mode="Ignore">
+            <ui:VisualElement class="spr pol-gov-icon pol-icon-subjects" picking-mode="Ignore" />
+            <ui:Label class="hoi4-label center pol-gov-label" text="Manage subjects" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <!-- ideas: one entry per category (laws, advisors, organisations), built in code -->
+        <ui:VisualElement class="pol-ideas" picking-mode="Ignore">
+            <ui:VisualElement class="spr pol-ideas-bg" picking-mode="Ignore" />
+            <ui:VisualElement name="pol-categories" class="pol-categories" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="pol-close" class="spr hoi4-button pol-close" picking-mode="Position" />
+    </ui:VisualElement>
+</ui:UXML>

@@ -53,6 +53,9 @@ namespace Hoi4.Modifiers
         static readonly List<string> ideaNames = new List<string>();
         static readonly Dictionary<string, int> ideaIndex = new Dictionary<string, int>();
         static readonly List<List<(ushort id, FP value)>> ideaModifiers = new List<List<(ushort, FP)>>();
+        // what the political screen shows of an idea: its category (the slot: mobilization_laws, country...),
+        // its name and its picture (a file of gfx/interface/ideas, null: none)
+        static readonly List<(string category, string name, string picture)> ideaShown = new List<(string, string, string)>();
         static readonly Dictionary<ushort, List<int>> countryIdeas = new Dictionary<ushort, List<int>>();
         static readonly Dictionary<ushort, int> version = new Dictionary<ushort, int>();
         static readonly Dictionary<(ushort country, ushort id), (int version, FP value)> products =
@@ -71,6 +74,7 @@ namespace Hoi4.Modifiers
             ideaNames.Clear();
             ideaIndex.Clear();
             ideaModifiers.Clear();
+            ideaShown.Clear();
             countryIdeas.Clear();
             version.Clear();
             products.Clear();
@@ -120,6 +124,7 @@ namespace Hoi4.Modifiers
                     ideaIndex[p.Name] = ideaNames.Count;
                     ideaNames.Add(p.Name);
                     ideaModifiers.Add(mods);
+                    ideaShown.Add(((string)p.Value["category"], (string)p.Value["name"] ?? p.Name, (string)p.Value["picture"]));
                 }
 
             path = DataFileResolver.Resolve(EconomyFile);
@@ -156,6 +161,17 @@ namespace Hoi4.Modifiers
             foreach (int i in own) yield return ideaNames[i];
         }
 
+        /// <summary>An idea's category (its slot: "mobilization_laws", "country" for a national spirit; null: unknown).</summary>
+        public static string IdeaCategory(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaShown[i].category : null;
+
+        /// <summary>An idea's name as HOI4 shows it (the key itself when the ideas file lacks it).</summary>
+        public static string IdeaName(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaShown[i].name : idea;
+
+        /// <summary>An idea's picture under the data directory, null when it has none.</summary>
+        public static string IdeaPicture(string idea) =>
+            idea != null && ideaIndex.TryGetValue(idea, out int i) && ideaShown[i].picture != null
+                ? $"gfx/interface/ideas/{ideaShown[i].picture}.png" : null;
+
         public static bool HasIdea(ushort country, string idea) =>
             idea != null && ideaIndex.TryGetValue(idea, out int i) && countryIdeas.TryGetValue(country, out var own) && own.Contains(i);
 
@@ -169,6 +185,7 @@ namespace Hoi4.Modifiers
                 ideaIndex[idea] = i = ideaNames.Count;
                 ideaNames.Add(idea);
                 ideaModifiers.Add(new List<(ushort, FP)>());
+                ideaShown.Add((null, idea, null));
             }
             if (!countryIdeas.TryGetValue(country, out var own)) countryIdeas[country] = own = new List<int>();
             if (own.Contains(i)) return false;

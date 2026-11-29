@@ -131,6 +131,7 @@ namespace Hoi4.UI
         void Wire()
         {
             flag = bar.Q("player-flag");
+            flag.RegisterCallback<ClickEvent>(_ => Hoi4PoliticsPanel.Instance?.Toggle());   // the political screen
             politicalPower = bar.Q<Label>("political-power");
             stability = bar.Q<Label>("stability");
             warSupport = bar.Q<Label>("war-support");

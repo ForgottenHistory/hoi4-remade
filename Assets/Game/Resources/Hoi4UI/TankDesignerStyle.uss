@@ -1,0 +1,159 @@
+/* Tank designer (interface/tank_designer_view.gui tank_designer_view, 1091 x 542; its background is 1092 x 553).
+   Positions are the gui's. Sprites: gfx/interface/tankdesigner (converter convert_tank_designer_gfx), and the
+   production screen's and the division designer's where HOI4 uses the same ones. */
+.td {
+    --sprite: "gfx/interface/tankdesigner/bg.png";
+    position: absolute; left: 50%; top: 50%; width: 1092px; height: 553px; translate: -50% -50%;
+    display: none;
+}
+.td-title { left: 335px; top: 4px; width: 400px; height: 36px; font-size: 26px; letter-spacing: 5px; }
+.td-overview { --sprite: "gfx/interface/tankdesigner/overview.png"; left: 994px; top: 4px; width: 37px; height: 36px; }
+.td-close { --sprite: "gfx/interface/production/close.png"; left: 1047px; top: 6px; width: 32px; height: 33px; }
+
+/* equipments (20, 60) 285 x 30 and the picture (340, 68) 154 x 56 */
+.td-name-bg {
+    --sprite: "gfx/interface/tankdesigner/name_bg.png"; left: 20px; top: 60px; width: 285px; height: 30px;
+    -unity-slice-left: 8; -unity-slice-right: 8; -unity-slice-top: 8; -unity-slice-bottom: 8;
+}
+.td-design-icon { --sprite: "gfx/interface/tankdesigner/design_icon.png"; left: 25px; top: 61px; width: 27px; height: 27px; }
+.td-name { position: absolute; left: 53px; top: 61px; width: 246px; height: 28px; margin: 0; padding: 0; }
+.td-name .unity-text-field__input, .td-name .unity-base-text-field__input {
+    background-color: rgba(0, 0, 0, 0); border-width: 0; padding: 0 0 0 4px; margin: 0;
+    color: rgb(242, 240, 230); font-size: 17px; -unity-font-style: bold; -unity-text-align: middle-left;
+}
+.td-version-check { --sprite: "gfx/interface/tankdesigner/checkbox_1.png"; left: 310px; top: 63px; width: 28px; height: 23px; }
+.td-icon-bg {
+    --sprite: "gfx/interface/tankdesigner/icon_bg.png"; left: 340px; top: 68px; width: 154px; height: 56px;
+    -unity-slice-left: 5; -unity-slice-right: 5; -unity-slice-top: 6; -unity-slice-bottom: 6;
+}
+.td-icon { left: 352px; top: 73px; width: 130px; height: 46px; -unity-background-scale-mode: scale-to-fit; }
+
+/* dropdown_tank_roles (20, 95) 285 x 40; its list opens under it (tank_designer_role_entry 277 x 50) */
+.td-role-box {
+    --sprite: "gfx/interface/tankdesigner/name_bg.png"; left: 20px; top: 95px; width: 285px; height: 40px;
+    -unity-slice-left: 8; -unity-slice-right: 8; -unity-slice-top: 8; -unity-slice-bottom: 8;
+}
+.td-role-icon { left: 4px; top: 2px; width: 36px; height: 35px; }
+.td-role-text { left: 48px; top: 9px; width: 210px; height: 22px; font-size: 16px; -unity-font-style: bold; }
+.td-expand { --sprite: "gfx/interface/tankdesigner/expand.png"; left: 260px; top: 10px; width: 19px; height: 19px; }
+.td-roles {
+    --sprite: "gfx/interface/tankdesigner/name_bg.png"; left: 20px; top: 137px; width: 285px; padding: 4px; display: none;
+    -unity-slice-left: 8; -unity-slice-right: 8; -unity-slice-top: 8; -unity-slice-bottom: 8;
+}
+.td-role-entry { position: relative; width: 277px; height: 50px; margin-bottom: 4px; flex-shrink: 0; }
+.td-role-entry-bg {
+    --sprite: "gfx/interface/designer/mini_tooltip.png"; left: 0; top: 0; width: 277px; height: 50px;
+    -unity-slice-left: 12; -unity-slice-right: 12; -unity-slice-top: 12; -unity-slice-bottom: 12;
+}
+.td-role-entry-icon { left: 4px; top: 7px; width: 36px; height: 35px; }
+.td-role-entry-name { left: 44px; top: 13px; width: 200px; height: 24px; font-size: 16px; -unity-font-style: bold; }
+.td-role-entry.current .td-role-entry-name { color: var(--hoi4-gold); }
+.td-role-entry.closed .td-role-entry-name { color: rgb(225, 80, 60); }
+.td-role-entry-forbidden { --sprite: "gfx/interface/tankdesigner/role_forbidden.png"; left: 247px; top: 17px; width: 18px; height: 18px; display: none; }
+.td-role-entry.closed .td-role-entry-forbidden { display: flex; }
+
+/* equipment_modules (13, 146) 512 x 350 */
+.td-modules { position: absolute; left: 13px; top: 146px; width: 512px; height: 350px; }
+.td-blueprint-bg { --sprite: "gfx/interface/tankdesigner/blueprint_bg.png"; left: 3px; top: 50px; width: 508px; height: 248px; }
+.td-blueprint { left: 3px; top: 50px; width: 508px; height: 248px; }
+.td-type { left: 7px; top: 58px; width: 500px; height: 20px; font-size: 14px; }
+.td-slots { position: absolute; left: 0; top: 0; width: 512px; height: 350px; }
+/* equipment_designer_module_slot_entry 76 x 47 */
+.td-slot { position: absolute; width: 76px; height: 47px; }
+.td-slot-bg { --sprite: "gfx/interface/tankdesigner/module_bg.png"; left: 0; top: 0; width: 76px; height: 47px; }
+.td-slot-icon { left: 0; top: 2px; width: 76px; height: 42px; -unity-background-scale-mode: scale-to-fit; }
+.td-slot-invalid { --sprite: "gfx/interface/tankdesigner/requirements_0.png"; left: 4px; top: 4px; width: 18px; height: 18px; display: none; }
+.td-slot.invalid .td-slot-invalid { display: flex; }
+/* equipment_upgrade_0 (220, 297) and _1 (380, 297) */
+.td-dec { --sprite: "gfx/interface/production/variant_dec.png"; top: 314px; width: 33px; height: 33px; }
+.td-inc { --sprite: "gfx/interface/production/variant_inc.png"; top: 314px; width: 33px; height: 33px; }
+.td-up-name { top: 298px; width: 90px; height: 22px; font-size: 16px; -unity-font-style: bold; }
+.td-up-level { top: 317px; width: 28px; height: 26px; font-size: 16px; -unity-font-style: bold; }
+.td-up-level.changed { color: var(--hoi4-gold); }
+.td-up-name-0 { left: 311px; } .td-up-dec-0 { left: 310px; } .td-up-level-0 { left: 342px; } .td-up-inc-0 { left: 370px; }
+.td-up-name-1 { left: 417px; } .td-up-dec-1 { left: 416px; } .td-up-level-1 { left: 448px; } .td-up-inc-1 { left: 476px; }
+
+.td-niche-bg { --sprite: "gfx/interface/tankdesigner/role_icon_bg_0.png"; left: 465px; top: 143px; width: 52px; height: 52px; }
+.td-niche { --sprite: "gfx/interface/tankdesigner/niche_0.png"; left: 474px; top: 150px; width: 35px; height: 38px; }
+.td-preset-save { --sprite: "gfx/interface/tankdesigner/preset_save_0.png"; left: 18px; top: 380px; width: 30px; height: 30px; }
+.td-preset-open { --sprite: "gfx/interface/tankdesigner/preset_open_0.png"; left: 18px; top: 412px; width: 30px; height: 30px; }
+.td-mio { --sprite: "gfx/interface/tankdesigner/mio_slot.png"; left: 461px; top: 382px; width: 63px; height: 63px; }
+
+/* info (536, 13): labels at y 34, grids at (10 / 183 / 356 + 5, 55), rows 155 x 20 */
+.td-stats-title { top: 44px; width: 165px; height: 24px; font-size: 19px; color: rgb(52, 40, 28); }
+.td-stats-title-0 { left: 550px; } .td-stats-title-1 { left: 723px; } .td-stats-title-2 { left: 898px; }
+.td-stats { position: absolute; top: 68px; width: 166px; height: 166px; }
+.td-stats-0 { left: 551px; } .td-stats-1 { left: 724px; } .td-stats-2 { left: 897px; }
+.td-stat { position: relative; width: 166px; height: 20px; flex-shrink: 0; }
+.td-stat-label { left: 0; top: 1px; width: 110px; height: 19px; font-size: 14px; color: rgb(52, 40, 28); }
+.td-stat-value { left: 60px; top: 1px; width: 91px; height: 19px; font-size: 14px; color: rgb(52, 40, 28); }
+.td-stat-arrow { left: 153px; top: 5px; width: 12px; height: 11px; }
+
+/* border_container (538, 263) 524 x 229 */
+.td-view-bg {
+    --sprite: "gfx/interface/tankdesigner/view_bg.png"; left: 538px; top: 263px; width: 524px; height: 229px;
+    -unity-slice-left: 16; -unity-slice-right: 16; -unity-slice-top: 16; -unity-slice-bottom: 16;
+}
+.td-view { left: 650px; top: 310px; width: 300px; height: 134px; -unity-background-scale-mode: scale-to-fit; }
+
+/* bottom bar */
+.td-reset { --sprite: "gfx/interface/designer/button_reset.png"; left: 10px; top: 502px; width: 123px; height: 36px; }
+.td-button-text { left: 0; top: 0; width: 123px; height: 36px; font-size: 16px; -unity-font-style: bold; }
+.td-duplicate { --sprite: "gfx/interface/tankdesigner/duplicate_0.png"; left: 145px; top: 504px; width: 30px; height: 30px; }
+.td-auto { --sprite: "gfx/interface/tankdesigner/auto_0.png"; left: 175px; top: 504px; width: 30px; height: 30px; }
+.td-upgrade { --sprite: "gfx/interface/tankdesigner/upgrade_0.png"; left: 205px; top: 504px; width: 30px; height: 30px; }
+.td-checkbox { --sprite: "gfx/interface/tankdesigner/checkbox_0.png"; left: 240px; top: 508px; width: 28px; height: 23px; }
+.td-xp-box { --sprite: "gfx/interface/production/variant_xp_box.png"; left: 298px; top: 507px; width: 70px; height: 26px; }
+.td-xp-icon { --sprite: "gfx/interface/production/army_xp.png"; left: 14px; top: 6px; width: 14px; height: 14px; }
+.td-xp { left: 32px; top: 3px; width: 34px; height: 20px; font-size: 16px; -unity-font-style: bold; }
+.td-save { --sprite: "gfx/interface/production/button_123.png"; left: 400px; top: 502px; width: 123px; height: 36px; }
+.td-save-text { left: 7px; top: 7px; width: 50px; height: 22px; font-size: 16px; -unity-font-style: bold; }
+.td-save-icon { --sprite: "gfx/interface/production/army_xp.png"; left: 61px; top: 11px; width: 14px; height: 14px; }
+.td-save-cost { left: 77px; top: 7px; width: 40px; height: 22px; font-size: 16px; -unity-font-style: bold; color: var(--hoi4-gold); }
+.td-save-cost.lack { color: var(--hoi4-text); }
+.td-save.rename .td-save-text { left: 0; width: 123px; -unity-text-align: middle-center; }
+.td-save.rename .td-save-icon, .td-save.rename .td-save-cost { display: none; }
+.td .td-save.disabled, .td .td-save.disabled:hover, .td .td-save.disabled:active {
+    --sprite: "gfx/interface/production/button_123_disabled.png"; -unity-background-image-tint-color: rgb(255, 255, 255);
+}
+.td-save.disabled .td-save-text, .td-save.disabled .td-save-cost { color: rgb(205, 205, 205); }
+.td-save.disabled .td-save-icon { --sprite: "gfx/interface/production/army_xp_disabled.png"; }
+.td-resources-bg { --sprite: "gfx/interface/tankdesigner/resources_bg.png"; left: 540px; top: 501px; width: 97px; height: 38px; }
+.td-resources { position: absolute; left: 548px; top: 507px; width: 86px; height: 26px; flex-direction: row; align-items: center; }
+.td-resource-amount { font-size: 16px; -unity-font-style: bold; color: var(--hoi4-text); margin: 0 2px 0 0; padding: 0; }
+.td-resource-icon { position: relative; width: 22px; height: 22px; margin-right: 6px; }
+/* where HOI4 has the conversion cost: why the design cannot be saved */
+.td-problem { left: 640px; top: 509px; width: 250px; height: 22px; font-size: 15px; color: rgb(230, 90, 70); }
+.td-cost-label { left: 850px; top: 509px; width: 150px; height: 22px; font-size: 16px; -unity-font-style: bold; }
+.td-cost-icon { --sprite: "gfx/interface/production/cost_icon.png"; left: 1003px; top: 511px; width: 18px; height: 18px; }
+.td-cost { left: 1023px; top: 509px; width: 50px; height: 22px; font-size: 16px; -unity-font-style: bold; color: var(--hoi4-gold); }
+
+/* greyed out: a level that cannot go further */
+.td .disabled, .td .disabled:hover, .td .disabled:active { -unity-background-image-tint-color: rgb(105, 105, 105); }
+
+/* module_selector_window (2, 40) 538 x 464; entries equipment_module_entry 244 x 66 in a 247 x 69 grid */
+.td-selector {
+    --sprite: "gfx/interface/designer/picker_bg.png"; left: 2px; top: 40px; width: 538px; height: 464px; display: none;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.td-selector-slot-bg { --sprite: "gfx/interface/tankdesigner/module_bg.png"; left: 17px; top: 18px; width: 76px; height: 47px; }
+.td-selector-icon { left: 17px; top: 20px; width: 76px; height: 42px; -unity-background-scale-mode: scale-to-fit; }
+.td-selector-title { left: 98px; top: 20px; width: 285px; height: 46px; font-size: 16px; -unity-font-style: bold; white-space: normal; -unity-text-align: upper-left; }
+.td-selector-back { --sprite: "gfx/interface/production/button_123.png"; left: 390px; top: 23px; width: 123px; height: 36px; }
+.td-selector-list { position: absolute; left: 17px; top: 70px; width: 512px; height: 380px; }
+.td-selector-list .unity-scroll-view__content-container { flex-direction: row; flex-wrap: wrap; }
+.td-module { position: relative; width: 244px; height: 66px; margin: 0 3px 3px 0; flex-shrink: 0; }
+.td-module-bg {
+    --sprite: "gfx/interface/designer/mini_tooltip.png"; left: 0; top: 0; width: 244px; height: 66px;
+    -unity-slice-left: 12; -unity-slice-right: 12; -unity-slice-top: 12; -unity-slice-bottom: 12;
+}
+.td-module-icon { left: 6px; top: 12px; width: 76px; height: 42px; -unity-background-scale-mode: scale-to-fit; }
+.td-module-name { left: 85px; top: 3px; width: 155px; height: 38px; font-size: 16px; -unity-font-style: bold; white-space: normal; -unity-text-align: upper-left; }
+.td-module.category .td-module-name { top: 10px; }
+.td-module-cost { position: absolute; left: 85px; top: 41px; width: 155px; height: 20px; flex-direction: row; align-items: center; }
+.td-module-cost-text { font-size: 14px; -unity-font-style: bold; color: var(--hoi4-text); margin: 0; padding: 0; }
+.td-module-cost-text.gold { color: var(--hoi4-gold); }
+.td-module-cost-icon { position: relative; --sprite: "gfx/interface/production/army_xp.png"; width: 14px; height: 14px; margin: 0 1px 0 4px; }
+.td-module-invalid { --sprite: "gfx/interface/tankdesigner/requirements_0.png"; left: 5px; top: 5px; width: 18px; height: 18px; display: none; }
+.td-module.invalid .td-module-invalid { display: flex; }
+.td-module.invalid .td-module-icon { -unity-background-image-tint-color: rgb(140, 140, 140); }

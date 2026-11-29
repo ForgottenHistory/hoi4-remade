@@ -1,0 +1,445 @@
+using System.Collections;
+using System.Collections.Generic;
+using Core;
+using Hoi4.Focus;
+using Hoi4.Modifiers;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Hoi4.UI
+{
+    /// <summary>
+    /// GAME: HOI4's political screen (interface/countrypoliticsview.gui), left of the map, opened by the flag in the
+    /// top bar. Structure is Resources/Hoi4UI/PoliticsPanel.uxml, look is PoliticsPanelStyle.uss + Hoi4Theme.uss.
+    /// - Leader: the country's leader under the ruling ideology, with the portrait (Hoi4Politics).
+    /// - National focus: the one in progress with its progress, else "Select a National Focus" and the days saved
+    ///   while idle (Hoi4Focus). There is no focus tree screen yet, so the button does nothing.
+    /// - National spirits: the country's ideas of a national spirit category (Hoi4Modifiers), six a row; more
+    ///   than six are drawn at half size in two rows, like HOI4.
+    /// - Faction, ruling ideology, elections, the popularity pie and the parties (Hoi4Politics).
+    /// - Ideas: a category per row (Hoi4IdeaCategories) with its slots: a law's slot shows the country's law, an
+    ///   empty one its picture, an advisor's its badge. Changing laws, advisors and organisations are not in yet.
+    /// Selecting divisions closes it, as it does the other screens on the left.
+    /// Values refresh four times a real second (a presentation throttle, not game time).
+    /// </summary>
+    public sealed class Hoi4PoliticsPanel : MonoBehaviour
+    {
+        const float RefreshSeconds = 0.25f;
+        const float GoalBarWidth = 237f;
+        const int SpiritsARow = 6, SmallSpiritsARow = 10;
+        const string Dir = "gfx/interface/politics/";
+        const string SelectFocus = "Select a National Focus";  // POLITICS_SELECT_FOCUS
+        static readonly string[] MonthNames =
+        {
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December",
+        };
+
+        public static Hoi4PoliticsPanel Instance { get; private set; }
+        public static bool IsOpen => Instance != null && Instance.open;
+
+        UIDocument document;
+        VisualElement panel, viewBg, createFaction, leader, spirits, ideologyIcon, pie, parties, categories, goalBar;
+        Label leaderName, goalTitle, faction, ideology, elections, exilesLabel;
+        VisualElement exilesIcon;
+        readonly VisualElement[] partyRows = new VisualElement[4];
+        readonly float[] shares = new float[4];
+        bool open;
+        float nextRefresh;
+        ushort shownCountry;
+        string shownLeader, shownSpirits, shownSlots, shownIdeology, shownFactionName;
+        bool shownFaction;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Spawn()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return; // not in other scenes (the engine's StarterKit scene)
+            var go = new GameObject("Hoi4PoliticsPanel");
+            DontDestroyOnLoad(go);
+            go.AddComponent<Hoi4PoliticsPanel>();
+        }
+
+        void Awake() => Instance = this;
+
+        IEnumerator Start()
+        {
+            while (Engine.ArchonEngine.Instance == null || Engine.ArchonEngine.Instance.GameState == null)
+                yield return null;
+
+            var tree = Resources.Load<VisualTreeAsset>("Hoi4UI/PoliticsPanel");
+            var theme = Resources.Load<StyleSheet>("Hoi4UI/Hoi4Theme");
+            var style = Resources.Load<StyleSheet>("Hoi4UI/PoliticsPanelStyle");
+            if (tree == null || theme == null || style == null)
+            {
+                ArchonLogger.LogWarning("Hoi4PoliticsPanel: Resources/Hoi4UI/PoliticsPanel.uxml or the stylesheets are missing, panel disabled", "game_ui");
+                yield break;
+            }
+
+            PanelSettings settings = null;
+            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+                if (doc.panelSettings != null) { settings = doc.panelSettings; break; }
+            if (settings == null)
+            {
+                ArchonLogger.LogWarning("Hoi4PoliticsPanel: no UIDocument panel settings in the scene, panel disabled", "game_ui");
+                yield break;
+            }
+            document = gameObject.AddComponent<UIDocument>();
+            document.panelSettings = settings;
+            document.sortingOrder = 45; // over the state and unit panels, under the top bar
+            yield return null;
+
+            var root = document.rootVisualElement;
+            root.pickingMode = PickingMode.Ignore;
+            root.styleSheets.Add(theme);
+            root.styleSheets.Add(style);
+            Hoi4Sprites.ApplyFont(root);
+
+            panel = tree.Instantiate().Q("politics-panel");
+            Hoi4Sprites.Bind(panel);
+            root.Add(panel);
+            viewBg = panel.Q("pol-view-bg");
+            createFaction = panel.Q("pol-create-faction");
+            leader = panel.Q("pol-leader");
+            leaderName = panel.Q<Label>("pol-leader-name");
+            goalTitle = panel.Q<Label>("pol-goal-title");
+            goalBar = panel.Q("pol-goal-bar");
+            spirits = panel.Q("pol-spirits");
+            faction = panel.Q<Label>("pol-faction");
+            ideologyIcon = panel.Q("pol-ideology-icon");
+            exilesIcon = panel.Q("pol-exiles-icon");
+            exilesLabel = panel.Q<Label>("pol-exiles-label");
+            ideology = panel.Q<Label>("pol-ideology");
+            elections = panel.Q<Label>("pol-elections");
+            pie = panel.Q("pol-pie");
+            pie.generateVisualContent += DrawPie;
+            parties = panel.Q("pol-parties");
+            categories = panel.Q("pol-categories");
+            BuildParties();
+
+            panel.Q("pol-close").RegisterCallback<ClickEvent>(_ => Close());
+
+            // selecting divisions closes the screen, like the other left-side ones: their panel takes the left
+            while (Hoi4.Units.Hoi4UnitSelection.Instance == null) yield return null;
+            Hoi4.Units.Hoi4UnitSelection.Instance.Changed += () => { if (open && Hoi4.Units.Hoi4UnitSelection.Instance.Selected.Count > 0) Close(); };
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            Hoi4UiHover.Remove(this);
+        }
+
+        static ushort Player
+        {
+            get
+            {
+                var p = StarterKit.Initializer.Instance?.PlayerState;
+                return p != null && p.HasPlayerCountry ? p.PlayerCountryId : (ushort)0;
+            }
+        }
+
+        // ---- open / close -----------------------------------------------------------------------------
+
+        /// <summary>The top bar's flag.</summary>
+        public void Toggle()
+        {
+            if (open) Close();
+            else Open();
+        }
+
+        void Open()
+        {
+            if (panel == null || Player == 0 || !Hoi4Politics.IsReady) return;
+            // the state view lives behind the left-side panels: drop the selected state (and its panel)
+            Engine.ArchonEngine.Instance?.ProvinceSelector?.ClearSelection();
+            if (Hoi4.Units.Hoi4UnitSelection.Instance != null) Hoi4.Units.Hoi4UnitSelection.Instance.Clear(); // and the divisions
+            if (Hoi4DiplomacyPanel.IsOpen) Hoi4DiplomacyPanel.Instance.Close(); // back to the map mode before diplomacy
+            Hoi4LeftPanels.CloseAll(); // they share the left side
+            open = true;
+            panel.style.display = DisplayStyle.Flex;
+            shownCountry = 0; // rebuild
+            nextRefresh = 0f;
+        }
+
+        public void Close()
+        {
+            open = false;
+            if (panel != null) panel.style.display = DisplayStyle.None;
+        }
+
+        // ---- update -----------------------------------------------------------------------------------
+
+        void Update()
+        {
+            if (panel == null) return;
+            if (Player == 0 || Hoi4.War.Hoi4War.Instance?.Conference != null)
+            {
+                if (open) Close();
+                return;
+            }
+            if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
+            Hoi4UiHover.Report(this, open ? panel : null);
+            if (!open || Time.unscaledTime < nextRefresh) return;
+            nextRefresh = Time.unscaledTime + RefreshSeconds;
+            if (shownCountry != Player)
+            {
+                shownCountry = Player;
+                shownLeader = shownSpirits = shownSlots = shownIdeology = null;
+                shownFaction = false;
+            }
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            ushort country = shownCountry;
+            var gameState = Engine.ArchonEngine.Instance.GameState;
+            string tag = gameState.Countries.GetCountryTag(country);
+            string ruling = Hoi4Politics.Ruling(country);
+
+            // leader: the portrait of the leader under the ruling ideology
+            string leaderKey = tag + "_" + ruling;
+            if (leaderKey != shownLeader)
+            {
+                shownLeader = leaderKey;
+                var tex = Hoi4UiAssets.Texture($"gfx/leaders/{leaderKey}.png", optional: true)
+                          ?? Hoi4UiAssets.Texture(Dir + "leader_unknown.png");
+                leader.style.backgroundImage = tex != null ? new StyleBackground(tex) : new StyleBackground(StyleKeyword.None);
+                leaderName.text = Hoi4Politics.Leader(country) ?? "";
+            }
+
+            RefreshFocus(country);
+            RefreshSpirits(country);
+
+            // faction: its name in the background's name box, else the Create Faction button on the plain background
+            string factionName = Hoi4Politics.Faction(country);
+            if (!shownFaction || factionName != shownFactionName)
+            {
+                shownFaction = true;
+                shownFactionName = factionName;
+                faction.text = factionName ?? "";
+                Hoi4Sprites.Apply(viewBg, Dir + (factionName != null ? "view_bg_faction.png" : "view_bg.png"));
+                createFaction.style.display = factionName != null ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+
+            // ideology, elections
+            if (ruling != shownIdeology)
+            {
+                shownIdeology = ruling;
+                Hoi4Sprites.Apply(ideologyIcon, $"{Dir}ideology_{ruling}.png");
+                ideology.text = Hoi4Politics.IdeologyName(ruling);
+                // the middle button: Exiled Governments where the ideology hosts them, else Collaborations
+                bool exiles = Hoi4Politics.HostsExiles(ruling);
+                exilesIcon.EnableInClassList("pol-icon-exiles", exiles);
+                exilesIcon.EnableInClassList("pol-icon-collaboration", !exiles);
+                exilesLabel.text = exiles ? "Exiled Governments" : "Collaborations"; // MANAGE_EXILED_GOVERNMENTS, SHOW_COLLABORATIONS
+            }
+            var now = gameState.Time.GetCurrentGameTime();
+            elections.text = Hoi4Politics.NextElection(country, now.Year, now.Month, now.Day, out int y, out int m, out int d)
+                ? $"Next Election\n{d} {MonthNames[Mathf.Clamp(m - 1, 0, 11)]} {y}"   // POLITICS_NEXTELECTION
+                : "No Elections";                                                      // POLITICS_NOELECTIONS
+
+            // popularity: the pie and the parties
+            bool redraw = false;
+            for (int i = 0; i < partyRows.Length; i++)
+            {
+                string id = Hoi4Politics.Ideologies[i];
+                float share = Hoi4Politics.Popularity(country, id).ToFloat();
+                if (!Mathf.Approximately(share, shares[i])) { shares[i] = share; redraw = true; }
+                partyRows[i].Q<Label>(className: "pol-party-name").text = $"{Hoi4Politics.PartyName(country, id)} ({Mathf.RoundToInt(share * 100f)})";
+                partyRows[i].EnableInClassList("leading", id == ruling);
+                partyRows[i].Q(className: "pol-party-colour").style.unityBackgroundImageTintColor = (Color)Hoi4Politics.IdeologyColor(i);
+            }
+            if (redraw) pie.MarkDirtyRepaint();
+
+            RefreshSlots(country);
+        }
+
+        void RefreshFocus(ushort country)
+        {
+            var focus = Hoi4Focus.Instance;
+            float fill = 0f;
+            string title = SelectFocus;
+            if (focus != null && focus.IsReady)
+            {
+                var current = focus.Focus(focus.Current(country));
+                if (current != null)
+                {
+                    title = Pretty(current.Id);
+                    fill = current.Days > 0 ? Mathf.Clamp01(focus.Progress(country) / (float)current.Days) : 0f;
+                }
+                else fill = Mathf.Clamp01(focus.Saved(country) / (float)Hoi4Focus.MaxSavedDays); // saved while idle
+            }
+            goalTitle.text = title;
+            goalBar.style.width = Mathf.Round(GoalBarWidth * fill);
+        }
+
+        /// <summary>A focus id as a title until focus names are converted: "industrial_effort" -> "Industrial Effort".</summary>
+        static string Pretty(string id)
+        {
+            var words = id.Split('_');
+            for (int i = 0; i < words.Length; i++)
+                if (words[i].Length > 0 && !(i == 0 && words[i].Length == 3 && words[i] == words[i].ToUpperInvariant()))
+                    words[i] = char.ToUpperInvariant(words[i][0]) + words[i].Substring(1);
+            // a country's own focus starts with its tag (GER_rhineland): leave the tag out
+            int from = words.Length > 1 && words[0].Length == 3 && words[0] == words[0].ToUpperInvariant() ? 1 : 0;
+            return string.Join(" ", words, from, words.Length - from);
+        }
+
+        readonly List<string> spiritList = new List<string>();
+
+        void RefreshSpirits(ushort country)
+        {
+            spiritList.Clear();
+            foreach (string idea in Hoi4Modifiers.Ideas(country))
+                if (Hoi4IdeaCategories.IsSpirit(Hoi4Modifiers.IdeaCategory(idea))) spiritList.Add(idea);
+            string key = string.Join(",", spiritList);
+            if (key == shownSpirits) return;
+            shownSpirits = key;
+            spirits.Clear();
+            // HOI4: six of 59 x 68 in a row; more are drawn at half size, ten a row (spirit_grid_over_defined)
+            bool small = spiritList.Count > SpiritsARow;
+            spirits.EnableInClassList("small", small);
+            int max = small ? SmallSpiritsARow * 2 : SpiritsARow;
+            for (int i = 0; i < spiritList.Count && i < max; i++)
+            {
+                var slot = new VisualElement { pickingMode = PickingMode.Position, tooltip = Hoi4Modifiers.IdeaName(spiritList[i]) };
+                slot.AddToClassList("pol-spirit");
+                if (small) { slot.style.width = 33; slot.style.height = 34; }
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.AddToClassList("pol-spirit-icon");
+                SetPicture(icon, Hoi4Modifiers.IdeaPicture(spiritList[i]), small ? 0.5f : 1f);
+                slot.Add(icon);
+                spirits.Add(slot);
+            }
+        }
+
+        /// <summary>Show a picture at its own size (times scale); hidden when the file is missing.</summary>
+        static void SetPicture(VisualElement e, string path, float scale = 1f)
+        {
+            var tex = path != null ? Hoi4UiAssets.Texture(path, optional: true) : null;
+            e.style.display = tex != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (tex == null) return;
+            e.style.backgroundImage = new StyleBackground(tex);
+            e.style.width = tex.width * scale;
+            e.style.height = tex.height * scale;
+        }
+
+        void BuildParties()
+        {
+            parties.Clear();
+            for (int i = 0; i < partyRows.Length; i++)
+            {
+                var row = new VisualElement { pickingMode = PickingMode.Ignore };
+                row.AddToClassList("pol-party");
+                row.Add(Hoi4Sprites.Make("pol-party-leading"));
+                row.Add(Hoi4Sprites.Make("pol-party-colour-bg"));
+                row.Add(Hoi4Sprites.Make("pol-party-colour"));
+                var name = new Label { pickingMode = PickingMode.Ignore };
+                name.AddToClassList("hoi4-label");
+                name.AddToClassList("pol-party-name");
+                row.Add(name);
+                parties.Add(row);
+                partyRows[i] = row;
+                shares[i] = -1f;
+            }
+        }
+
+        /// <summary>HOI4's pie chart: slices in the ideologies' order, counter-clockwise from 3 o'clock.</summary>
+        void DrawPie(MeshGenerationContext context)
+        {
+            var rect = pie.contentRect;
+            var centre = rect.center;
+            float radius = Mathf.Min(rect.width, rect.height) / 2f;
+            var painter = context.painter2D;
+            float total = 0f;
+            for (int i = 0; i < shares.Length; i++) total += Mathf.Max(0f, shares[i]);
+            if (total <= 0f || radius <= 0f) return;
+            float angle = 0f; // degrees, growing counter-clockwise on screen (painter angles grow clockwise)
+            for (int i = 0; i < shares.Length; i++)
+            {
+                float sweep = Mathf.Max(0f, shares[i]) / total * 360f;
+                if (sweep <= 0.01f) continue;
+                painter.fillColor = (Color)Hoi4Politics.IdeologyColor(i);
+                painter.BeginPath();
+                if (sweep >= 359.9f) painter.Arc(centre, radius, 0f, 360f);
+                else
+                {
+                    painter.MoveTo(centre);
+                    painter.Arc(centre, radius, -(angle + sweep), -angle);
+                    painter.ClosePath();
+                }
+                painter.Fill();
+                angle += sweep;
+            }
+        }
+
+        // ---- idea categories --------------------------------------------------------------------------
+
+        readonly System.Text.StringBuilder slotKey = new System.Text.StringBuilder();
+
+        void RefreshSlots(ushort country)
+        {
+            var cats = Hoi4IdeaCategories.Categories;
+            // what each idea slot holds now (a law); characters and organisations are not in yet
+            slotKey.Clear();
+            foreach (var cat in cats)
+                foreach (var slot in cat.Slots)
+                    slotKey.Append(slot.Character ? null : IdeaIn(country, slot.Slot)).Append(',');
+            string key = slotKey.ToString();
+            if (key == shownSlots) return;
+            shownSlots = key;
+            categories.Clear();
+            foreach (var cat in cats)
+            {
+                var entry = new VisualElement { pickingMode = PickingMode.Ignore };
+                entry.AddToClassList("pol-category");
+                entry.Add(Hoi4Sprites.Make("pol-category-header"));
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.AddToClassList("spr");
+                icon.AddToClassList("pol-category-icon");
+                Hoi4Sprites.Apply(icon, $"{Dir}category_{cat.Id}.png");
+                entry.Add(icon);
+                var name = new Label(cat.Name) { pickingMode = PickingMode.Ignore };
+                name.AddToClassList("hoi4-label");
+                name.AddToClassList("pol-category-name");
+                entry.Add(name);
+                for (int i = 0; i < cat.Slots.Length; i++)
+                {
+                    var slot = cat.Slots[i];
+                    string idea = slot.Character ? null : IdeaIn(country, slot.Slot);
+                    var e = new VisualElement { pickingMode = PickingMode.Position };
+                    e.AddToClassList("pol-slot");
+                    e.EnableInClassList("filled", idea != null);
+                    e.style.left = 17 + i * 80;
+                    if (idea != null) e.tooltip = Hoi4Modifiers.IdeaName(idea);
+                    var picture = new VisualElement { pickingMode = PickingMode.Ignore };
+                    picture.AddToClassList("pol-slot-picture");
+                    string file = idea != null ? Hoi4Modifiers.IdeaPicture(idea) : null;
+                    SetPicture(picture, file ?? $"{Dir}slot_{slot.Slot}.png");
+                    e.Add(picture);
+                    if (slot.Character)
+                    {
+                        var badge = new VisualElement { pickingMode = PickingMode.Ignore };
+                        badge.AddToClassList("spr");
+                        badge.AddToClassList("pol-slot-badge");
+                        Hoi4Sprites.Apply(badge, $"{Dir}badge_{slot.Slot}.png");
+                        e.Add(badge);
+                    }
+                    entry.Add(e);
+                }
+                categories.Add(entry);
+            }
+        }
+
+        /// <summary>The country's law of a law slot, null when it has none. Only ideas with a picture count: the
+        /// converter writes those of laws, so a manufacturer or concern a history file adds leaves its slot empty
+        /// until organisations are in.</summary>
+        static string IdeaIn(ushort country, string category)
+        {
+            foreach (string idea in Hoi4Modifiers.Ideas(country))
+                if (Hoi4Modifiers.IdeaCategory(idea) == category && Hoi4Modifiers.IdeaPicture(idea) != null) return idea;
+            return null;
+        }
+    }
+}

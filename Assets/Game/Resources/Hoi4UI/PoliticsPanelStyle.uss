@@ -1,0 +1,101 @@
+/* HOI4 political screen (interface/countrypoliticsview.gui). Positions and sizes are HOI4's, in HOI4 pixels.
+   Sprites from gfx/interface/politics/ (converter: convert_politics_gfx); tiled ones are 9-sliced with their
+   borderSize. Prototype: Tools/prototypes/politics/render_politics.py */
+
+.pol-window { position: absolute; left: 0; top: 78px; bottom: 0; width: 550px; display: none; }
+.pol-plain-bg {
+    --sprite: "gfx/interface/politics/plain_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.pol-header-bg { --sprite: "gfx/interface/politics/header_bg.png"; left: 5px; top: 7px; width: 543px; height: 41px; }
+.pol-title { left: 45px; top: 10px; height: 34px; font-size: 22px; letter-spacing: 3px; }
+.pol-rules { --sprite: "gfx/interface/politics/rules.png"; left: 460px; top: 7px; width: 34px; height: 40px; }
+.pol-close { --sprite: "gfx/interface/politics/close.png"; left: 508px; top: 9px; width: 32px; height: 33px; }
+/* GFX_pol_view_bg, or GFX_pol_view_bg_no_dlc (with the faction's name box) for a country in a faction: code picks */
+.pol-view-bg { left: 0; top: 44px; width: 550px; height: 344px; }
+
+/* leader: portrait 156 x 210 under GFX_pol_leader_frame */
+.pol-leader { --sprite: "gfx/interface/politics/leader_unknown.png"; left: 18px; top: 58px; width: 156px; height: 210px; }
+.pol-leader-frame { --sprite: "gfx/interface/politics/leader_frame.png"; left: 10px; top: 44px; width: 172px; height: 258px; }
+.pol-leader-name { left: 18px; top: 262px; width: 155px; height: 36px; font-size: 15px; -unity-font-style: bold; white-space: normal; }
+
+/* active_goal (179, 48) */
+.pol-goal { position: absolute; left: 179px; top: 48px; width: 359px; height: 95px; }
+.pol-goal-bg { --sprite: "gfx/interface/politics/goal_bg.png"; left: 0; top: 0; width: 359px; height: 95px; }
+.pol-goal-button { --sprite: "gfx/interface/politics/goal_button_0.png"; left: 100px; top: 7px; width: 259px; height: 83px; }
+.pol-goal-icon { --sprite: "gfx/interface/politics/goal_unknown.png"; left: 0; top: 10px; width: 94px; height: 76px; }
+.pol-goal-title { left: 110px; top: 30px; width: 239px; height: 28px; font-size: 15px; -unity-font-style: bold; }
+.pol-goal-bar-frame { --sprite: "gfx/interface/politics/goal_progress_frame.png"; left: 110px; top: 72px; width: 239px; height: 8px; }
+.pol-goal-bar-bg { --sprite: "gfx/interface/politics/goal_progress_bg.png"; left: 111px; top: 73px; width: 237px; height: 6px; }
+/* GFX_activegoal_progress: three 6 px rows, the body is the middle one */
+.pol-goal-bar { position: absolute; left: 111px; top: 73px; width: 0; height: 6px; overflow: hidden; }
+.pol-goal-bar-fill { --sprite: "gfx/interface/politics/goal_progress.png"; left: 0; top: -6px; width: 237px; height: 18px; }
+
+/* national_spirit (81, 153): title, then spirit_grid at (181, 171); more than six go to spirit_grid_over_defined
+   at (190, 170), half size (.small) */
+.pol-spirit-title { left: 191px; top: 149px; width: 200px; height: 22px; font-size: 15px; -unity-font-style: bold; }
+.pol-spirits { position: absolute; left: 181px; top: 171px; width: 354px; height: 68px; flex-direction: row; }
+.pol-spirits.small { left: 190px; top: 170px; width: 330px; flex-wrap: wrap; }
+.pol-spirit { width: 59px; height: 68px; flex-shrink: 0; align-items: center; justify-content: center; }
+.pol-spirit-icon { flex-shrink: 0; }
+
+/* ruling_party_info (88, 305); the faction container at (188, 255) */
+.pol-faction { left: 190px; top: 258px; width: 195px; height: 24px; font-size: 15px; -unity-font-style: bold; }
+.pol-create-faction { --sprite: "gfx/interface/politics/faction_button_2.png"; left: 180px; top: 243px; width: 191px; height: 57px; }
+.pol-create-faction-icon { --sprite: "gfx/interface/politics/create_faction_icon.png"; left: 12px; top: 11px; width: 32px; height: 32px; }
+.pol-create-faction-label { left: 53px; top: 14px; width: 130px; height: 26px; font-size: 15px; -unity-font-style: bold; }
+.pol-ideology-icon { left: 19px; top: 305px; width: 66px; height: 68px; }
+/* the background's black box: x 91 to 250, y 302 to 370 */
+.pol-ruling { position: absolute; left: 97px; top: 302px; width: 150px; height: 68px; justify-content: center; }
+.pol-ideology, .pol-elections {
+    color: var(--hoi4-text); -unity-font-style: bold; padding: 0; margin: 0;
+    -unity-text-align: middle-left; white-space: normal;
+}
+.pol-ideology { font-size: 15px; }
+.pol-elections { font-size: 13px; }
+/* GFX_political_chart (radius 27) under its 63 x 63 overlay */
+.pol-pie { position: absolute; left: 273px; top: 310px; width: 54px; height: 54px; }
+.pol-pie-overlay { --sprite: "gfx/interface/politics/pie_overlay.png"; left: 268px; top: 305px; width: 63px; height: 63px; }
+/* parties_grid (278, 300), political_party_info_entry rows of 16 */
+.pol-parties { position: absolute; left: 278px; top: 300px; width: 270px; height: 70px; }
+.pol-party { position: relative; width: 270px; height: 16px; flex-shrink: 0; }
+.pol-party-leading { --sprite: "gfx/interface/politics/party_leading_bg.png"; left: 60px; top: 5px; width: 196px; height: 15px; display: none; }
+.pol-party.leading .pol-party-leading { display: flex; }
+.pol-party-colour-bg { --sprite: "gfx/interface/politics/party_colour_bg.png"; left: 60px; top: 2px; width: 21px; height: 21px; }
+/* GFX_pol_party_colour: grey (166) in a dark rim, tinted by the ideology's colour, which mutes it like HOI4 */
+.pol-party-colour { --sprite: "gfx/interface/politics/party_colour.png"; left: 64px; top: 6px; width: 13px; height: 13px; }
+.pol-party-name { left: 82px; top: 3px; width: 175px; height: 18px; font-size: 13px; -unity-font-style: bold; }
+
+/* the bar of buttons (GFX_main_screens_bottom at scale 1.02). Their screens do not exist yet: dimmed */
+.pol-bottom { --sprite: "gfx/interface/politics/bottom.png"; left: -2px; top: 383px; width: 556px; height: 55px; }
+.pol-gov-button { --sprite: "gfx/interface/politics/government_button.png"; top: 390px; width: 172px; height: 35px; -unity-background-image-tint-color: rgb(170, 170, 170); }
+.pol-gov-1 { left: 10px; }
+.pol-gov-2 { left: 190px; }
+.pol-gov-3 { left: 367px; }
+.pol-gov-icon { left: 2px; top: 1px; width: 32px; height: 32px; -unity-background-image-tint-color: rgb(170, 170, 170); }
+.pol-icon-occupied { --sprite: "gfx/interface/politics/icon_occupied.png"; }
+.pol-icon-collaboration { --sprite: "gfx/interface/politics/icon_collaboration.png"; }
+.pol-icon-exiles { --sprite: "gfx/interface/politics/icon_exiles.png"; }
+.pol-icon-subjects { --sprite: "gfx/interface/politics/icon_subjects.png"; }
+.pol-gov-label { left: 34px; top: 0; width: 132px; height: 34px; font-size: 13px; -unity-font-style: bold; color: rgb(170, 170, 160); }
+
+/* ideas (0, 425): GFX_tiled_window_1b_border, then country_politics_idea_category_entry every 106 px. The list
+   sits 4 px left of and 5 px above the gui's numbers (measured on a HOI4 screenshot) */
+.pol-ideas { position: absolute; left: 0; top: 425px; right: 0; bottom: 0; overflow: hidden; }
+.pol-ideas-bg {
+    --sprite: "gfx/interface/politics/ideas_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.pol-categories { position: absolute; left: 13px; top: 9px; width: 537px; }
+.pol-category { position: relative; width: 537px; height: 106px; flex-shrink: 0; }
+.pol-category-header { --sprite: "gfx/interface/politics/category_header.png"; left: -5px; top: 2px; width: 511px; height: 44px; }
+.pol-category-icon { left: 4px; top: 8px; width: 48px; height: 33px; }
+.pol-category-name { left: 70px; top: 10px; width: 300px; height: 28px; font-size: 17px; -unity-font-style: bold; }
+/* ideas_grid (17, 46), slots 80 wide; an entry's picture is 63 x 63 (an empty advisor's card 63 x 66) */
+.pol-slot { position: absolute; top: 46px; width: 63px; height: 66px; }
+.pol-slot-picture { position: absolute; left: 0; top: 0; }
+/* a law: can be clicked once laws can be changed; for now it only lights up */
+.pol-slot.filled:hover .pol-slot-picture { -unity-background-image-tint-color: rgb(255, 245, 215); }
+.pol-slot-picture { -unity-background-image-tint-color: rgb(232, 232, 232); }
+/* a character slot's badge, centred on (43, 46) */
+.pol-slot-badge { position: absolute; left: 29px; top: 32px; width: 28px; height: 28px; }

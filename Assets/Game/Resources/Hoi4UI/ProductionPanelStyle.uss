@@ -252,3 +252,5 @@
 .pp-obsolete.off { --sprite: "gfx/interface/production/obsolete_button_1.png"; }
 .pp-outdated { --sprite: "gfx/interface/production/picker_outdated_overlay.png"; left: 9px; top: 5px; width: 360px; height: 72px; display: none; }
 .pp-variant { --sprite: "gfx/interface/production/variants_button_0.png"; left: 417px; top: 37px; width: 39px; height: 39px; }
+.pp-variant.upgradable { --sprite: "gfx/interface/production/variants_button_1.png"; }
+.pp-variant.designer { --sprite: "gfx/interface/production/variants_button_3.png"; }

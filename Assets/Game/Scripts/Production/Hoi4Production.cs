@@ -86,8 +86,10 @@ namespace Hoi4.Production
     ///   replaces; the player can mark or unmark any of them (SetEquipmentObsoleteCommand). Outdated equipment can
     ///   still get a line; the mark only says how the production screen shows it.
     /// - Resources are shown only (the production screen's balance): lacking one costs nothing yet.
-    /// - Not modelled: strategic resources' penalty and trade, MIO bonuses, equipment variants
-    ///   and switching a line's equipment (retention), licences, naval and air production.
+    /// - Variants (Hoi4EquipmentVariants): a variant the country makes is equipment it knows; it becomes what new
+    ///   lines build when it upgrades what they built until then. The base stays current (HOI4 does not mark it
+    ///   outdated); a line switches between them keeping 90%.
+    /// - Not modelled: strategic resources' penalty and trade, MIO bonuses, licences, naval and air production.
     /// Changes come only through the commands (Hoi4ProductionCommands); the AI (Hoi4ProductionAI) uses the same ones.
     /// Countries, lines and states go in id or list order: the same on every machine.
     /// </summary>
@@ -320,18 +322,52 @@ namespace Hoi4.Production
         }
 
         /// <summary>Make EQUIPMENT (a new tank design, Hoi4TankDesigns) what new lines of the archetype build; the
-        /// production AI switches the old lines (LinesChanged).</summary>
-        public void SetBuildable(ushort country, int archetype, string equipment, string why)
+        /// production AI switches the old lines (LinesChanged). KEEPOLD: what they built until now is not marked
+        /// outdated (the player's designer, as in HOI4).</summary>
+        public void SetBuildable(ushort country, int archetype, string equipment, string why, bool keepOld = false)
         {
             if (!countries.TryGetValue(country, out var c)) return;
             c.Buildable.TryGetValue(archetype, out var now);
             c.Buildable[archetype] = Describe(country, equipment);
-            if (now.Equipment != null && now.Equipment != equipment) c.Obsolete.Add(now.Equipment); // replaced: outdated
+            if (now.Equipment != null && now.Equipment != equipment && !keepOld) c.Obsolete.Add(now.Equipment); // replaced: outdated
             Learn(c, archetype, equipment);
             c.Obsolete.Remove(equipment);
             Core.Recording.SessionRecorder.Note("production", "unlock", country, 0, 0, 0,
                 $"{equipment} ({why}) replaces {(now.Equipment ?? "nothing")} for new lines");
             LinesChanged?.Invoke(country);
+        }
+
+        /// <summary>The country made VARIANT of BASE (Hoi4EquipmentVariants.Create): it knows it, and new lines build
+        /// it when they built the base (or another variant of the same equipment) until now.</summary>
+        public void AddVariant(ushort country, string baseEquipment, string variant)
+        {
+            if (!countries.TryGetValue(country, out var c) || !c.Known.TryGetValue(baseEquipment, out int archetype)) return;
+            Learn(c, archetype, variant);
+            c.Obsolete.Remove(variant);
+            if (c.Buildable.TryGetValue(archetype, out var now)
+                && Hoi4EquipmentCatalog.Root(now.Equipment) == Hoi4EquipmentCatalog.Root(variant))
+                c.Buildable[archetype] = Describe(country, variant);
+            LinesChanged?.Invoke(country);
+        }
+
+        /// <summary>The country renames an equipment it knows (RenameEquipmentCommand, the Create Variant window's
+        /// Rename).</summary>
+        public bool RenameEquipment(ushort country, string equipment, string name)
+        {
+            if (!countries.TryGetValue(country, out var c) || equipment == null || !c.Known.ContainsKey(equipment)
+                || string.IsNullOrWhiteSpace(name)) return false;
+            name = name.Trim();
+            Hoi4EquipmentCatalog.Rename(gameState.Countries.GetCountryTag(country), equipment, name);
+            foreach (int a in new List<int>(c.Buildable.Keys)) // what it builds now carries the name
+            {
+                var b = c.Buildable[a];
+                if (b.Equipment != equipment) continue;
+                b.Name = name;
+                c.Buildable[a] = b;
+            }
+            Core.Recording.SessionRecorder.Note("production", "rename", country, 0, 0, 0, $"{equipment} is now \"{name}\"");
+            LinesChanged?.Invoke(country);
+            return true;
         }
 
         // ---- switching a line's equipment ----------------------------------------------------------------

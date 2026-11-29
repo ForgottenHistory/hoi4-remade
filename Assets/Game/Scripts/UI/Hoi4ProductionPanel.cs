@@ -33,6 +33,10 @@ namespace Hoi4.UI
     ///   line at the bottom with the free factories (at least 1, at most 15). The picker's resource checkboxes hide
     ///   the equipment that uses an unchecked resource; "Show outdated equipment" also lists the outdated equipment
     ///   the country knows (Hoi4Production.KnownEquipment), and an entry's round button marks it outdated or current.
+    /// - Variants: an entry's lower round button opens the Create Variant window for it (Hoi4VariantWindow). It has
+    ///   HOI4's two icons: with the gold chevrons when the equipment has upgrades (armoured cars, mechanized), plain
+    ///   when it has none (the window then opens without upgrades, as in HOI4). A tank design of the country's own
+    ///   has a third icon and opens the tank designer instead (Hoi4TankDesigner).
     /// - Change equipment: a line's picture opens the picker with what it can switch to (the country's current equipment
     ///   of each archetype in its category that differs from the line's) and the share of efficiency it keeps.
     /// - Filters (checked = shown, HOI4's yellow border and tick): infantry/artillery, armour, and reinforcing (the
@@ -53,7 +57,10 @@ namespace Hoi4.UI
         ScrollView lineList, pickerList;
         VisualTreeAsset lineTree, pickerTree;
         GameState gameState;
-        readonly object pickerHover = new object();
+        readonly object pickerHover = new object(), variantHover = new object();
+        Hoi4VariantWindow variantWindow;
+        Hoi4TankDesigner tankDesigner;
+        readonly object designerHover = new object();
         readonly List<VisualElement> entries = new List<VisualElement>();
         readonly List<int> shownIds = new List<int>();
         readonly HashSet<int> collapsed = new HashSet<int>(); // line ids shown compact (of shownCountry)
@@ -136,6 +143,8 @@ namespace Hoi4.UI
             Hoi4Sprites.Bind(picker);
             root.Add(panel);
             root.Add(picker);
+            variantWindow = Hoi4VariantWindow.Create(root, gameState); // over both
+            tankDesigner = Hoi4TankDesigner.Create(root, gameState);
             lineList = panel.Q<ScrollView>("pr-lines");
             pickerList = picker.Q<ScrollView>("pr-picker-list");
             Hoi4Scrollbar.Apply(lineList); // HOI4's scrollbars
@@ -194,6 +203,8 @@ namespace Hoi4.UI
             if (Instance == this) Instance = null;
             Hoi4UiHover.Remove(this);
             Hoi4UiHover.Remove(pickerHover);
+            Hoi4UiHover.Remove(variantHover);
+            Hoi4UiHover.Remove(designerHover);
         }
 
         static ushort Player
@@ -223,6 +234,7 @@ namespace Hoi4.UI
             if (Hoi4ConstructionPanel.IsOpen) Hoi4ConstructionPanel.Instance.Close(); // they share the left side
             if (Hoi4DeploymentPanel.IsOpen) Hoi4DeploymentPanel.Instance.Close();
             if (Hoi4ResearchPanel.IsOpen) Hoi4ResearchPanel.Instance.Close();
+            if (Hoi4PoliticsPanel.IsOpen) Hoi4PoliticsPanel.Instance.Close();
             open = true;
             panel.style.display = DisplayStyle.Flex;
             structureDirty = true;
@@ -270,6 +282,8 @@ namespace Hoi4.UI
         {
             pickerOpenFor = -1;
             switchLine = 0;
+            variantWindow?.Close(); // it belongs to an entry of the picker
+            tankDesigner?.Close();
             if (picker == null) return;
             picker.style.display = DisplayStyle.None;
             panel.Q("pr-add-inf").RemoveFromClassList("open");
@@ -303,6 +317,25 @@ namespace Hoi4.UI
                 {
                     evt.StopPropagation(); // not a pick of the entry
                     gameState.TryExecuteCommand(new SetEquipmentObsoleteCommand { CountryId = shownCountry, Equipment = equipment, Obsolete = !obsolete }, out _);
+                });
+                var variant = e.Q("pp-variant");
+                bool designs = tankDesigner != null && Hoi4TankDesigner.Designs(gameState.Countries.GetCountryTag(shownCountry), equipment);
+                variant.EnableInClassList("upgradable", Hoi4EquipmentVariants.Upgrades(equipment).Length > 0);
+                variant.EnableInClassList("designer", designs);
+                variant.RegisterCallback<ClickEvent>(evt =>
+                {
+                    evt.StopPropagation(); // not a pick of the entry
+                    if (designs) // a tank design: the tank designer
+                    {
+                        variantWindow?.Close();
+                        if (tankDesigner.IsOpen && tankDesigner.Equipment == equipment) tankDesigner.Close();
+                        else tankDesigner.Open(shownCountry, equipment);
+                        return;
+                    }
+                    tankDesigner?.Close();
+                    if (variantWindow == null) return;
+                    if (variantWindow.IsOpen && variantWindow.Equipment == equipment) variantWindow.Close();
+                    else variantWindow.Open(shownCountry, equipment);
                 });
                 pickerList.Add(e);
             }
@@ -513,10 +546,17 @@ namespace Hoi4.UI
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Y)) Toggle();
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
-                if (pickerOpenFor >= 0) ClosePicker(); else Close();
+                if (tankDesigner != null && tankDesigner.IsOpen) { if (!tankDesigner.Back()) tankDesigner.Close(); }
+                else if (variantWindow != null && variantWindow.IsOpen) variantWindow.Close();
+                else if (pickerOpenFor >= 0) ClosePicker();
+                else Close();
             }
+            variantWindow?.Tick(); // after the check above: an Escape that ends typing closes nothing
+            tankDesigner?.Tick();
+            Hoi4UiHover.Report(designerHover, tankDesigner != null && tankDesigner.IsOpen ? tankDesigner.Root : null);
             Hoi4UiHover.Report(this, open ? panel : null);
             Hoi4UiHover.Report(pickerHover, pickerOpenFor >= 0 ? picker : null);
+            Hoi4UiHover.Report(variantHover, variantWindow != null && variantWindow.IsOpen ? variantWindow.Root : null);
             if (seenCountry != Player) // what the country builds when the player takes it is nothing new
             {
                 seenCountry = Player;
@@ -534,6 +574,8 @@ namespace Hoi4.UI
                 lineStep.Clear();
                 hoverSlot = -1;
                 structureDirty = true;
+                variantWindow?.Close(); // the other country's equipment
+                tankDesigner?.Close();
                 if (pickerOpenFor >= 0) FillPicker();
             }
             if (structureDirty) Rebuild(production);
@@ -544,6 +586,8 @@ namespace Hoi4.UI
             for (int i = 0; i < shownIds.Count; i++) entries[i].Q("pl-glow").style.opacity = pulse;
             if (Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshSeconds;
+            variantWindow?.Refresh(); // the army experience changes with the game
+            tankDesigner?.RefreshFigures();
             Refresh(production);
         }
 

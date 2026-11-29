@@ -529,19 +529,23 @@ def convert(hoi4: Path, out: Path):
     convert_army_cards(hoi4, out)
     convert_battleplan_gfx(hoi4, out)
     convert_peace_gfx(hoi4, out)
+    write_dlc(out)
     convert_production_gfx(hoi4, out, oob_countries)
     convert_research_gfx(hoi4, out)
     convert_construction_gfx(hoi4, out)
     convert_deployment_gfx(hoi4, out)
     convert_designer_gfx(hoi4, out, land_subs)
+    convert_tank_designer_gfx(hoi4, out)
     convert_front_line(hoi4, out)
     convert_state_view(hoi4, out, state_centers)
     convert_move_arrow(hoi4, out)
     write_country_stats(out, tags, country_stats, owner_manpower, ruling_party)
     focus_lua = write_focus_trees(hoi4, out)
-    write_country_economy(hoi4, out, tags, focus_lua)
+    idea_categories, spirit_categories = write_idea_categories(hoi4, out, loc)
+    write_country_economy(hoi4, out, tags, focus_lua, loc, spirit_categories)
     write_stability(hoi4, out)
-    write_politics(hoi4, out, tags)
+    write_politics(hoi4, out, tags, loc)
+    convert_politics_gfx(hoi4, out, idea_categories)
     write_technologies(hoi4, out, tags, loc)
     convert_techtree_gfx(hoi4, out, loc)
     convert_scrollbar_gfx(hoi4, out)
@@ -1316,7 +1320,10 @@ def write_equipment_catalog(hoi4: Path, out: Path, tags, equipment, tech_equipme
       its archetype, parent, year, build cost, combat stats (inherited from parent and archetype), generic name
       ("Infantry Equipment II"), archetype name and picture;
     - unlocks: technology -> the equipment it makes buildable (a tank design comes with its chassis technology);
-    - names / sprites: per country only where it has its own (FRA infantry_equipment_1 "MAS-36").
+    - names / sprites: per country only where it has its own (FRA infantry_equipment_1 "MAS-36"); short_names: the
+      country's short name where it differs (GER gw_armored_car_equipment "Sdkfz 222": a new variant's name);
+    - upgrades: what a variant can upgrade (load_variant_upgrades); an equipment's own `upgrades` lists its ones
+      (armoured cars, mechanized: the rest have none). Tanks are designs and have none here.
     The game adds a finished technology's equipment to the country's buildable list when it is newer (year, cost)
     than what the country builds of that archetype.
     Tanks are designs (No Step Back): every country's history and default designs (hoi4_tanks.Designs, id
@@ -1325,6 +1332,7 @@ def write_equipment_catalog(hoi4: Path, out: Path, tags, equipment, tech_equipme
     stats = load_equipment_combat(hoi4, every=True)
     parents = load_parent(hoi4)
     projects = load_project_equipment(hoi4)
+    own_upgrades, speeds = load_equipment_upgrades(hoi4)
     cat = {}
     for name, info in sorted(equipment.items()):
         arch = info["archetype"]
@@ -1339,6 +1347,11 @@ def write_equipment_catalog(hoi4: Path, out: Path, tags, equipment, tech_equipme
                      "stats": {k: round(v, 3) for k, v in sorted(stats.get(name, {}).items())}}
         if tanks and arch in tanks.tank_archetypes:
             cat[name]["legacy"] = True
+        else:  # what a variant of it can upgrade (the Create Variant window), and the speed those change
+            if name in speeds:
+                cat[name]["stats"]["maximum_speed"] = round(speeds[name], 3)
+            if own_upgrades.get(name):
+                cat[name]["upgrades"] = own_upgrades[name]
     for did, d in sorted((designs.all if designs else {}).items(), key=lambda x: x[1]["order"]):
         desc = describe_design(did)
         cat[did] = {"archetype": d["archetype"], "parent": None, "year": d["year"], "order": d["order"], "cost": d["cost"],
@@ -1354,9 +1367,9 @@ def write_equipment_catalog(hoi4: Path, out: Path, tags, equipment, tech_equipme
             got |= {chassis_design(e, equipment) for e in es if "chassis" in e} & set(cat)
         if got:
             unlocks[tech] = sorted(got)
-    names, sprites = {}, {}
+    names, sprites, short_names = {}, {}, {}
     for tag in tags:
-        own_n, own_s = {}, {}
+        own_n, own_s, own_short = {}, {}, {}
         for name, c in cat.items():
             if "design" in c:
                 continue
@@ -1366,11 +1379,18 @@ def write_equipment_catalog(hoi4: Path, out: Path, tags, equipment, tech_equipme
                 own_n[name] = b["name"]
             if b["sprite"] != c["sprite"]:
                 own_s[name] = b["sprite"]
+            short = loc.get(f"{tag}_{name}_short")
+            if short and short != b["name"]:
+                own_short[name] = short
         if own_n:
             names[tag] = own_n
         if own_s:
             sprites[tag] = own_s
-    doc = {"equipment": cat, "unlocks": unlocks, "names": names, "sprites": sprites}
+        if own_short:
+            short_names[tag] = own_short
+    used = sorted({u for c in cat.values() for u in c.get("upgrades", [])})
+    doc = {"equipment": cat, "unlocks": unlocks, "names": names, "sprites": sprites, "short_names": short_names,
+           "upgrades": load_variant_upgrades(hoi4, used, loc)}
     (out / "common" / "hoi4_equipment.json5").write_text(
         "// Generated by hoi4_convert.py from common/units/equipment and common/technologies\n"
         + json.dumps(doc, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
@@ -1378,21 +1398,151 @@ def write_equipment_catalog(hoi4: Path, out: Path, tags, equipment, tech_equipme
           f"{len(names)} countries with own names, {len(sprites)} with own pictures")
 
 
-def write_tank_designs(hoi4: Path, out: Path, tanks, designs, equipment):
+def load_equipment_upgrades(hoi4: Path):
+    """({equipment: [the upgrades a variant of it can have]}, {equipment: maximum_speed}) from common/units/equipment,
+    both inherited from `parent`, then the archetype, when the equipment has none of its own."""
+    raw = {}
+    for f in sorted((hoi4 / "common" / "units" / "equipment").glob("*.txt")):
+        for _, _, block in parse_pdx(read_text(f)):
+            for name, _, eq in (block if isinstance(block, list) else []):
+                if not isinstance(eq, list):
+                    continue
+                ups = get(eq, "upgrades")
+                try:
+                    speed = float(get(eq, "maximum_speed"))
+                except (TypeError, ValueError):
+                    speed = None
+                raw[name] = {"upgrades": values(ups) if isinstance(ups, list) else None, "speed": speed,
+                             "links": [get(eq, "parent"), get(eq, "archetype")]}
+
+    def inherited(name, key, depth=0):
+        e = raw.get(name)
+        if e is None or depth > 8:
+            return None
+        if e[key] is not None:
+            return e[key]
+        for link in e["links"]:
+            if isinstance(link, str) and link != name:
+                v = inherited(link, key, depth + 1)
+                if v is not None:
+                    return v
+        return None
+
+    upgrades, speeds = {}, {}
+    for name in raw:
+        u, v = inherited(name, "upgrades"), inherited(name, "speed")
+        if u:
+            upgrades[name] = u
+        if v is not None:
+            speeds[name] = v
+    return upgrades, speeds
+
+
+VARIANT_STATS = COMBAT_STATS + ("maximum_speed", "build_cost_ic")
+VARIANT_LINES = {"GFX_unit_details_line_topleft": "tl", "GFX_unit_details_line_bottomleft": "bl",
+                 "GFX_unit_details_line_topright": "tr", "GFX_unit_details_line_bottomright": "br"}
+
+
+def load_variant_upgrades(hoi4: Path, names, loc):
+    """{upgrade: {"name", "max", "stats", "slot", "line"}} for the Create Variant window (the legacy upgrades of
+    common/units/equipment/upgrades/land_upgrades.txt): its label ("Main Gun"), max_level, what a level changes
+    (stats: a share of the equipment's own value, so reliability -0.05 is 80% -> 76%) and where
+    equipmentupgradedesignerwindow.gui draws it in land_equipment_designer_view: `slot` [x, y] of its container and
+    `line` [tl/bl/tr/br, x, y], the line from it to the picture (inside the container)."""
+    import hoi4_gui as gui
+    bodies = {}
+    for top, _, block in parse_pdx(read_text(hoi4 / "common" / "units" / "equipment" / "upgrades" / "land_upgrades.txt")):
+        for name, _, body in (block if isinstance(block, list) else []):
+            if isinstance(body, list):
+                bodies[name] = body
+    view = gui.window(hoi4, "equipmentupgradedesignerwindow.gui", "land_equipment_designer_view")
+    slots = {}
+    for k, _, v in view:
+        if k != "containerWindowType" or not isinstance(v, list):
+            continue
+        pos = gui.kv(v, "position")
+        slot = {"slot": [int(gui.num(gui.kv(pos, "x"))), int(gui.num(gui.kv(pos, "y")))]}
+        for k2, _, icon in v:
+            if k2 == "iconType" and gui.kv(icon, "spriteType") in VARIANT_LINES:
+                ipos = gui.kv(icon, "position")
+                slot["line"] = [VARIANT_LINES[gui.kv(icon, "spriteType")], int(gui.num(gui.kv(ipos, "x"))),
+                                int(gui.num(gui.kv(ipos, "y")))]
+        slots[gui.kv(v, "name")] = slot
+    out = {}
+    for u in names:
+        body = bodies.get(u)
+        if body is None or u not in slots:
+            print(f"  variant upgrades: {u} has no definition or no place in the window, left out")
+            continue
+        stats = {}
+        for k in VARIANT_STATS:
+            try:
+                stats[k] = float(get(body, k))
+            except (TypeError, ValueError):
+                pass
+        try:
+            max_level = int(float(get(body, "max_level")))
+        except (TypeError, ValueError):
+            max_level = 5
+        out[u] = {"name": loc.get(u) or u, "max": max_level, "stats": stats, **slots[u]}
+    return out
+
+
+def write_tank_designs(hoi4: Path, out: Path, tanks, designs, equipment, loc):
     """common/hoi4_tank_designs.json5, what the game's tank designer needs (Hoi4TankDesigns): every chassis type
     (archetype, year, base stats, module boost, roles, parent, family), each archetype's slots in order and default
     modules, the modules (category, stats, what they widen, forbid and allow), the upgrades (stats per level, the
     technologies levels need), the technologies' modules, and the AI design groups (common/ai_equipment).
+    For the designer screen (Hoi4TankDesigner; prototype Tools/prototypes/tanks/render_designer.py): the names of
+    the types, archetypes, modules, module categories, slots and upgrades, what a module or an upgrade level costs
+    in army experience (xp; a module without one costs the defines' add / replace / convert), a type's resources,
+    and where tank_designer_view.gui puts each slot's button (slot_positions, in the chassis' slot order).
     Prototype: Tools/prototypes/tanks/tank_designs.py."""
     import hoi4_tanks
+    import hoi4_gui as gui
     types = {t: hoi4_tanks.type_info(tanks, t) for t in sorted(tanks.eq) if tanks.archetype(t) in tanks.tank_archetypes
              and t not in tanks.tank_archetypes and "_chassis" in t}
     for t, info in types.items():  # the fixed design of the chassis: names and pictures of the AI's designs
         info["legacy"] = chassis_design(t, equipment) or chassis_design(info["family"], equipment)
+        info["name"] = loc.get(info["family"]) or loc.get(t) or t  # "Improved Light Tank"
+        res = get(tanks.eq.get(t, []), "resources") or get(tanks.eq.get(info["archetype"], []), "resources")
+        info["resources"] = {k: int(float(v)) for k, _, v in (res or [])}
+    modules = {m: hoi4_tanks.module_info(tanks, m) for m in sorted(tanks.modules)}
+    for m, info in modules.items():
+        info["name"] = loc.get(m) or m
+    upgrades = {u: hoi4_tanks.upgrade_info(tanks, u, pdx_json) for u in sorted(tanks.upgrades)}
+    for u, info in upgrades.items():
+        name = loc.get(u) or u
+        info["name"] = loc.get(name.strip("$")) or name  # "$tank_engine_upgrade$"
+    slot_names, cats = {}, {}
+    for a in tanks.tank_archetypes:
+        for slot, (_, slot_cats) in tanks.slots(a).items():
+            name = loc.get(f"EQ_MOD_SLOT_{slot}_TITLE") or slot
+            slot_names[slot] = loc.get(name.strip("$")) or name
+            for c in slot_cats:
+                cats[c] = loc.get(f"EQ_MOD_CAT_{c}_TITLE") or c
+    for info in modules.values():
+        if info["category"]:
+            cats.setdefault(info["category"], loc.get(f"EQ_MOD_CAT_{info['category']}_TITLE") or info["category"])
+    # pos_custom_module_slot_window_N: the place of the chassis' Nth slot in the equipment_modules container
+    positions = {}
+    win = gui.window(hoi4, "tank_designer_view.gui", "tank_designer_view")
+    for k, _, v in win:
+        if k == "containerWindowType" and gui.kv(v, "name") == "equipment_modules":
+            consts = {c: x for c, _, x in v if isinstance(c, str) and c.startswith("@")}  # the container's own @constants
+            for k2, _, p in v:
+                name = gui.kv(p, "name") if isinstance(p, list) else None
+                if k2 == "positionType" and name and name.startswith("pos_custom_module_slot_window_"):
+                    pos = gui.kv(p, "position")
+                    x, y = (consts.get(gui.kv(pos, a), gui.kv(pos, a)) for a in ("x", "y"))
+                    positions[int(name.rsplit("_", 1)[1])] = [int(gui.num(x)), int(gui.num(y))]
     doc = {"types": types,
            "archetypes": {a: hoi4_tanks.archetype_info(tanks, a) for a in sorted(tanks.tank_archetypes)},
-           "modules": {m: hoi4_tanks.module_info(tanks, m) for m in sorted(tanks.modules)},
-           "upgrades": {u: hoi4_tanks.upgrade_info(tanks, u, pdx_json) for u in sorted(tanks.upgrades)},
+           "archetype_names": {a: loc.get(a) or a for a in sorted(tanks.tank_archetypes)},
+           "modules": modules,
+           "categories": dict(sorted(cats.items())), "slot_names": dict(sorted(slot_names.items())),
+           "slot_positions": [positions[i] for i in sorted(positions)],
+           "upgrades": upgrades,
            "tech_modules": {t: sorted(set(ms)) for t, ms in sorted(tanks.tech_modules.items())
                             if any(m in tanks.modules for m in ms)},
            "ai": hoi4_tanks.ai_groups(tanks, pdx_json, tech_ai)}
@@ -1580,19 +1730,43 @@ def available_equipment(country_root, equipment, tech_equipment, land_archetypes
     return {a: b for a, (_, b) in best.items()}
 
 
-def collect_blocks(items, key, out):
-    """Every block called KEY at any depth (inside if blocks and the like). Of an if / else_if / else chain only
+def live_items(items, alternative=False):
+    """The (key, value) lines of a history block that count at the 1936 start. Of an if / else_if / else chain only
     the if branch counts: HOI4 runs one of them, and the history files repeat the same lines in each (DLC variants).
-    Date blocks after the 1936 start (1939.1.1 = { ... }, the later bookmark) are skipped, and so are branches for a
-    missing DLC (every DLC is assumed owned: `if = { limit = { NOT = { has_dlc = ... } } }`)."""
+    A branch that cannot run with the DLC we count as owned (hoi4_dlc: `limit = { NOT = { has_dlc = <owned> } }` or
+    `limit = { has_dlc = <not owned> }`) is skipped and its alternative (the next else_if / else, beside it or
+    nested in it) counts instead. Date blocks after the start (1939.1.1 = { ... }, the later bookmark) are skipped."""
     for k, _, v in (items if isinstance(items, list) else []):
-        if isinstance(k, str) and k.lower() in ("else", "else_if"):
+        key = k.lower() if isinstance(k, str) else ""
+        if key == "if" and isinstance(v, list):
+            alternative = has_not_dlc(get(v, "limit"))
+            if alternative:  # an else nested in the if is its alternative too
+                nested = [x for x in v if isinstance(x[0], str) and x[0].lower() in ("else", "else_if")]
+                for pair in live_items(nested, True):
+                    yield pair
+                    alternative = False  # a nested one ran: not the ones beside the if
+            else:
+                yield k, v
             continue
-        if isinstance(k, str) and k.lower() == "if" and isinstance(v, list) and has_not_dlc(get(v, "limit")):
+        if key in ("else", "else_if"):
+            if not alternative or not isinstance(v, list):
+                continue
+            if key == "else_if" and has_not_dlc(get(v, "limit")):
+                continue  # still looking for the branch that runs
+            alternative = False
+            yield k, v
             continue
+        alternative = False
         if isinstance(k, str) and re.fullmatch(r"\d+\.\d+\.\d+", k) and \
                 tuple(int(x) for x in k.split(".")) > (int(OOB_START), 1, 1):
             continue
+        yield k, v
+
+
+def collect_blocks(items, key, out):
+    """Every block called KEY at any depth (inside if blocks and the like), of the lines that count at the start
+    (live_items: one branch of an if chain, by the DLC we count as owned; no later date blocks)."""
+    for k, v in live_items(items):
         if k == key and isinstance(v, list):
             out.append(v)
         elif isinstance(v, list):
@@ -1912,7 +2086,7 @@ def convert_oob(hoi4: Path, out: Path, existing_tags, ruling_party):
     (out / "history" / "units" / f"oob_{OOB_START}.json5").write_text("\n".join(lines), encoding="utf-8")
     write_equipment_catalog(hoi4, out, sorted(countries), equipment, tech_equipment, loc, sprite_names, land_archetypes,
                             designs, describe_design, tanks)
-    write_tank_designs(hoi4, out, tanks, designs, equipment)
+    write_tank_designs(hoi4, out, tanks, designs, equipment, loc)
 
     # Engine unit types (StarterKit format), one per division main type. speed = days per province. Every battalion
     # type counts: a template made in the division designer can have any of them as its main type.
@@ -2034,22 +2208,16 @@ def load_idea_modifiers(hoi4: Path):
                             mods[k] = mods.get(k, 0.0) + float(v)
                         except (TypeError, ValueError):
                             pass
-                ideas[name] = {"category": cat, "law": law, "default": get(idea, "default") == "yes", "mods": mods}
+                ideas[name] = {"category": cat, "law": law, "default": get(idea, "default") == "yes", "mods": mods,
+                               "picture": get(idea, "picture"), "name": get(idea, "name")}
     return ideas
 
 
 def history_values(items, key, out):
-    """Every value of KEY (a single value or a block's values) at any depth, skipping else branches and date
-    blocks after the start, like collect_blocks, and branches for a missing DLC (every DLC is assumed owned:
-    `if = { limit = { NOT = { has_dlc = ... } } }` would add a no-DLC idea beside its DLC twin)."""
-    for k, _, v in (items if isinstance(items, list) else []):
-        if isinstance(k, str) and k.lower() in ("else", "else_if"):
-            continue
-        if isinstance(k, str) and k.lower() == "if" and isinstance(v, list) and has_not_dlc(get(v, "limit")):
-            continue
-        if isinstance(k, str) and re.fullmatch(r"\d+\.\d+\.\d+", k) and \
-                tuple(int(x) for x in k.split(".")) > (int(OOB_START), 1, 1):
-            continue
+    """Every value of KEY (a single value or a block's values) at any depth, of the lines that count at the start
+    like collect_blocks (live_items: a branch for a DLC state that is not ours would add a no-DLC idea beside its
+    DLC twin)."""
+    for k, v in live_items(items):
         if k == key:
             out.extend(values(v) if isinstance(v, list) else [v])
         elif isinstance(v, list):
@@ -2115,17 +2283,93 @@ def write_stability(hoi4: Path, out: Path):
 IDEOLOGIES = ("democratic", "communism", "fascism", "neutrality")
 
 
-def write_politics(hoi4: Path, out: Path, tags):
+def load_ideologies(hoi4: Path, flags=None):
+    """common/ideologies: ({sub-ideology: group}, {group: [r, g, b]}), the groups in file order. With a `flags` dict,
+    also each group's can_host_government_in_exile and can_collaborate (flags[group] = {"exiles", "collaborate"})."""
+    sub, colour = {}, {}
+    for f in sorted((hoi4 / "common" / "ideologies").glob("*.txt")):
+        for group, _, body in get(parse_pdx(read_text(f)), "ideologies", []) or []:
+            if not isinstance(body, list):
+                continue
+            colour[group] = [int(float(v)) for v in values(get(body, "color", []))][:3]
+            if flags is not None:
+                flags[group] = {"exiles": get(body, "can_host_government_in_exile") == "yes",
+                                "collaborate": get(body, "can_collaborate") == "yes"}
+            for t, _, _ in get(body, "types", []) or []:
+                sub[t] = group
+    return sub, colour
+
+
+def character_block(body):
+    """A character's definition for the DLC we own: a character may come in several `instance = { allowed = { ... } }`
+    blocks (Hungary's Horthy with and without Gotterdammerung); the first whose allowed holds (hoi4_dlc, unknown
+    triggers counted as holding) is the character. One without instances is its own block."""
+    import hoi4_dlc
+    if not isinstance(body, list):
+        return None
+    instances = [v for k, _, v in body if k == "instance" and isinstance(v, list)]
+    if not instances:
+        return body
+    for inst in instances:
+        if hoi4_dlc.evaluate(get(inst, "allowed", [])) is not False:
+            return inst
+    return None
+
+
+def write_politics(hoi4: Path, out: Path, tags, loc=None):
     """common/hoi4_politics.json5: per country its ruling ideology (set_politics ruling_party) and each ideology's
     popularity as a share (set_popularities, percent in HOI4), at the 1936 start. A country without them is fully
-    non-aligned, as in HOI4."""
-    lines = ["// Generated by hoi4_convert.py from history/countries (set_politics, set_popularities)", "{"]
+    non-aligned, as in HOI4. For the political screen it also has:
+    - parties: each ideology's party name (TAG_ideology_party, else the ideology's own name);
+    - leaders: per ideology the name of the country's leader under it, the first recruited character
+      (recruit_character, common/characters; of a character with instances the one our DLC allows,
+      character_block) with a country_leader role of that ideology group; the portrait (large civilian) is written
+      to gfx/leaders/TAG_ideology.png. A country without one (most releasables) shows HOI4's unknown leader;
+    - faction: the name of the faction it starts in (create_faction_from_template of the leader, add_to_faction);
+    - elections: {"allowed", "last" [y, m, d], "frequency" (months)} of set_politics.
+    The file's "ideologies" entry lists the ideology groups: name, colour, and whether a country of it hosts
+    governments in exile (can_host_government_in_exile: the political screen's Exiled Governments button, else
+    Collaborations) and can set up collaboration governments (can_collaborate), from common/ideologies.
+    Prototype: Tools/prototypes/politics/render_politics.py"""
+    import hoi4_gui as gui
+    loc = loc if loc is not None else load_localisation(hoi4 / "localisation" / "english")
+    flags = {}
+    sub, colours = load_ideologies(hoi4, flags)
+    sprites = gui.load_sprites(hoi4)
+    characters = {}
+    for f in sorted((hoi4 / "common" / "characters").glob("*.txt")):
+        for name, _, body in get(parse_pdx(read_text(f)), "characters", []) or []:
+            if isinstance(body, list):
+                characters[name] = body
+    templates = {}
+    for f in sorted((hoi4 / "common" / "factions" / "templates").glob("*.txt")):
+        for name, _, body in parse_pdx(read_text(f)):
+            if isinstance(body, list) and get(body, "name"):
+                templates[name] = loc.get(get(body, "name"), get(body, "name"))
+    roots = {}
     for tag in sorted(tags):
         files = sorted((hoi4 / "history" / "countries").glob(f"{tag} - *.txt"))
-        if not files:
-            continue
-        root = parse_pdx(read_text(files[0]))      # top level only: the 1936 start, not the later bookmarks' blocks
-        ruling = get(get(root, "set_politics", []), "ruling_party") or "neutrality"
+        if files:
+            roots[tag] = parse_pdx(read_text(files[0]))  # top level only: the 1936 start, not the later bookmarks' blocks
+    faction_of = {}
+    for tag, root in roots.items():
+        name = templates.get(get(root, "create_faction_from_template")) or get(root, "create_faction")
+        if isinstance(name, str):
+            faction_of[tag] = loc.get(name, name)
+            for member in history_values(root, "add_to_faction", []):
+                faction_of[member] = faction_of[tag]
+
+    leader_dir = out / "gfx" / "leaders"
+    leader_dir.mkdir(parents=True, exist_ok=True)
+    groups = {i: {"name": loc.get(i, i), "color": colours.get(i, [124, 124, 124]),
+                  **flags.get(i, {"exiles": False, "collaborate": False})} for i in IDEOLOGIES}
+    lines = ["// Generated by hoi4_convert.py from history/countries (set_politics, set_popularities, recruit_character,",
+             "// factions), common/characters, common/ideologies and the localisation", "{",
+             f"  ideologies: {json.dumps(groups)},"]
+    portraits = 0
+    for tag, root in roots.items():
+        pol = get(root, "set_politics", [])
+        ruling = get(pol, "ruling_party") or "neutrality"
         pop = get(root, "set_popularities", [])
         shares = {}
         for i in IDEOLOGIES:
@@ -2135,10 +2379,128 @@ def write_politics(hoi4: Path, out: Path, tags):
                 shares[i] = 0.0
         total = sum(shares.values())
         shares = {i: round(v / total, 4) for i, v in shares.items()} if total > 0 else {i: float(i == "neutrality") for i in IDEOLOGIES}
-        lines.append(f"  {tag}: {json.dumps({'ruling': ruling if ruling in IDEOLOGIES else 'neutrality', 'popularity': shares})},")
+        e = {"ruling": ruling if ruling in IDEOLOGIES else "neutrality", "popularity": shares,
+             "parties": {i: loc.get(f"{tag}_{i}_party") or loc.get(i, i) for i in IDEOLOGIES}}
+        leaders = {}
+        for c in history_values(root, "recruit_character", []):
+            body = character_block(characters.get(c))
+            for role in get_all(body, "country_leader") if body else []:
+                group = sub.get(get(role, "ideology")) if isinstance(role, list) else None
+                if group not in IDEOLOGIES or group in leaders:
+                    continue
+                key = get(body, "name") or c
+                # a name may be another key's text ("$earl_browder$")
+                leaders[group] = re.sub(r"\$(\w+)\$", lambda m: loc.get(m.group(1), m.group(1)), loc.get(key, key))
+                civilian = get(get(body, "portraits", []) or [], "civilian", [])
+                frames = gui.sprite_frames(hoi4, sprites, get(civilian, "large")) if isinstance(civilian, list) else []
+                if frames:
+                    frames[0].save(leader_dir / f"{tag}_{group}.png")
+                    portraits += 1
+        if leaders:
+            e["leaders"] = leaders
+        if tag in faction_of:
+            e["faction"] = faction_of[tag]
+        last = re.match(r"(\d+)\.(\d+)\.(\d+)", str(get(pol, "last_election") or ""))
+        if last:
+            e["elections"] = {"allowed": get(pol, "elections_allowed") == "yes", "last": [int(x) for x in last.groups()],
+                              "frequency": int(float(get(pol, "election_frequency", 48) or 48))}
+        lines.append(f"  {tag}: {json.dumps(e, ensure_ascii=False)},")
     lines.append("}")
     (out / "common" / "hoi4_politics.json5").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"Politics: {len(lines) - 3} countries")
+    print(f"Politics: {len(roots)} countries, {portraits} leader portraits")
+
+
+# The political screen's categories (common/idea_tags idea_categories with slots, shown in the politics tab), in
+# HOI4's order. An empty slot's picture is GFX_idea_slot_<slot>, the four manufacturers' the organisations' roster
+# buttons; a character slot wears a badge, a frame of GFX_chief_and_theorist_strip.
+POLITICS_SLOT_SPRITES = {"tank_manufacturer": "GFX_tank_mio_roster", "naval_manufacturer": "GFX_ship_mio_roster",
+                         "aircraft_manufacturer": "GFX_aircraft_mio_roster",
+                         "materiel_manufacturer": "GFX_material_mio_roster"}
+POLITICS_BADGE_FRAMES = {"high_command": 0, "navy_chief": 1, "army_chief": 2, "air_chief": 3, "theorist": 4,
+                         "political_advisor": 5}
+POLITICS_CATEGORY_FRAMES = {"government": 1, "research_production": 3, "military_staff": 4}  # GFX_idea_categories
+POLITICS_IDEOLOGY_FRAMES = {"fascism": 0, "communism": 1, "democratic": 2, "neutrality": 3}   # GFX_pol_factions_strip
+# file name -> GFX sprite (frames as name_N.png). Two backgrounds: view_bg_faction has the faction's name box (a
+# country in a faction), view_bg has none (the Create Faction button sits there).
+POLITICS_SPRITES = {
+    "plain_bg": "GFX_tiled_plain_bg", "header_bg": "GFX_header_bg", "close": "GFX_closebutton",
+    "rules": "GFX_rules_sum_icon", "view_bg": "GFX_pol_view_bg", "view_bg_faction": "GFX_pol_view_bg_no_dlc", "leader_unknown": "GFX_leader_unknown",
+    "leader_frame": "GFX_pol_leader_frame", "goal_bg": "GFX_pol_goal_bg", "goal_button": "GFX_add_national_goal_button",
+    "goal_unknown": "GFX_goal_unknown", "goal_progress_frame": "GFX_pol_goal_progress_frame",
+    "dismantle_faction": "GFX_dismantle_faction_button", "pie_overlay": "GFX_pol_piechart_overlay_63x63",
+    "party_leading_bg": "GFX_leading_pol_party_bg", "party_colour_bg": "GFX_pol_party_colour_bg",
+    "bottom": "GFX_main_screens_bottom", "government_button": "GFX_government_button",
+    "icon_occupied": "GFX_icon_occupied_territories", "icon_collaboration": "GFX_icon_collaboration",
+    "icon_exiles": "GFX_icon_exiled_governments",
+    "icon_subjects": "GFX_icon_manage_subjects", "ideas_bg": "GFX_tiled_window_1b_border",
+    "category_header": "GFX_category_header",
+    "party_colour": "GFX_pol_party_colour",              # grey in a dark rim: tinted by the ideology's colour
+    "faction_button": "GFX_factions_button",             # frame 2: the grey Create Faction button
+    "create_faction_icon": "GFX_tension_war_list_major",
+}
+POLITICS_BARS = {"goal_progress": "gfx/interface/pol_goal_progress.dds",
+                 "goal_progress_bg": "gfx/interface/pol_goal_progress_bg.dds"}
+
+
+def write_idea_categories(hoi4: Path, out: Path, loc):
+    """common/hoi4_idea_categories.json5 for the political screen (Hoi4PoliticsPanel) from common/idea_tags:
+    "categories", the ones with slots shown in the politics tab (government, research_production, military_staff):
+    id, name and slots in order, each {"slot", "character" (an advisor's slot, else an idea's: a law, a
+    manufacturer)}; "spirits", the idea categories whose ideas are national spirits (type = national_spirit).
+    An idea's category in hoi4_ideas.json5 is its slot."""
+    cats, spirits = [], []
+    for f in sorted((hoi4 / "common" / "idea_tags").glob("*.txt")):
+        for name, _, body in get(parse_pdx(read_text(f)), "idea_categories", []) or []:
+            if not isinstance(body, list):
+                continue
+            if get(body, "type") == "national_spirit":
+                spirits.append(name)
+            slots = [{"slot": v, "character": k == "character_slot"} for k, _, v in body if k in ("slot", "character_slot")]
+            if slots and get(body, "type") is None and get(body, "politics_tab") != "no" and get(body, "hidden") != "yes":
+                cats.append({"id": name, "name": loc.get(name, name), "slots": slots})
+    (out / "common" / "hoi4_idea_categories.json5").write_text(
+        "// Generated by hoi4_convert.py from common/idea_tags\n"
+        + json.dumps({"categories": cats, "spirits": spirits}, indent=1) + "\n", encoding="utf-8")
+    print(f"Idea categories: {len(cats)} in the political screen, spirits in {spirits}")
+    return cats, spirits
+
+
+def convert_politics_gfx(hoi4: Path, out: Path, categories):
+    """Sprites of the political screen (interface/countrypoliticsview.gui) under gfx/interface/politics/ for
+    Hoi4PoliticsPanel: the window's own (POLITICS_SPRITES), ideology_<ideology>.png (the ruling ideology's emblem),
+    category_<id>.png, slot_<slot>.png (an empty slot) and badge_<slot>.png (a character slot's badge).
+    Prototype: Tools/prototypes/politics/render_politics.py"""
+    import hoi4_gui as gui
+    dst = out / "gfx" / "interface" / "politics"
+    dst.mkdir(parents=True, exist_ok=True)
+    sprites = gui.load_sprites(hoi4)
+    for name, spr in POLITICS_SPRITES.items():
+        frames = gui.sprite_frames(hoi4, sprites, spr)
+        if not frames:
+            print(f"  politics: no sprite {spr}")
+            continue
+        for i, fr in enumerate(frames):
+            fr.save(dst / (f"{name}.png" if len(frames) == 1 else f"{name}_{i}.png"))
+    for name, rel in POLITICS_BARS.items():
+        img = gui.load_image(hoi4, rel)
+        if img is not None:
+            img.save(dst / f"{name}.png")
+
+    def strip(sprite, frames_of, prefix):
+        frames = gui.sprite_frames(hoi4, sprites, sprite)
+        for key, i in frames_of.items():
+            if i < len(frames):
+                frames[i].save(dst / f"{prefix}_{key}.png")
+
+    strip("GFX_pol_factions_strip", POLITICS_IDEOLOGY_FRAMES, "ideology")
+    strip("GFX_idea_categories", POLITICS_CATEGORY_FRAMES, "category")
+    strip("GFX_chief_and_theorist_strip", POLITICS_BADGE_FRAMES, "badge")
+    for cat in categories:
+        for s in cat["slots"]:
+            frames = gui.sprite_frames(hoi4, sprites, POLITICS_SLOT_SPRITES.get(s["slot"], f"GFX_idea_slot_{s['slot']}"))
+            if frames:
+                frames[0].save(dst / f"slot_{s['slot']}.png")
+    print("Politics sprites written")
 
 
 def write_focus_trees(hoi4: Path, out: Path):
@@ -2151,11 +2513,14 @@ def write_focus_trees(hoi4: Path, out: Path):
     return "\n".join(written.values())
 
 
-def write_country_economy(hoi4: Path, out: Path, tags, focus_lua=""):
+def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, spirit_categories=("country",)):
     """common/hoi4_country_economy.json5: per country its research slots (set_research_slots, else
     BASE_RESEARCH_SLOTS), its laws and its starting ideas (laws it doesn't set take the category's default law).
     common/hoi4_ideas.json5: those ideas, every law and every idea a focus script names (focus_lua), with their
-    category and modifiers (every numeric key).
+    category (the block they are written in: a law's or manufacturer's slot, "country" for a national spirit), name
+    (English) and modifiers (every numeric key). A country's ideas are in the order its history adds them, which is
+    the order the political screen shows its national spirits in. The laws' and national spirits' pictures
+    (GFX_idea_<picture or name>) are written to gfx/interface/ideas/<picture>.png, the idea's "picture".
     The game adds the ideas' and the known technologies' modifiers to the engine's modifier system (Hoi4Modifiers)
     and reads consumer goods, construction and research speed from it."""
     ideas = load_idea_modifiers(hoi4)
@@ -2178,7 +2543,7 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua=""):
         slots = [v for v in history_values(root, "set_research_slots", []) if str(v).isdigit()]
         e = {"research_slots": int(slots[-1]) if slots else BASE_RESEARCH_SLOTS,
              "laws": sorted(i for i in own if ideas[i]["law"]),
-             "ideas": sorted(set(own))}
+             "ideas": list(dict.fromkeys(own))}
         used.update(own)
         lines.append(f"  {tag}: {json.dumps(e)},")
     lines.append("}")
@@ -2186,7 +2551,27 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua=""):
     # the ideas countries start with, every law (a country may change law), and the ideas the focus scripts name
     # (a string in the Lua that is an idea's name: add_idea, swap_ideas, has_idea...)
     scripted = set(re.findall(r'"([A-Za-z0-9_.-]+)"', focus_lua)) & set(ideas)
-    kept = {n: {"category": i["category"], "law": i["law"],
+    import hoi4_gui as gui
+    loc = loc if loc is not None else load_localisation(hoi4 / "localisation" / "english")
+    sprites = gui.load_sprites(hoi4)
+    pic_dir = out / "gfx" / "interface" / "ideas"
+    pic_dir.mkdir(parents=True, exist_ok=True)
+    written = {}
+
+    def picture(n, i):
+        """The idea's picture file (without .png), written once; None when HOI4 has none."""
+        if not (i["law"] or i["category"] in spirit_categories):
+            return None
+        stem = i["picture"] or n
+        if stem not in written:
+            frames = gui.sprite_frames(hoi4, sprites, f"GFX_idea_{stem}")
+            if frames:
+                frames[0].save(pic_dir / f"{stem}.png")
+            written[stem] = bool(frames)
+        return stem if written[stem] else None
+
+    kept = {n: {"category": i["category"], "law": i["law"], "name": loc.get(i["name"] or n) or loc.get(n, n),
+                "picture": picture(n, i),
                 "modifiers": {k: round(v, 6) for k, v in sorted(i["mods"].items())}}
             for n, i in sorted(ideas.items()) if n in used or i["law"] or n in scripted}
     (out / "common" / "hoi4_ideas.json5").write_text(
@@ -2212,14 +2597,19 @@ def loc_refs(text, loc):
 
 
 def has_not_dlc(block):
-    """Whether a trigger block asks for a DLC to be missing (NOT = { has_dlc = ... })."""
-    for k, _, v in block if isinstance(block, list) else []:
-        if isinstance(k, str) and k.lower() == "not" and isinstance(v, list) and any(
-                isinstance(kk, str) and kk.lower() == "has_dlc" for kk, _, _ in v):
-            return True
-        if isinstance(v, list) and has_not_dlc(v):
-            return True
-    return False
+    """Whether a trigger block cannot be true with the DLC we count as owned (hoi4_dlc: everything up to Expansion
+    Pass 1): it asks for an owned DLC to be missing (NOT = { has_dlc = ... }) or for one we lack."""
+    import hoi4_dlc
+    return hoi4_dlc.excluded(block)
+
+
+def write_dlc(out: Path):
+    """common/hoi4_dlc.json5: the DLC the game's own has_dlc (scripts, AI weights) answers no to."""
+    import hoi4_dlc
+    (out / "common").mkdir(parents=True, exist_ok=True)
+    (out / "common" / "hoi4_dlc.json5").write_text(
+        "// Generated by hoi4_convert.py from Tools/hoi4_dlc.py: every other DLC counts as owned\n"
+        + json.dumps({"missing": sorted(hoi4_dlc.MISSING_DLC)}, indent=1) + "\n", encoding="utf-8")
 
 
 def pdx_json(items):
@@ -2288,7 +2678,7 @@ def research_strategies(hoi4: Path):
 def write_technologies(hoi4: Path, out: Path, tags, loc):
     """common/hoi4_technologies.json5 for the GAME's research (Hoi4Research): every researchable technology of the
     tech tree folders (doctrines are their own system, common/doctrines, not here) and each country's 1936 ones.
-    Assumes every DLC is owned (like the reference games): folders and branches only shown without a DLC are left out
+    Assumes every DLC up to Expansion Pass 1 is owned and none after (hoi4_dlc): folders and branches only shown without a DLC are left out
     (armour_folder for nsb_armour_folder, naval_folder for the Man the Guns ones, air_techs_folder for By Blood Alone).
     Per technology: name (English), cost (research_cost; x BASE_TECH_COST 110 = research points), year (start_year,
     the ahead-of-time penalty counts from 1 January of it), folder and x/y (grid position), leads_to ([tech, cost
@@ -2756,6 +3146,14 @@ PRODUCTION_SPRITES = {
     "picker_outdated_overlay": "GFX_outdated_naval_equipment_overlay",
     # a resource the lines use more of than the country has (frames in GFX_resources_strip's order)
     "missing_resource": "GFX_missing_resources_strip",
+    # the Create Variant window (interface/equipmentupgradedesignerwindow.gui)
+    "variant_bg": "GFX_equipment_upgrade_designer_bg", "variant_entry_bg": "GFX_variant_entry_bg",
+    "variant_line_tl": "GFX_unit_details_line_topleft", "variant_line_bl": "GFX_unit_details_line_bottomleft",
+    "variant_line_tr": "GFX_unit_details_line_topright", "variant_line_br": "GFX_unit_details_line_bottomright",
+    "variant_dec": "GFX_naval_decrease_amount", "variant_inc": "GFX_naval_increase_amount",
+    "variant_xp_box": "GFX_generic_box_smallest", "button_123": "GFX_button_123x34",
+    "variant_mio": "GFX_idea_slot_materiel_manufacturer", "variant_mio_upgrade": "GFX_designer_button_upgrade_strip",
+    "army_xp": "GFX_army_experience",
 }
 # Progress bars (progressbartype): file name -> texture under the HOI4 install (fill, background), or (texture,
 # rows): the fill textures stack three rows (empty, the fill, the shader's edge gradient) and only the fill row is
@@ -2783,6 +3181,13 @@ def bleed_alpha(img):
     idx = ndimage.distance_transform_edt(clear, return_distances=False, return_indices=True)
     a[..., :3] = a[idx[0], idx[1], :3]
     return Image.fromarray(a, "RGBA")
+
+
+def grey_sprite(img):
+    """The image without colour (its luminance, alpha kept): how HOI4 draws a disabled button."""
+    img = img.convert("RGBA")
+    grey = img.convert("L")
+    return Image.merge("RGBA", (grey, grey, grey, img.getchannel("A")))
 
 
 # Construction screen (interface/countryconstructionsview.gui) sprites: file name -> GFX sprite (frames as name_N.png).
@@ -2928,6 +3333,61 @@ def convert_designer_gfx(hoi4: Path, out: Path, land_subs):
     print(f"Division designer sprites written ({len(land_subs) - len(missing)} sub-unit icons)")
 
 
+# Tank designer (interface/tank_designer_view.gui) sprites: file name -> GFX sprite; multi-frame ones as name_N.png.
+# It also uses the production screen's close, buttons, experience icon and stat arrows and the division designer's
+# mini_tooltip, picker_bg and button_reset.
+TANK_DESIGNER_SPRITES = {
+    "bg": "GFX_tank_designer_popup_bg", "name_bg": "GFX_generic_background",
+    "icon_bg": "GFX_equipment_designer_equipment_icon_bg", "design_icon": "GFX_tank_design_icon",
+    "role": "GFX_land_equipment_role_icons", "expand": "GFX_expand_button", "role_forbidden": "GFX_role_forbidden",
+    "module_bg": "GFX_equipment_module_bg", "slot_empty": "GFX_EMSI_empty", "requirements": "GFX_module_requirements",
+    "blueprint_bg": "GFX_generic_tank_blueprint_background", "view_bg": "GFX_division_3d_bg",
+    "role_icon_bg": "GFX_role_icon_bg", "niche": "GFX_niche_icon_strip", "preset_save": "GFX_preset_button_save",
+    "preset_open": "GFX_preset_button_open", "mio_slot": "GFX_idea_slot_tank_manufacturer",
+    "duplicate": "GFX_designer_button_duplicate_strip", "auto": "GFX_designer_button_auto_strip",
+    "upgrade": "GFX_designer_button_upgrade_strip", "checkbox": "GFX_generic_checkbox3",
+    "resources_bg": "GFX_resources_bg", "overview": "GFX_equip_overview_button",
+}
+
+
+def convert_tank_designer_gfx(hoi4: Path, out: Path):
+    """Sprites of the tank designer under gfx/interface/tankdesigner/ (TANK_DESIGNER_SPRITES), plus:
+    - modules/<module or category>.png: the module icons (GFX_EMI_<name>);
+    - blueprints/<role chassis>[_tag].png: the chassis' blueprint (GFX_TC_<chassis>[_tag], the majors have their
+      own), and blueprints/<role chassis>_<slot>[_tag].png: the slot's part of it, lit while the pointer is on the
+      slot (GFX_TM_...)."""
+    import hoi4_gui as gui
+    dst = out / "gfx" / "interface" / "tankdesigner"
+    (dst / "modules").mkdir(parents=True, exist_ok=True)
+    (dst / "blueprints").mkdir(parents=True, exist_ok=True)
+    sprites = gui.load_sprites(hoi4)
+    for name, spr in TANK_DESIGNER_SPRITES.items():
+        frames = gui.sprite_frames(hoi4, sprites, spr)
+        if not frames:
+            print(f"  tank designer: no sprite {spr}")
+            continue
+        for i, fr in enumerate(frames):
+            bleed_alpha(fr).save(dst / (f"{name}.png" if len(frames) == 1 else f"{name}_{i}.png"))
+    doc_file = out / "common" / "hoi4_tank_designs.json5"
+    icons = 0
+    if doc_file.exists():
+        doc = json.loads(doc_file.read_text(encoding="utf-8").split(chr(10), 1)[1])
+        for name in list(doc["modules"]) + list(doc["categories"]):
+            frames = gui.sprite_frames(hoi4, sprites, f"GFX_EMI_{name}")
+            if frames:
+                bleed_alpha(frames[0]).save(dst / "modules" / f"{name}.png")
+                icons += 1
+    blueprints = 0
+    for spr in sorted(sprites):
+        if not (spr.startswith("GFX_TC_") or spr.startswith("GFX_TM_")) or "tank" not in spr or spr.endswith("_eng"):
+            continue
+        frames = gui.sprite_frames(hoi4, sprites, spr)
+        if frames:
+            frames[0].save(dst / "blueprints" / f"{spr[7:].lower()}.png")
+            blueprints += 1
+    print(f"Tank designer sprites written ({icons} module icons, {blueprints} blueprints)")
+
+
 def convert_deployment_gfx(hoi4: Path, out: Path):
     """Sprites of the recruit & deploy screen under gfx/interface/deployment/ for Hoi4DeploymentPanel."""
     import hoi4_gui as gui
@@ -2974,6 +3434,19 @@ def convert_production_gfx(hoi4: Path, out: Path, oob_countries):
         if rows == 3:  # the fill row
             img = img.crop((0, img.height // 3, img.width, 2 * img.height // 3))
         bleed_alpha(img).save(dst / f"{name}.png")
+    # a button that cannot be used: HOI4's button shader draws it without colour (the Create Variant window's Save)
+    for name in ("button_123", "army_xp"):
+        if (dst / f"{name}.png").exists():
+            grey_sprite(Image.open(dst / f"{name}.png")).save(dst / f"{name}_disabled.png")
+    # the Create Variant window's stat arrows: up or down, green (better) or red (worse). Drawn here: HOI4's are
+    # glyphs of its fonts
+    from PIL import ImageDraw
+    for name, up, colour in (("stat_up_good", True, (95, 190, 110)), ("stat_down_good", False, (95, 190, 110)),
+                             ("stat_up_bad", True, (190, 60, 50)), ("stat_down_bad", False, (190, 60, 50))):
+        big = Image.new("RGBA", (48, 44), (0, 0, 0, 0))
+        pts = [(24, 2), (46, 42), (2, 42)] if up else [(2, 2), (46, 2), (24, 42)]
+        ImageDraw.Draw(big).polygon(pts, fill=colour + (255,), outline=(40, 30, 20, 255))
+        bleed_alpha(big.resize((12, 11), Image.LANCZOS)).save(dst / f"{name}.png")
     pictures = {b["sprite"] for c in oob_countries.values() for b in c.get("equipment", {}).values() if b.get("sprite")}
     cat_file = out / "common" / "hoi4_equipment.json5"  # what research can unlock (write_equipment_catalog)
     if cat_file.exists():

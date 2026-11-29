@@ -52,8 +52,8 @@ namespace Hoi4.Focus
     /// common/national_focus by Tools/hoi4_focus.py) run in the game's script world (Hoi4Script): a file's
     /// focus_tree { ... } and focus { ... } calls register here, and each focus keeps its Lua functions.
     /// - Tree: a country's tree is the one whose weight is highest for it (its own tree weighs 10 for its tag,
-    ///   the generic tree 1 for everyone). Variants of a tree for different DLC both load; has_dlc is always true,
-    ///   so the newest wins as HOI4's weights have it. Chosen once, at the start.
+    ///   the generic tree 1 for everyone). Variants of a tree for different DLC both load; has_dlc is true for
+    ///   the DLC counted as owned (Hoi4Dlc), so the newest of those wins as HOI4's weights have it. Chosen once, at the start.
     /// - A focus takes cost x FOCUS_POINT_DAYS (7) days, one day of progress a day. A country works on one at a
     ///   time; with none, it saves up to MAX_SAVED_FOCUS_PROGRESS (10) days, spent at once on the next focus.
     /// - It can be started when it isn't done, every prerequisite group has one focus done, no mutually exclusive

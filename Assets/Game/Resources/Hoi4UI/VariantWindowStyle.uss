@@ -1,0 +1,74 @@
+/* Create Variant window (interface/equipmentupgradedesignerwindow.gui equipment_upgrade_designer_window, 545 x 416).
+   Positions are the gui's. HOI4 opens it at the screen centre; here it opens right of the equipment window and can
+   be dragged by its title bar. */
+.vw {
+    --sprite: "gfx/interface/production/variant_bg.png";
+    position: absolute; left: 1050px; top: 130px; width: 545px; height: 416px;
+    display: none;
+}
+.vw-title { left: 30px; top: 6px; width: 400px; height: 36px; font-size: 26px; letter-spacing: 5px; }
+.vw-close { --sprite: "gfx/interface/production/close.png"; left: 503px; top: 9px; width: 32px; height: 33px; }
+
+/* variant_name: the background draws its box */
+.vw-name { position: absolute; left: 127px; top: 50px; width: 290px; height: 28px; margin: 0; padding: 0; }
+.vw-name .unity-text-field__input, .vw-name .unity-base-text-field__input {
+    background-color: rgba(0, 0, 0, 0); border-width: 0; padding: 0 0 0 6px; margin: 0;
+    color: rgb(242, 240, 230); font-size: 17px; -unity-font-style: bold; -unity-text-align: middle-left;
+}
+
+/* land_equipment_designer_view in active_equipment_view (0, 50), 545 x 200; the archetype picture at its centre + 10 */
+.vw-slots { position: absolute; left: 0; top: 50px; width: 545px; height: 200px; }
+.vw-picture { left: 199px; top: 133px; width: 146px; height: 54px; -unity-background-scale-mode: scale-to-fit; }
+
+/* one upgrade (tank_armor_upgrade...): label, - level +, and the line to the picture */
+.vw-slot { position: absolute; width: 100px; height: 60px; overflow: visible; }
+.vw-slot-bg { --sprite: "gfx/interface/production/variant_entry_bg.png"; left: 18px; top: 32px; width: 72px; height: 29px; }
+.vw-slot-label { left: -27px; top: 5px; width: 160px; height: 22px; font-size: 16px; -unity-font-style: bold; }
+.vw-slot-level { left: 39px; top: 36px; width: 30px; height: 22px; font-size: 16px; -unity-font-style: bold; }
+.vw-dec { --sprite: "gfx/interface/production/variant_dec.png"; left: 6px; top: 30px; width: 33px; height: 33px; }
+.vw-inc { --sprite: "gfx/interface/production/variant_inc.png"; left: 68px; top: 30px; width: 33px; height: 33px; }
+.vw-line-tl { --sprite: "gfx/interface/production/variant_line_tl.png"; width: 112px; height: 20px; }
+.vw-line-bl { --sprite: "gfx/interface/production/variant_line_bl.png"; width: 119px; height: 15px; }
+.vw-line-tr { --sprite: "gfx/interface/production/variant_line_tr.png"; width: 112px; height: 14px; }
+.vw-line-br { --sprite: "gfx/interface/production/variant_line_br.png"; width: 117px; height: 15px; }
+
+/* equipment_info (20, 244): equipment_designer_stat_entry rows on the paper, dark typewriter text */
+.vw-stats { position: absolute; left: 20px; top: 244px; width: 516px; height: 105px; flex-direction: row; flex-wrap: wrap; overflow: hidden; }
+.vw-stat { position: relative; width: 258px; height: 21px; flex-shrink: 0; }
+.vw-stat-label { left: 2px; top: 2px; width: 150px; height: 19px; font-size: 14px; color: rgb(52, 40, 28); }
+.vw-stat.cost .vw-stat-label { left: 24px; width: 110px; }
+.vw-stat-icon { --sprite: "gfx/interface/production/cost_icon.png"; left: 3px; top: 2px; width: 17px; height: 17px; display: none; }
+.vw-stat.cost .vw-stat-icon { display: flex; }
+.vw-stat-value { left: 118px; top: 2px; width: 120px; height: 19px; font-size: 14px; color: rgb(52, 40, 28); }
+.vw-stat-arrow { left: 240px; top: 6px; width: 12px; height: 11px; }
+
+/* change_design_team (20, 350) */
+.vw-mio-upgrade {
+    --sprite: "gfx/interface/production/variant_mio_upgrade_0.png"; left: 25px; top: 365px; width: 30px; height: 30px;
+    -unity-background-image-tint-color: rgb(120, 120, 120);
+}
+.vw-mio { --sprite: "gfx/interface/production/variant_mio.png"; left: 65px; top: 345px; width: 63px; height: 63px; }
+.vw-mio-label { left: 135px; top: 356px; width: 160px; height: 44px; font-size: 16px; -unity-font-style: bold; white-space: normal; }
+
+/* experience (LOWER_RIGHT -240, -50) and save_button (-142, -55) */
+.vw-xp-box { --sprite: "gfx/interface/production/variant_xp_box.png"; left: 305px; top: 366px; width: 70px; height: 26px; }
+.vw-xp-icon { --sprite: "gfx/interface/production/army_xp.png"; left: 14px; top: 6px; width: 14px; height: 14px; }
+.vw-xp { left: 32px; top: 3px; width: 34px; height: 20px; font-size: 16px; -unity-font-style: bold; }
+.vw-save { --sprite: "gfx/interface/production/button_123.png"; left: 403px; top: 361px; width: 123px; height: 36px; }
+/* "Save", the star and the cost, measured on HOI4: the text ends at 57, the star at 61, the cost at 77 */
+.vw-save-text { left: 7px; top: 7px; width: 50px; height: 22px; font-size: 16px; -unity-font-style: bold; }
+.vw-save-icon { --sprite: "gfx/interface/production/army_xp.png"; left: 61px; top: 11px; width: 14px; height: 14px; }
+.vw-save-cost { left: 77px; top: 7px; width: 40px; height: 22px; font-size: 16px; -unity-font-style: bold; color: var(--hoi4-gold); }
+.vw-save-cost.lack { color: var(--hoi4-text); }
+/* no level raised: "Rename" alone, centred */
+.vw-save.rename .vw-save-text { left: 0; width: 123px; -unity-text-align: middle-center; }
+.vw-save.rename .vw-save-icon, .vw-save.rename .vw-save-cost { display: none; }
+
+/* greyed out: a level that cannot go further, a save with nothing to save or too little experience */
+.vw .disabled, .vw .disabled:hover, .vw .disabled:active { -unity-background-image-tint-color: rgb(105, 105, 105); }
+/* save: HOI4's disabled button is the same button without colour, its text and star pale grey */
+.vw .vw-save.disabled, .vw .vw-save.disabled:hover, .vw .vw-save.disabled:active {
+    --sprite: "gfx/interface/production/button_123_disabled.png"; -unity-background-image-tint-color: rgb(255, 255, 255);
+}
+.vw-save.disabled .vw-save-text, .vw-save.disabled .vw-save-cost { color: rgb(205, 205, 205); }
+.vw-save.disabled .vw-save-icon { --sprite: "gfx/interface/production/army_xp_disabled.png"; }

@@ -1,0 +1,33 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- equipment_upgrade_designer_window (interface/equipmentupgradedesignerwindow.gui): 545 x 416, opened by an
+         equipment's variant button in the production screen's equipment window. The upgrade slots and the stat rows
+         are built by Hoi4VariantWindow. -->
+    <ui:VisualElement name="variant-window" class="spr vw" picking-mode="Position">
+        <ui:Label class="hoi4-label vw-title" text="CREATE VARIANT" picking-mode="Ignore" />
+        <ui:VisualElement name="vw-close" class="spr hoi4-button vw-close" picking-mode="Position" />
+        <ui:TextField name="vw-name" class="vw-name" max-length="60" />
+
+        <!-- active_equipment_view / land_equipment_designer_view: the picture, an upgrade per corner with its line -->
+        <ui:VisualElement name="vw-slots" class="vw-slots" picking-mode="Ignore" />
+        <ui:VisualElement name="vw-picture" class="spr vw-picture" picking-mode="Ignore" />
+
+        <!-- equipment_info_grid: the stats the levels change, two columns of 258 x 21 rows -->
+        <ui:VisualElement name="vw-stats" class="vw-stats" picking-mode="Ignore" />
+
+        <!-- change_design_team: no industrial organisations yet, drawn only -->
+        <ui:VisualElement class="spr vw-mio-upgrade" picking-mode="Ignore" />
+        <ui:VisualElement class="spr vw-mio" picking-mode="Ignore" />
+        <ui:Label class="hoi4-label vw-mio-label" text="Military Industrial Organization" picking-mode="Ignore" />
+
+        <!-- the country's army experience, and save for what the new levels cost -->
+        <ui:VisualElement class="spr vw-xp-box" picking-mode="Position" tooltip="Army experience">
+            <ui:VisualElement class="spr vw-xp-icon" picking-mode="Ignore" />
+            <ui:Label name="vw-xp" class="hoi4-label vw-xp" text="0" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="vw-save" class="spr hoi4-button vw-save" picking-mode="Position">
+            <ui:Label name="vw-save-text" class="hoi4-label right vw-save-text" text="Save" picking-mode="Ignore" />
+            <ui:VisualElement class="spr vw-save-icon" picking-mode="Ignore" />
+            <ui:Label name="vw-save-cost" class="hoi4-label vw-save-cost" text="0" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

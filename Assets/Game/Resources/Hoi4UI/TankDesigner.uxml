@@ -1,0 +1,96 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- tank_designer_view (interface/tank_designer_view.gui): 1091 x 542, centred. Opened by a tank design's variant
+         button in the production screen's equipment window. Slot buttons, role entries, module entries and stat rows
+         are built by Hoi4TankDesigner. Prototype: Tools/prototypes/tanks/render_designer.py. -->
+    <ui:VisualElement name="tank-designer" class="spr td" picking-mode="Position">
+        <ui:Label class="hoi4-label center td-title" text="TANK DESIGNER" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-overview" picking-mode="Ignore" />
+        <ui:VisualElement name="td-close" class="spr hoi4-button td-close" picking-mode="Position" />
+
+        <!-- equipments (the name) and icon_selection_container (the picture) -->
+        <ui:VisualElement class="spr td-name-bg" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-design-icon" picking-mode="Ignore" />
+        <ui:TextField name="td-name" class="td-name" max-length="60" />
+        <ui:VisualElement class="spr td-version-check" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-icon-bg" picking-mode="Ignore" />
+        <ui:VisualElement name="td-icon" class="spr td-icon" picking-mode="Ignore" />
+
+        <!-- equipment_modules: the blueprint, the module slots around it, the engine and armour levels -->
+        <ui:VisualElement name="td-modules" class="td-modules" picking-mode="Ignore">
+            <ui:VisualElement class="spr td-blueprint-bg" picking-mode="Ignore" />
+            <ui:VisualElement name="td-blueprint" class="spr td-blueprint" picking-mode="Ignore" />
+            <ui:VisualElement name="td-blueprint-slot" class="spr td-blueprint" picking-mode="Ignore" />
+            <ui:Label name="td-type" class="hoi4-label center td-type" picking-mode="Ignore" />
+            <ui:VisualElement name="td-slots" class="td-slots" picking-mode="Ignore" />
+            <ui:Label name="td-up-name-0" class="hoi4-label center td-up-name td-up-name-0" picking-mode="Ignore" />
+            <ui:VisualElement name="td-up-dec-0" class="spr hoi4-button td-dec td-up-dec-0" picking-mode="Position" />
+            <ui:Label name="td-up-level-0" class="hoi4-label center td-up-level td-up-level-0" picking-mode="Ignore" />
+            <ui:VisualElement name="td-up-inc-0" class="spr hoi4-button td-inc td-up-inc-0" picking-mode="Position" />
+            <ui:Label name="td-up-name-1" class="hoi4-label center td-up-name td-up-name-1" picking-mode="Ignore" />
+            <ui:VisualElement name="td-up-dec-1" class="spr hoi4-button td-dec td-up-dec-1" picking-mode="Position" />
+            <ui:Label name="td-up-level-1" class="hoi4-label center td-up-level td-up-level-1" picking-mode="Ignore" />
+            <ui:VisualElement name="td-up-inc-1" class="spr hoi4-button td-inc td-up-inc-1" picking-mode="Position" />
+        </ui:VisualElement>
+        <!-- drawn only: the niche, the design files, the industrial organisation -->
+        <ui:VisualElement class="spr td-niche-bg" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-niche" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-preset-save" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-preset-open" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-mio" picking-mode="Ignore" />
+
+        <!-- dropdown_tank_roles and its list (over the slots) -->
+        <ui:VisualElement name="td-role-box" class="spr hoi4-button td-role-box" picking-mode="Position">
+            <ui:VisualElement name="td-role-icon" class="spr td-role-icon" picking-mode="Ignore" />
+            <ui:Label name="td-role-text" class="hoi4-label td-role-text" picking-mode="Ignore" />
+            <ui:VisualElement class="spr td-expand" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="td-roles" class="spr td-roles" picking-mode="Position" />
+
+        <!-- info: the three stat columns on the paper -->
+        <ui:Label class="hoi4-label td-stats-title td-stats-title-0" text="Base Stats" picking-mode="Ignore" />
+        <ui:Label class="hoi4-label td-stats-title td-stats-title-1" text="Combat Stats" picking-mode="Ignore" />
+        <ui:Label class="hoi4-label td-stats-title td-stats-title-2" text="Misc. Stats" picking-mode="Ignore" />
+        <ui:VisualElement name="td-stats-0" class="td-stats td-stats-0" picking-mode="Ignore" />
+        <ui:VisualElement name="td-stats-1" class="td-stats td-stats-1" picking-mode="Ignore" />
+        <ui:VisualElement name="td-stats-2" class="td-stats td-stats-2" picking-mode="Ignore" />
+
+        <!-- the 3d view: no models here, the design's picture -->
+        <ui:VisualElement class="spr td-view-bg" picking-mode="Ignore" />
+        <ui:VisualElement name="td-view" class="spr td-view" picking-mode="Ignore" />
+
+        <!-- bottom bar -->
+        <ui:VisualElement name="td-reset" class="spr hoi4-button td-reset" picking-mode="Position">
+            <ui:Label class="hoi4-label center td-button-text" text="Reset" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement class="spr td-duplicate" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-auto" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-upgrade" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-checkbox" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-xp-box" picking-mode="Position" tooltip="Army experience">
+            <ui:VisualElement class="spr td-xp-icon" picking-mode="Ignore" />
+            <ui:Label name="td-xp" class="hoi4-label td-xp" text="0" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="td-save" class="spr hoi4-button td-save" picking-mode="Position">
+            <ui:Label name="td-save-text" class="hoi4-label right td-save-text" text="Save" picking-mode="Ignore" />
+            <ui:VisualElement class="spr td-save-icon" picking-mode="Ignore" />
+            <ui:Label name="td-save-cost" class="hoi4-label td-save-cost" text="0" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement class="spr td-resources-bg" picking-mode="Ignore" />
+        <ui:VisualElement name="td-resources" class="td-resources" picking-mode="Ignore" />
+        <ui:Label name="td-problem" class="hoi4-label center td-problem" picking-mode="Ignore" />
+        <ui:Label class="hoi4-label right td-cost-label" text="Production Cost:" picking-mode="Ignore" />
+        <ui:VisualElement class="spr td-cost-icon" picking-mode="Ignore" />
+        <ui:Label name="td-cost" class="hoi4-label td-cost" picking-mode="Ignore" />
+
+        <!-- module_selector_window: over the left side while a slot's module is picked -->
+        <ui:VisualElement name="td-selector" class="spr td-selector" picking-mode="Position">
+            <ui:VisualElement class="spr td-selector-slot-bg" picking-mode="Ignore" />
+            <ui:VisualElement name="td-selector-icon" class="spr td-selector-icon" picking-mode="Ignore" />
+            <ui:Label name="td-selector-title" class="hoi4-label td-selector-title" picking-mode="Ignore" />
+            <ui:VisualElement name="td-selector-back" class="spr hoi4-button td-selector-back" picking-mode="Position">
+                <ui:Label class="hoi4-label center td-button-text" text="Back" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:ScrollView name="td-selector-list" class="td-selector-list" mode="Vertical" horizontal-scroller-visibility="Hidden" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

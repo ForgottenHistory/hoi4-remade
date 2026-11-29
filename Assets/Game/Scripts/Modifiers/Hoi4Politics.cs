@@ -17,8 +17,11 @@ namespace Hoi4.Modifiers
     /// - Drift: each day an ideology gains its [ideology]_drift (summed over the country's ideas, Hoi4Modifiers),
     ///   in percent points a day as HOI4 shows it ("daily fascism support +0.02%").
     /// - SetRuling changes the government (set_politics).
+    /// - For the political screen: each ideology's name and colour, the country's party names, its leader under
+    ///   each ideology (the ruling one's is the country's leader), the faction it starts in and its election dates.
+    ///   They are shown, not simulated.
     /// - Not modelled: elections, coups and civil wars at high support, the ideologies' own rules and modifiers,
-    ///   sub-ideologies and leaders.
+    ///   sub-ideologies, leaders' traits, factions.
     /// Part of the simulation: changes come from the daily tick and from script effects.
     /// </summary>
     public static class Hoi4Politics
@@ -32,7 +35,22 @@ namespace Hoi4.Modifiers
         {
             public int Ruling = Neutrality;
             public readonly FP[] Share = { FP.Zero, FP.Zero, FP.Zero, FP.One };
+            public readonly string[] Party = new string[4];     // party names, by ideology
+            public readonly string[] Leader = new string[4];    // the leader under each ideology (null: none known)
+            public string Faction;                              // the faction it starts in (null: none)
+            public bool Elections;                              // elections_allowed
+            public int LastYear, LastMonth, LastDay, ElectionMonths;   // last_election, election_frequency (0: none set)
         }
+
+        static readonly string[] names = { "Democratic", "Communist", "Fascist", "Non-Aligned" };
+        // can_host_government_in_exile, can_collaborate (common/ideologies)
+        static readonly bool[] hostsExiles = { true, false, false, false };
+        static readonly bool[] collaborates = { false, true, true, false };
+        static readonly UnityEngine.Color32[] colours =
+        {
+            new UnityEngine.Color32(0, 0, 255, 255), new UnityEngine.Color32(255, 0, 0, 255),
+            new UnityEngine.Color32(150, 75, 0, 255), new UnityEngine.Color32(124, 124, 124, 255),
+        };
 
         static readonly Dictionary<ushort, Country> countries = new Dictionary<ushort, Country>();
         static readonly Country None = new Country();
@@ -61,14 +79,38 @@ namespace Hoi4.Modifiers
                 ArchonLogger.LogWarning($"Hoi4Politics: no {PoliticsFile} (run Tools/hoi4_convert.py); every country is non-aligned", "game_economy");
                 return;
             }
-            foreach (var p in Json5Loader.LoadJson5File(path).Properties())
+            var root = Json5Loader.LoadJson5File(path);
+            if (root["ideologies"] is JObject groups)
+                for (int i = 0; i < Ideologies.Length; i++)
+                {
+                    if (!(groups[Ideologies[i]] is JObject g)) continue;
+                    if (g["name"] != null) names[i] = (string)g["name"];
+                    if (g["exiles"] != null) hostsExiles[i] = (bool)g["exiles"];
+                    if (g["collaborate"] != null) collaborates[i] = (bool)g["collaborate"];
+                    if (g["color"] is JArray rgb && rgb.Count >= 3)
+                        colours[i] = new UnityEngine.Color32((byte)(int)rgb[0], (byte)(int)rgb[1], (byte)(int)rgb[2], 255);
+                }
+            foreach (var p in root.Properties())
             {
+                if (p.Name == "ideologies") continue;
                 ushort id = gameState.Countries.GetCountryIdFromTag(p.Name);
                 if (id == 0 || !(p.Value is JObject o)) continue;
                 var c = new Country { Ruling = System.Math.Max(0, Index((string)o["ruling"])) };
                 if (o["popularity"] is JObject pop)
                     for (int i = 0; i < Ideologies.Length; i++)
                         c.Share[i] = pop[Ideologies[i]] != null ? FP.FromDouble((double)pop[Ideologies[i]]) : FP.Zero;
+                for (int i = 0; i < Ideologies.Length; i++)
+                {
+                    c.Party[i] = (string)o["parties"]?[Ideologies[i]];
+                    c.Leader[i] = (string)o["leaders"]?[Ideologies[i]];
+                }
+                c.Faction = (string)o["faction"];
+                if (o["elections"] is JObject e && e["last"] is JArray last && last.Count >= 3)
+                {
+                    c.Elections = e["allowed"] != null && (bool)e["allowed"];
+                    c.LastYear = (int)last[0]; c.LastMonth = (int)last[1]; c.LastDay = (int)last[2];
+                    c.ElectionMonths = e["frequency"] != null ? (int)e["frequency"] : 48;
+                }
                 countries[id] = c;
             }
             ArchonLogger.Log($"Hoi4Politics: {countries.Count} countries", "game_economy");
@@ -87,6 +129,61 @@ namespace Hoi4.Modifiers
         {
             int i = Index(ideology);
             return i < 0 ? FP.Zero : Of(country).Share[i];
+        }
+
+        /// <summary>An ideology's name as HOI4 shows it ("Fascist"); the key itself for one that is none of ours.</summary>
+        public static string IdeologyName(string ideology)
+        {
+            int i = Index(ideology);
+            return i < 0 ? ideology : names[i];
+        }
+
+        public static UnityEngine.Color32 IdeologyColor(int index) => colours[index];
+
+        /// <summary>Whether a country of the ideology hosts governments in exile (can_host_government_in_exile):
+        /// HOI4's democracies. The political screen shows Exiled Governments for them, Collaborations otherwise.</summary>
+        public static bool HostsExiles(string ideology)
+        {
+            int i = Index(ideology);
+            return i >= 0 && hostsExiles[i];
+        }
+
+        /// <summary>Whether a country of the ideology can set up collaboration governments (can_collaborate).</summary>
+        public static bool Collaborates(string ideology)
+        {
+            int i = Index(ideology);
+            return i >= 0 && collaborates[i];
+        }
+
+        /// <summary>The country's party of an ideology ("NSDAP"), else the ideology's name.</summary>
+        public static string PartyName(ushort country, string ideology)
+        {
+            int i = Index(ideology);
+            return i < 0 ? ideology : Of(country).Party[i] ?? names[i];
+        }
+
+        /// <summary>The country's leader: the one it has under the ruling ideology (null: none known).</summary>
+        public static string Leader(ushort country)
+        {
+            var c = Of(country);
+            return c.Leader[c.Ruling];
+        }
+
+        /// <summary>The faction the country started in (null: none). Factions are not simulated.</summary>
+        public static string Faction(ushort country) => Of(country).Faction;
+
+        /// <summary>The next election on or after a date: last_election plus a whole number of election periods.
+        /// False for a country without elections.</summary>
+        public static bool NextElection(ushort country, int year, int month, int day, out int electionYear, out int electionMonth, out int electionDay)
+        {
+            var c = Of(country);
+            electionYear = electionMonth = electionDay = 0;
+            if (!c.Elections || c.ElectionMonths <= 0) return false;
+            int months = c.LastYear * 12 + c.LastMonth - 1;                         // of the last election
+            int now = year * 12 + month - 1;
+            while (months < now || (months == now && c.LastDay < day)) months += c.ElectionMonths;
+            electionYear = months / 12; electionMonth = months % 12 + 1; electionDay = c.LastDay;
+            return true;
         }
 
         public static void SetRuling(ushort country, string ideology)

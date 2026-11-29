@@ -15,6 +15,9 @@ namespace Hoi4.Production
     /// Tanks are designs (No Step Back): each country's history and default designs come from the file ("GER:Panzer
     /// II": chassis type, family, parent chassis, modules, upgrades), the AI's new ones are registered at runtime
     /// (Hoi4TankDesigns); the fixed tank designs (light_tank_equipment_N) are Legacy, only names and pictures.
+    /// Variants (Hoi4EquipmentVariants) are entries made during the game too: VariantOf names the file equipment they
+    /// upgrade, Levels their upgrade levels. The file's `upgrades` block has the upgrades (UpgradeDef) and an
+    /// equipment's own list says which ones a variant of it can have (armoured cars, mechanized).
     /// </summary>
     public static class Hoi4EquipmentCatalog
     {
@@ -39,6 +42,11 @@ namespace Hoi4.Production
             public string Owner;           // tank designs: the country that made it
             public Hoi4TankDesigns.Design Design; // tank designs: type, modules, upgrades
             public bool IsDesign => Chassis != null;
+            public string[] Upgrades = System.Array.Empty<string>(); // the upgrades a variant of it can have
+            public string VariantOf;       // variants: the file equipment they upgrade
+            public int[] Levels;           // variants: a level per upgrade of Upgrades
+            public string DisplayName;     // variants: the name the country gave it
+            public FP Speed => Stats.TryGetValue("maximum_speed", out var v) ? v : FP.Zero;
             // the combat stats a division takes from it (Hoi4Divisions.RefreshStats)
             public FP SoftAttack, HardAttack, Defense, Breakthrough, Hardness, ArmorValue, ApAttack, Reliability;
             public bool HasReliability;
@@ -63,7 +71,19 @@ namespace Hoi4.Production
             }
         }
 
+        /// <summary>An upgrade of the Create Variant window (HOI4's legacy upgrades): each level changes the stats
+        /// by a share of the equipment's own value (reliability -0.05: 80% -> 76%). Slot and Line are where HOI4's
+        /// window draws it and the line from it to the picture.</summary>
+        public sealed class UpgradeDef
+        {
+            public string Id, Label, Line; // Line: tl, bl, tr, br (the line sprite), null for none
+            public int Max, SlotX, SlotY, LineX, LineY;
+            public readonly Dictionary<string, FP> Stats = new Dictionary<string, FP>();
+        }
+
         static readonly Dictionary<string, Entry> entries = new Dictionary<string, Entry>();
+        static readonly Dictionary<string, UpgradeDef> upgrades = new Dictionary<string, UpgradeDef>();
+        static readonly Dictionary<string, Dictionary<string, string>> shortNames = new Dictionary<string, Dictionary<string, string>>();
         static readonly Dictionary<string, string[]> unlocks = new Dictionary<string, string[]>();
         static readonly Dictionary<string, Dictionary<string, string>> names = new Dictionary<string, Dictionary<string, string>>();
         static readonly Dictionary<string, Dictionary<string, string>> sprites = new Dictionary<string, Dictionary<string, string>>();
@@ -73,7 +93,7 @@ namespace Hoi4.Production
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
-            entries.Clear(); unlocks.Clear(); names.Clear(); sprites.Clear();
+            entries.Clear(); unlocks.Clear(); names.Clear(); sprites.Clear(); upgrades.Clear(); shortNames.Clear();
             IsLoaded = false;
         }
 
@@ -112,6 +132,12 @@ namespace Hoi4.Production
                         e.Design = Hoi4TankDesigns.Design.FromJson(d);
                         e.Owner = p.Name.Contains(":") ? p.Name.Substring(0, p.Name.IndexOf(':')) : null;
                     }
+                    if (o["upgrades"] is JArray ups)
+                    {
+                        var list = new List<string>();
+                        foreach (var u in ups) list.Add((string)u);
+                        e.Upgrades = list.ToArray();
+                    }
                     if (o["resources"] is JObject res) foreach (var r in res.Properties()) e.Resources[r.Name] = (int)r.Value;
                     if (o["stats"] is JObject st) foreach (var s in st.Properties()) e.Stats[s.Name] = FP.FromDouble((double)s.Value);
                     entries[p.Name] = e.Resolve();
@@ -135,11 +161,32 @@ namespace Hoi4.Production
             }
             PerCountry(doc["names"], names);
             PerCountry(doc["sprites"], sprites);
+            PerCountry(doc["short_names"], shortNames);
+            if (doc["upgrades"] is JObject defs)
+                foreach (var p in defs.Properties())
+                {
+                    var o = (JObject)p.Value;
+                    var u = new UpgradeDef { Id = p.Name, Label = (string)o["name"] ?? p.Name, Max = (int?)o["max"] ?? 5 };
+                    if (o["slot"] is JArray slot) { u.SlotX = (int)slot[0]; u.SlotY = (int)slot[1]; }
+                    if (o["line"] is JArray line) { u.Line = (string)line[0]; u.LineX = (int)line[1]; u.LineY = (int)line[2]; }
+                    if (o["stats"] is JObject st) foreach (var s in st.Properties()) u.Stats[s.Name] = FP.FromDouble((double)s.Value);
+                    upgrades[p.Name] = u;
+                }
             IsLoaded = true;
             ArchonLogger.Log($"Hoi4EquipmentCatalog: {entries.Count} equipment, {unlocks.Count} unlocking technologies", "game_production");
         }
 
         public static Entry Get(string equipment) => equipment != null && entries.TryGetValue(equipment, out var e) ? e : null;
+
+        /// <summary>An upgrade of the Create Variant window, null when the file has none of that name.</summary>
+        public static UpgradeDef Upgrade(string id) => id != null && upgrades.TryGetValue(id, out var u) ? u : null;
+
+        /// <summary>The file equipment a variant upgrades; the equipment itself when it is no variant.</summary>
+        public static string Root(string equipment) => Get(equipment)?.VariantOf ?? equipment;
+
+        /// <summary>The country's short name ("Sdkfz 222"), else its design name: what a new variant is called.</summary>
+        public static string ShortName(string tag, string equipment) =>
+            tag != null && shortNames.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var n) ? n : Name(tag, equipment);
 
         /// <summary>Every entry (no fixed order: sort before anything that must be the same on every machine).</summary>
         public static IEnumerable<Entry> All => entries.Values;
@@ -159,7 +206,7 @@ namespace Hoi4.Production
         {
             Entry best = null;
             foreach (var e in entries.Values)
-                if (e.Archetype == archetype && !e.Legacy && (best == null || e.Year < best.Year || (e.Year == best.Year
+                if (e.Archetype == archetype && !e.Legacy && e.VariantOf == null && (best == null || e.Year < best.Year || (e.Year == best.Year
                         && (e.Cost < best.Cost || (e.Cost == best.Cost && string.CompareOrdinal(e.Name, best.Name) < 0)))))
                     best = e;
             return best;
@@ -173,7 +220,8 @@ namespace Hoi4.Production
         public static bool IsNewer(string candidate, string than)
         {
             var a = Get(candidate);
-            var b = Get(than);
+            // a variant is as old as the equipment it upgrades: research of the same year still replaces it
+            var b = Get(a != null && a.VariantOf == null ? Root(than) : than);
             if (a == null) return false;
             if (b == null) return true;
             return Compare(a, b) > 0;
@@ -191,7 +239,23 @@ namespace Hoi4.Production
 
         /// <summary>The country's design name ("MAS-36"), else the general one.</summary>
         public static string Name(string tag, string equipment) =>
-            tag != null && names.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var n) ? n : Get(equipment)?.General ?? equipment;
+            Get(equipment)?.DisplayName
+            ?? (tag != null && names.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var n) ? n : Get(equipment)?.General ?? equipment);
+
+        /// <summary>The country calls the equipment NAME from now on (RenameEquipmentCommand): its own entry (a
+        /// variant, its tank design) takes the name, shared equipment gets it as the country's design name.</summary>
+        public static void Rename(string tag, string equipment, string name)
+        {
+            var e = Get(equipment);
+            if (e == null || tag == null) return;
+            if (e.Owner == tag) e.DisplayName = name;
+            else
+            {
+                if (!names.TryGetValue(tag, out var own)) names[tag] = own = new Dictionary<string, string>();
+                own[equipment] = name;
+            }
+            if (shortNames.TryGetValue(tag, out var shorts)) shorts.Remove(equipment); // the new name is the name
+        }
 
         /// <summary>The production picture's sprite name (the country's own first), null when none.</summary>
         public static string SpriteName(string tag, string equipment) =>
@@ -219,6 +283,9 @@ namespace Hoi4.Production
         public static FP BaseRetention(string from, string to)
         {
             if (from == to) return FP.One;
+            if (Root(from) == Root(to)) return Variant; // a variant and its base, or two variants of one equipment
+            from = Root(from); // else a variant changes like the equipment it upgrades
+            to = Root(to);
             var a = Get(from);
             var b = Get(to);
             if (a == null || b == null) return Other;

@@ -135,6 +135,7 @@ namespace Hoi4.UI
             if (Hoi4ProductionPanel.IsOpen) Hoi4ProductionPanel.Instance.Toggle();
             if (Hoi4ConstructionPanel.IsOpen) Hoi4ConstructionPanel.Instance.Close();
             if (Hoi4DeploymentPanel.IsOpen) Hoi4DeploymentPanel.Instance.Close();
+            if (Hoi4PoliticsPanel.IsOpen) Hoi4PoliticsPanel.Instance.Close();
             open = true;
             panel.style.display = DisplayStyle.Flex;
             shownCountry = 0; // rebuild the slots

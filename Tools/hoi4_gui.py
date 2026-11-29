@@ -27,13 +27,15 @@ def kv(items, key):
 
 def load_sprites(hoi4: Path):
     """name -> dict(texture, frames, mask, overlay, kind, root) from every interface/*.gfx (subfolders after), then the DLCs'
-    (dlc/*/interface/*.gfx), which replace the base game's: an expansion's pictures (La Resistance's armoured cars)
-    are placeholders in the base game. `root` is the DLC directory its textures are looked up in first (None: the
-    base game)."""
+    (integrated_dlc/*/interface/*.gfx, then dlc/*/interface/*.gfx: hoi4_dlc.content_dirs), which replace the base
+    game's: an expansion's pictures (La Resistance's armoured cars) are placeholders in the base game. `root` is the
+    DLC directory its textures are looked up in first (None: the base game)."""
     sprites = {}
     files = [(f, None) for f in sorted((hoi4 / "interface").glob("*.gfx"))]
     files += [(f, None) for f in sorted((hoi4 / "interface").glob("*/**/*.gfx"))]  # subfolders (MIO icons)
-    files += [(f, f.parent.parent) for f in sorted((hoi4 / "dlc").glob("*/interface/*.gfx"))]
+    import hoi4_dlc
+    for d in hoi4_dlc.content_dirs(hoi4):  # integrated, then owned DLC
+        files += [(f, d) for f in sorted((d / "interface").glob("*.gfx"))]
     for f, dlc in files:
         root = parse_pdx(read_text(f))
         for _, _, block in root:
@@ -63,13 +65,26 @@ def load_sprites(hoi4: Path):
 _image_cache = {}
 
 
+_dlc_cache = {}
+
+
+def _dlc_dirs(hoi4: Path):
+    """The integrated and owned DLC directories that carry a gfx/ folder of their own (hoi4_dlc.content_dirs)."""
+    if hoi4 not in _dlc_cache:
+        import hoi4_dlc
+        _dlc_cache[hoi4] = [d for d in hoi4_dlc.content_dirs(hoi4) if (d / "gfx").is_dir()]
+    return _dlc_cache[hoi4]
+
+
 def find_image(hoi4: Path, rel, root=None):
-    """The file of a texture: under `root` (a sprite's DLC directory) first, then the HOI4 install; tries
-    .dds/.tga/.png when the named one is missing. None when there is none."""
+    """The file of a texture: under `root` (a sprite's DLC directory) first, then an owned DLC that replaces the
+    file (HOI4 lays the DLC directories over the base game: the base game's leader portrait of Germany is a
+    silhouette, dlc001 has the picture), then the HOI4 install; tries .dds/.tga/.png when the named one is missing.
+    None when there is none."""
     if rel is None:
         return None
-    rel = rel.replace("//", "/")
-    for base in ([root] if root else []) + [hoi4]:
+    rel = rel.replace("//", "/").replace("\\", "/")
+    for base in ([root] if root else []) + _dlc_dirs(hoi4) + [hoi4]:
         p = base / rel
         if p.exists():
             return p
@@ -85,8 +100,36 @@ def load_image(hoi4: Path, rel, root=None):
     if p is None:
         return None
     if p not in _image_cache:
-        _image_cache[p] = Image.open(p).convert("RGBA")
+        try:
+            _image_cache[p] = Image.open(p).convert("RGBA")
+        except Exception:
+            _image_cache[p] = _open_masked_dds(p)
     return _image_cache[p]
+
+
+def _open_masked_dds(path):
+    """An uncompressed DDS Pillow can't read: 16 or 32 bits a pixel with channel bit masks (many leader portraits
+    are X1R5G5B5). None when it is something else."""
+    import struct
+    import numpy as np
+    data = Path(path).read_bytes()
+    if data[:4] != b"DDS " or len(data) < 128:
+        return None
+    height, width = struct.unpack_from("<2I", data, 12)
+    flags, _, bits, rm, gm, bm, am = struct.unpack_from("<7I", data, 80)
+    if not flags & 0x40 or bits not in (16, 32) or len(data) < 128 + width * height * bits // 8:
+        return None
+    px = np.frombuffer(data, dtype="<u2" if bits == 16 else "<u4", count=width * height, offset=128).astype(np.uint32)
+
+    def channel(mask, default):
+        if not mask:
+            return np.full(width * height, default, np.uint8)
+        shift = (mask & -mask).bit_length() - 1
+        top = mask >> shift
+        return ((px & mask) >> shift).astype(np.float32).__mul__(255.0 / top).round().astype(np.uint8)
+
+    rgba = np.stack([channel(rm, 0), channel(gm, 0), channel(bm, 0), channel(am if flags & 1 else 0, 255)], axis=1)
+    return Image.fromarray(rgba.reshape(height, width, 4), "RGBA")
 
 
 def sprite_frames(hoi4: Path, sprites, name):

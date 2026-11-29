@@ -242,7 +242,8 @@ def forbidden(body):
 def module_info(data, m):
     body = data.modules[m]
     widen = {slot: tokens(cats) for slot, _, cats in (get(body, "allowed_module_categories") or []) if isinstance(cats, list)}
-    return {"category": get(body, "category"),
+    xp = get(body, "xp_cost")
+    return {"category": get(body, "category"), "xp": int(num(xp)) if xp is not None else None,
             "add": {k: v for k, v in stats_of(get(body, "add_stats")).items() if k in STATS},
             "mult": {k: v for k, v in stats_of(get(body, "multiply_stats")).items() if k in STATS},
             "widen": widen, "forbid": forbidden(body),
@@ -260,7 +261,8 @@ def archetype_info(data, a):
 def upgrade_info(data, u, pdx_json):
     body = data.upgrades[u]
     levels = [[int(num(n)), pdx_json(req)] for n, _, req in sorted((get(body, "level_requirements") or []), key=lambda x: num(x[0]))]
-    return {"add": {k: v for k, v in stats_of(get(body, "add_stats")).items() if k in STATS},
+    return {"xp": int(num(get(get(body, "linear_cost") or [], "cost_by_level"), 1)),
+            "add": {k: v for k, v in stats_of(get(body, "add_stats")).items() if k in STATS},
             "mult": {k: v for k, v in stats_of(body).items() if k in STATS},
             "max": int(num(get(body, "max_level"), 20)), "levels": levels}
 
