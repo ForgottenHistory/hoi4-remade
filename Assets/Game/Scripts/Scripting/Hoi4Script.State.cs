@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Hoi4.Construction;
 using Hoi4.Map;
 using Scripting;
@@ -9,7 +10,8 @@ namespace Hoi4.Scripts
     /// Triggers: is_state (its id), is_coastal, is_impassable, is_owned_by, is_controlled_by, is_fully_controlled_by
     /// and is_owned_and_controlled_by (owner and controller), is_capital (of its owner), is_in_home_area (joined to
     /// its owner's capital by land the owner owns), has_state_category, is_core_of (a core at the start);
-    /// is_demilitarized_zone and is_claimed_by say no (the game has neither), building_level(building, op, value),
+    /// is_demilitarized_zone (the start's zones, changed by set_demilitarized_zone; nothing else reads them yet),
+    /// is_claimed_by says no (the game has no claims), building_level(building, op, value),
     /// free_building_slots(building, op, value, include_locked): the levels of the building the state can still
     /// take, counting what is built and queued (include_locked is not told apart: slots are not locked behind
     /// technologies here), has_flag.
@@ -24,6 +26,21 @@ namespace Hoi4.Scripts
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStateFlags() => stateFlags.Clear();
+
+        // demilitarized zones: the start's (Hoi4StateData), then as set_demilitarized_zone changes them
+        static readonly HashSet<int> demilitarized = new HashSet<int>();
+        static bool demilitarizedLoaded;
+
+        static bool Demilitarized(int state)
+        {
+            if (!demilitarizedLoaded)
+            {
+                demilitarizedLoaded = true;
+                foreach (int id in Hoi4Regions.States)
+                    if (Hoi4StateData.Get(id)?.Demilitarized == true) demilitarized.Add(id);
+            }
+            return demilitarized.Contains(state);
+        }
 
         static void StateBindings(ScriptType t)
         {
@@ -94,7 +111,14 @@ namespace Hoi4.Scripts
                 var info = Hoi4StateData.Get(call.Self<StateScope>().Id);
                 call.Return(info != null && info.Category == call.String(1));
             });
-            t.SetMethod("is_demilitarized_zone", (ref ScriptCall call) => call.Return(!call.Bool(1)));    // none in the game
+            t.SetMethod("is_demilitarized_zone", (ref ScriptCall call) =>
+                call.Return(Demilitarized(call.Self<StateScope>().Id) == call.Bool(1, true)));
+            t.SetMethod("set_demilitarized_zone", (ref ScriptCall call) =>
+            {
+                if (Silent) return;
+                int id = call.Self<StateScope>().Id;
+                if (call.Bool(1, true)) demilitarized.Add(id); else demilitarized.Remove(id);
+            });
             t.SetMethod("is_claimed_by", (ref ScriptCall call) => call.Return(false));                    // no claims in the game
 
             t.SetMethod("owner", (ref ScriptCall call) => call.Return(Country(StateOwner(call.Self<StateScope>().Id))));

@@ -23,8 +23,9 @@ namespace Hoi4.Scripts
 
     /// <summary>
     /// GAME: the HOI4 script world: one Lua engine (Scripting.ScriptEngine) with the objects and functions HOI4's
-    /// converted scripts use. Content systems (Hoi4Focus; later events, decisions) add their own registering
-    /// functions (focus { ... }) and run their files in it.
+    /// converted scripts use. Content systems (Hoi4Focus, Hoi4Events; later decisions) add their own registering
+    /// functions (focus { ... }, event { ... }) and run their files in it. An event's functions take two scopes,
+    /// function(c, from): the RunEffect, Test, Number and Describe overloads with `from`.
     /// - Scopes: country and state objects whose methods are HOI4's triggers and effects (c:has_war(),
     ///   s:add_building("arms_factory", 1)): Hoi4Script.Country.cs and Hoi4Script.State.cs. Names are HOI4's, with
     ///   the translator's few renames (Tools/hoi4_focus.py).
@@ -140,6 +141,7 @@ end
             countryType = stateType = null;
             countries.Clear(); countriesByTag.Clear(); states.Clear(); flags.Clear(); globalFlags.Clear();
             homeArea.Clear(); homeAreaAt = -1;
+            demilitarized.Clear(); demilitarizedLoaded = false;
             noCountry = null;
             noState = null;
             allStates = null;
@@ -268,14 +270,37 @@ end
         /// <summary>Run an effect function for a country. From the simulation only (a command, the daily tick):
         /// it changes game state. seed makes its random picks the same on every machine (and different between
         /// effects): pass something that names this run, like the focus's index.</summary>
-        public static bool RunEffect(ScriptFunctionRef effect, ushort country, int seed)
+        public static bool RunEffect(ScriptFunctionRef effect, ushort country, int seed) => RunEffect(effect, country, 0, seed);
+
+        /// <summary>RunEffect for a script of two scopes, function(c, from): an event's, from being the country that
+        /// sent it (0: none, the "no country" object).</summary>
+        public static bool RunEffect(ScriptFunctionRef effect, ushort country, ushort from, int seed)
         {
             if (!effect.IsValid) return true;
             if (!IsReady) return false;
             randomSeed = (uint)(gameState.Time.CurrentTick * 2654435761UL) ^ (uint)(country * 7919 + seed * 31 + 1);
             randomCalls = 0;
-            return Engine.Call(effect, Country(country), out _);
+            ushort keepRoot = EffectRoot;
+            EffectRoot = country;
+            try { return Engine.Call(effect, Country(country), Country(from), out _); }
+            finally { EffectRoot = keepRoot; }
         }
+
+        /// <summary>The country whose effect is running (its ROOT; 0 outside RunEffect): the sender (FROM) of the
+        /// events it fires.</summary>
+        public static ushort EffectRoot { get; private set; }
+
+        /// <summary>Test for a script of two scopes (an event's trigger: function(c, from)).</summary>
+        public static bool Test(ScriptFunctionRef trigger, ushort country, ushort from) =>
+            !trigger.IsValid || (IsReady && Engine.Call(trigger, Country(country), Country(from), out var r) && r.Truthy);
+
+        /// <summary>Number for a script of two scopes (an event option's AI weight).</summary>
+        public static double Number(ScriptFunctionRef function, ushort country, ushort from, double onError) =>
+            IsReady && function.IsValid && Engine.Call(function, Country(country), Country(from), out var r)
+            && r.TryNumber(out double n) ? n : onError;
+
+        /// <summary>A deterministic random number in [0, n) for the simulation, from a seed that names the use.</summary>
+        public static int Random(uint seed, int n) => n <= 1 ? 0 : new DeterministicRandom(seed * 2654435761u + 1u).NextInt(n);
 
         // ---- helpers for the bindings ----------------------------------------------------------------------
 

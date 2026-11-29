@@ -1,0 +1,20 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="event-layer" class="ev-layer" picking-mode="Ignore">
+        <ui:VisualElement name="event-window" class="ev-window">
+            <ui:VisualElement name="ev-top" class="ev-top spr">
+                <ui:Label name="ev-title" class="ev-title" />
+                <ui:VisualElement name="ev-minimize" class="ev-minimize spr" />
+            </ui:VisualElement>
+            <ui:VisualElement class="ev-mid spr">
+                <ui:Label name="ev-desc" class="ev-desc" />
+            </ui:VisualElement>
+            <ui:VisualElement class="ev-bottom spr">
+                <ui:VisualElement name="ev-picture" class="ev-picture" />
+                <ui:VisualElement class="ev-clip spr" />
+                <ui:VisualElement name="ev-options" class="ev-options" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Label name="ev-restore" class="ev-restore" />
+        <ui:Label name="ev-hover" class="ev-hover" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

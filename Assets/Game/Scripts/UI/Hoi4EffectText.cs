@@ -189,6 +189,15 @@ namespace Hoi4.UI
                         ? Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_EXTRA_STATE_SHARED_BUILDING_SLOTS"), ("COUNT", n))
                         : Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_EXTRA_STATE_SHARED_BUILDING_SLOTS"), ("COUNT", -n));
                 }
+                case "country_event":
+                {
+                    // the title the event shows its country, sent by the one the description is for
+                    var ev = Hoi4.Events.Hoi4Events.Instance?.Event((int)a[0]);
+                    if (ev == null) return null;
+                    string title = Hoi4EventText.Get(Hoi4.Events.Hoi4Events.Choose(ev.Titles, country, root), country, root);
+                    string t = Hoi4Text.Format(Hoi4Text.Get("EFFECT_COUNTRY_EVENT"), ("EVENT", title));
+                    return t.Replace("\\n", "").TrimEnd();     // the template ends in a line break (\n written out)
+                }
                 case "complete_national_focus":
                     return "Complete national focus " + Hoi4Text.Yellow(focusName != null ? focusName((string)a[0]) : (string)a[0]) + ".";
             }

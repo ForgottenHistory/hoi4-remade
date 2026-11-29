@@ -41,7 +41,10 @@ namespace Hoi4.Scripts
         /// from their own seed, so a description doesn't disturb the simulation's). Safe from the UI. Effects the
         /// game lacks are simply not listed. Null when the script world isn't ready.
         /// </summary>
-        public static EffectDescription Describe(ScriptFunctionRef effect, ushort country, int seed)
+        public static EffectDescription Describe(ScriptFunctionRef effect, ushort country, int seed) => Describe(effect, country, 0, seed);
+
+        /// <summary>Describe for a script of two scopes (an event option: function(c, from)).</summary>
+        public static EffectDescription Describe(ScriptFunctionRef effect, ushort country, ushort from, int seed)
         {
             if (!IsReady) return null;
             var d = new EffectDescription(country);
@@ -50,7 +53,7 @@ namespace Hoi4.Scripts
             randomSeed = (uint)(country * 7919 + seed * 31 + 1);
             randomCalls = 0;
             describing = d;
-            try { Engine.Call(effect, Country(country), out _); }
+            try { Engine.Call(effect, Country(country), Country(from), out _); }
             finally
             {
                 describing = null;

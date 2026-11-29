@@ -175,6 +175,7 @@ namespace Hoi4.Units
         {
             Measure(0, () => Hoi4Combat.Instance?.SimulateHour());
             Measure(1, () => Hoi4BattlePlans.Instance?.SimulateHour());
+            Hoi4.Events.Hoi4Events.Instance?.SimulateHour(); // due events happen: immediate, then the AI's answer or the player's window
             if (RunsAI) Measure(2, () =>
             {
                 Hoi4EnemyAI.Instance?.SimulateHour();

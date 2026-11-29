@@ -17,7 +17,7 @@ The rule for a new kind of data: pick the format below that fits, convert to it 
 | Format | Used for | Read by |
 |---|---|---|
 | **JSON5** (`.json5`) | All structured data: definitions, start values, UI layout numbers | `Json5Loader` (engine), into `JObject` |
-| **Lua** (`.lua`) | Scripted content: logic the game calls (focus trees; later events, decisions) | The engine's `ScriptEngine`, through the game's `Hoi4Script` |
+| **Lua** (`.lua`) | Scripted content: logic the game calls (focus trees, events; later decisions) | The engine's `ScriptEngine`, through the game's `Hoi4Script` |
 | **PNG** (`.png`) | Every image: map data, terrain, UI sprites, flags, icons | Engine map loaders, `Hoi4Sprites` |
 | **CSV** (`.csv`) | Flat tables keyed by province: definitions, adjacencies, centres | Engine loaders and small game readers |
 | **YAML** (`.yml`) | Localisation text, in the engine's layout | Engine `LocalizationManager` |
@@ -46,7 +46,9 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `gfx/interface/politics/*.png` | The political screen's sprites |
 | `common/hoi4_focus_view.json5` | The focus screen's text: every focus's name (scripted localisation resolved, per ideology where it differs; `{ROOT_NAME}`, `{ROOT_PLAIN}`, `{ROOT_DEF}`, `{ROOT_ADJ}` stand for the country's own names), each focus's description the same way, the search filters (priority, name), the icon shown for a focus whose icon is chosen by triggers |
 | `gfx/interface/focus/*.png`, `gfx/interface/focus/goals/*.png` | The focus screen's sprites (the tree and the detail window) and every focus icon (by GFX name) |
-| `common/hoi4_texts.json5` | HOI4 texts the game shows that the engine's localisation doesn't hold: screen labels, the effect templates (`EFFECT_*`), technology category and building names, and the tooltip texts focus scripts list (`custom_effect_tooltip`). HOI4's markup is kept (`§Y...§!` colours, `$FIELD\|format$` fields); `Hoi4Text` turns it into rich text |
+| `common/hoi4_event_texts.json5` | The texts events show (titles, descriptions, option names) by localisation key, resolved like the focus names; `{FROM_NAME}`, `{FROM_DEF}`... stand for the sender's names |
+| `gfx/interface/events/*.png`, `gfx/interface/events/pictures/*.png` | The event window's sprites and every event picture (by GFX name) |
+| `common/hoi4_texts.json5` | HOI4 texts the game shows that the engine's localisation doesn't hold: screen labels, the effect templates (`EFFECT_*`), technology category and building names, and the tooltip texts focus and event scripts list (`custom_effect_tooltip`). HOI4's markup is kept (`§Y...§!` colours, `$FIELD\|format$` fields); `Hoi4Text` turns it into rich text |
 | `common/hoi4_equipment.json5`, `hoi4_tank_designs.json5` | Equipment catalogue (with the variant upgrades and the countries' short names) and tank designs (chassis, modules, upgrades, AI designs, and the designer screen's names, experience costs and slot places) |
 | `common/hoi4_dlc.json5` | The DLC counted as not owned (everything after Expansion Pass 1; master list: `Tools/hoi4_dlc.py`), for the game's `has_dlc` |
 | `common/hoi4_static_modifiers.json5`, `hoi4_landmarks.json5` | Stability modifiers, landmark buildings |
@@ -84,6 +86,32 @@ Conventions:
 - **No state in Lua.** Flags, variables and anything else that must be saved go through methods into C# state. Scripts do no simulation arithmetic: they pass numbers to methods.
 - **Everything is translated, by shape.** The translator does not know what the game implements. A method the game lacks returns false and is noted once in the recording (`script` / `missing` in `notes.tsv`); that list is the work still owed in `Assets/Game/Scripts/Scripting/Hoi4Script*.cs`.
 
+Events (`Tools/hoi4_events.py`, `events/*.txt` to `common/events/*.lua`) use the same rules. Their functions take
+two scopes, the country that gets the event and the one that sent it, and HOI4's `FROM` is `from`:
+
+```lua
+event {
+  id = "germany.60",
+  kind = "country",
+  title = "germany.60.t",
+  desc = "germany.60.d",
+  picture = "GFX_report_event_german_troops",
+  triggered_only = true,
+  options = {
+    {
+      name = "germany.60.b",
+      ai = function(c, from) ... return w end,
+      effect = function(c, from)
+        country("ENG"):fire_event("germany.62", { hours = 2 })
+        c:add_opinion_modifier { target = "GER", modifier = "protest_action" }
+      end,
+    },
+  },
+}
+```
+
+A title, description or picture chosen by triggers is a list instead (`titles = { { text = key, when = function(c, from) ... end } }`).
+
 The generated files are meant to be readable and hand-editable, but the converter overwrites them: change the translator, or (once we write our own content) keep hand-written scripts in files the converter does not produce.
 
 ### PNG
@@ -113,5 +141,6 @@ Not input data: what the game writes while it runs, to `Recordings/<stamp>_<TAG>
 | `common/buildings`, `common/state_category` | inside `map/hoi4_state_data.json5` |
 | `history/units` (orders of battle) | `history/units/` |
 | `common/national_focus` | `common/focus/*.lua` |
+| `events` | `common/events/*.lua`, `common/hoi4_event_texts.json5` |
 | `interface/*.gui`, `*.gfx`, `gfx/**/*.dds` | `gfx/**/*.png` and layout `.json5` |
 | `localisation/english/*.yml` | `localisation/english/*.yml` (country, state and province names); other names are written into the JSON5 that uses them |

@@ -33,6 +33,7 @@ namespace Hoi4.Map
             public int Manpower;
             public string Owner = "";
             public List<string> Cores = new List<string>();
+            public bool Demilitarized;     // a demilitarized zone at the start (set_demilitarized_zone in its history)
             public Dictionary<string, int> Resources = new Dictionary<string, int>();
             public Dictionary<int, int> VictoryPoints = new Dictionary<int, int>();
             public double LocalSupplies;   // HOI4 local_supplies: base supply in the state's supply pool (x SUPPLY_BASE_MULT)
@@ -134,6 +135,7 @@ namespace Hoi4.Map
                         s.CenterY = (int)centre[1];
                     }
                     if (j["cores"] is JArray cores) foreach (var c in cores) s.Cores.Add((string)c);
+                    s.Demilitarized = (bool?)j["demilitarized"] ?? false;
                     Fill(j["resources"] as JObject, s.Resources);
                     if (j["vps"] is JObject vps) foreach (var v in vps.Properties()) s.VictoryPoints[int.Parse(v.Name)] = (int)v.Value;
                     Fill(j["buildings"] as JObject, s.Buildings);

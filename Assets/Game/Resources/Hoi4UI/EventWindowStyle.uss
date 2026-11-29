@@ -1,0 +1,78 @@
+/* HOI4's country event window (EventWindow in interface/eventwindow.gui). Prototype:
+   Tools/prototypes/events/render_event.py. Sizes are the gui's pixels. */
+
+.ev-layer {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    justify-content: center; align-items: center;    /* the window opens in the middle of the screen */
+}
+
+.ev-window {
+    width: 581px; display: none; flex-shrink: 0;
+}
+
+/* top_Window: the clipboard top, 121 high; the title at (14, 70), 551 wide, centred */
+/* the sections and the option buttons follow each other down the window (the theme's .spr places sprites
+   absolutely), and are never squashed on a short screen */
+.ev-top, .ev-mid, .ev-bottom, .ev-option { position: relative; flex-shrink: 0; }
+
+.ev-top {
+    width: 581px; height: 121px; --sprite: "gfx/interface/events/top.png";
+}
+.ev-title {
+    position: absolute; left: 14px; top: 70px; width: 551px; height: 32px; margin: 0; padding: 0;
+    font-size: 20px; color: rgb(24, 22, 20); -unity-text-align: middle-center; white-space: nowrap;
+}
+.ev-minimize {
+    position: absolute; left: 10px; top: 45px; width: 32px; height: 33px;
+    --sprite: "gfx/interface/events/minimize.png";
+}
+.ev-minimize:hover { -unity-background-image-tint-color: rgb(255, 240, 200); }
+
+/* midsection: GFX_event_report_tileable_midsection (borders 290 x 16) stretched to the description, at least 100 high */
+.ev-mid {
+    width: 580px; min-height: 100px; padding-bottom: 8px;
+    --sprite: "gfx/interface/events/mid.png";
+    -unity-slice-left: 290; -unity-slice-right: 290; -unity-slice-top: 16; -unity-slice-bottom: 16;
+}
+.ev-desc {
+    margin: -6px 0 0 31px; padding: 0; width: 512px;
+    font-size: 15px; color: rgb(24, 22, 20); white-space: normal; -unity-text-align: upper-left;
+}
+
+/* bottom_Window, 206 high: the picture at (5, 5), the paper clip at (-3, 35), the options from (215, -1) */
+.ev-bottom {
+    width: 581px; min-height: 206px; --sprite: "gfx/interface/events/bottom.png";
+}
+.ev-picture {
+    position: absolute; left: 5px; top: 5px; width: 210px; height: 176px;
+}
+.ev-clip {
+    position: absolute; left: -3px; top: 35px; width: 55px; height: 30px;
+    --sprite: "gfx/interface/events/clip.png";
+}
+.ev-options {
+    margin: -1px 0 0 215px; padding-bottom: 12px;
+}
+.ev-option {
+    width: 352px; height: 48px; margin-bottom: -1px; justify-content: center;
+    --sprite: "gfx/interface/events/option.png";
+}
+.ev-option:hover { -unity-background-image-tint-color: rgb(255, 236, 190); }
+.ev-option-name {
+    margin: 0 0 0 5px; padding: 0 4px; width: 340px; font-size: 16px; color: rgb(242, 240, 230);
+    white-space: normal; -unity-text-align: middle-center; text-shadow: 1px 1px 0 rgb(0, 0, 0);
+}
+
+/* minimised events: a tab under the top bar that brings the window back */
+.ev-restore {
+    position: absolute; top: 96px; left: 50%; translate: -50% 0; display: none;
+    padding: 4px 14px; background-color: rgba(28, 26, 22, 0.94); border-width: 1px; border-color: rgb(150, 130, 90);
+    color: rgb(234, 197, 34); font-size: 15px;
+}
+.ev-restore:hover { background-color: rgba(48, 44, 36, 0.96); }
+
+.ev-hover {
+    position: absolute; display: none; max-width: 360px; padding: 6px 9px;
+    background-color: rgba(16, 16, 14, 0.94); border-width: 1px; border-color: rgb(110, 100, 80);
+    color: rgb(242, 240, 230); font-size: 14px; white-space: normal;
+}

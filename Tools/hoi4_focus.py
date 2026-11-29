@@ -93,10 +93,11 @@ def method(recv, name):
 class Ctx:
     """The scopes of the script being translated: (Lua expression, kind), the root first."""
 
-    def __init__(self, stats):
+    def __init__(self, stats, sender=None):
         self.stack = [("c", "country")]
         self.stats = stats
         self.depth = 0     # nested functions, for parameter names that don't shadow
+        self.sender = sender   # FROM's Lua name in scripts that have one (events: "from"), else None
 
     @property
     def recv(self):
@@ -114,11 +115,13 @@ class Ctx:
             return self.recv
         if w == "PREV" and len(self.stack) > 1:
             return self.stack[-2][0]
+        if w == "FROM" and self.sender:
+            return self.sender
         return None
 
     def fresh(self, kind):
         base = {"country": "c", "state": "s"}.get(kind, "x")
-        used = {e for e, _ in self.stack}
+        used = {e for e, _ in self.stack} | ({self.sender} if self.sender else set())
         n = 2
         name = base if base not in used else f"{base}{n}"
         while name in used:
@@ -250,9 +253,11 @@ def plural(name):
 def scope_of(key, ctx):
     """The scope a key switches to: (Lua expression, kind), or None when the key is not a scope."""
     kl = key.lower()
-    word = ctx.scope_word(key) if key.upper() in ("ROOT", "THIS", "PREV") else None
+    word = ctx.scope_word(key) if key.upper() in ("ROOT", "THIS", "PREV", "FROM") else None
     if word:
-        kind = ctx.stack[0][1] if key.upper() == "ROOT" else ctx.kind if key.upper() == "THIS" else ctx.stack[-2][1]
+        u = key.upper()
+        kind = ("country" if u == "FROM" else ctx.stack[0][1] if u == "ROOT" else ctx.kind if u == "THIS"
+                else ctx.stack[-2][1])
         return word, kind
     if key.isdigit():
         return f"state({key})", "state"
@@ -525,27 +530,29 @@ def effect(k, op, v, ctx, ind):
 
 # ---- focuses ----------------------------------------------------------------------------------------------------------
 
-def function_field(name, body_lines, ind):
-    return [f"{ind}{name} = function(c)"] + body_lines + [f"{ind}end,"]
+def function_field(name, body_lines, ind, params="c"):
+    return [f"{ind}{name} = function({params})"] + body_lines + [f"{ind}end,"]
 
 
-def trigger_field(name, items, stats, ind):
-    ctx = Ctx(stats)
+def trigger_field(name, items, stats, ind, sender=None):
+    """A trigger function: function(c) (events: function(c, from), FROM being the sender)."""
+    ctx = Ctx(stats, sender)
+    params = "c, " + sender if sender else "c"
     node = combine("all", trig_list(items, ctx, True), True)
-    line = f"{ind}{name} = function(c) return {one_line(node)} end,"
+    line = f"{ind}{name} = function({params}) return {one_line(node)} end,"
     if len(line) <= WIDTH:
         return [line]
-    return function_field(name, [f"{ind}  return {fmt(node, ind + '  ', 7)}"], ind)
+    return function_field(name, [f"{ind}  return {fmt(node, ind + '  ', 7)}"], ind, params)
 
 
-def weight_field(name, items, stats, ind):
+def weight_field(name, items, stats, ind, sender=None):
     """ai_will_do and a tree's country block: base, factor or add first, then each modifier whose trigger holds."""
     base = get(items, "base", get(items, "factor", "1"))
     mods = [m for k, _, m in items if k == "modifier" and isinstance(m, list)]
     adds = [x for k, _, x in items if k == "add" and isinstance(x, str)]
     if not mods and not adds:
-        return [f"{ind}{name} = {lit(base, Ctx(stats))},"]
-    ctx = Ctx(stats)
+        return [f"{ind}{name} = {lit(base, Ctx(stats, sender))},"]
+    ctx = Ctx(stats, sender)
     lines = [f"{ind}  local w = {lit(base, ctx)}"] + [f"{ind}  w = w + {lit(a, ctx)}" for a in adds]
     for m in mods:
         change = " ".join(f"w = w {'*' if k == 'factor' else '+'} {lit(x, ctx)}" for k, _, x in m
@@ -558,7 +565,7 @@ def weight_field(name, items, stats, ind):
             lines += [f"{ind}  if {condition(rest, ctx, ind + '  ', 8)} then", f"{ind}    {change}", f"{ind}  end"]
         else:
             lines.append(f"{ind}  if {cond} then {change} end")
-    return function_field(name, lines + [f"{ind}  return w"], ind)
+    return function_field(name, lines + [f"{ind}  return w"], ind, "c, " + sender if sender else "c")
 
 
 def focus_lines(block, stats, ind="  "):

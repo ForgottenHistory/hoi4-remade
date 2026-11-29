@@ -1,0 +1,386 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using Core;
+using Core.Modding;
+using Hoi4.Scripts;
+using Scripting;
+using UnityEngine;
+
+namespace Hoi4.Events
+{
+    /// <summary>A text, picture or the like chosen by a trigger: the first whose When holds (no When: holds).</summary>
+    public readonly struct EventChoice
+    {
+        public readonly string Value;
+        public readonly ScriptFunctionRef When;
+        public EventChoice(string value, ScriptFunctionRef when) { Value = value; When = when; }
+    }
+
+    /// <summary>One option of an event.</summary>
+    public sealed class EventOption
+    {
+        public string Name;                    // localisation key
+        public ScriptFunctionRef Trigger;      // shown only when it holds (not valid: always)
+        public ScriptFunctionRef Ai;           // the AI's weight, when a function
+        public double AiBase = 1;              // and when a number
+        public ScriptFunctionRef Effect;
+        public bool OriginalRecipientOnly;
+    }
+
+    /// <summary>One event (an event { ... } of common/events/*.lua).</summary>
+    public sealed class EventDef
+    {
+        public int Index;                      // in load order: the same on every machine
+        public string Id;                      // germany.60
+        public string Kind;                    // country, news, state, unit_leader, operative_leader
+        public EventChoice[] Titles, Descs, Pictures;
+        public bool TriggeredOnly, FireOnlyOnce, Hidden, Major;
+        public ScriptFunctionRef Trigger, Immediate, MeanTime;
+        public EventOption[] Options = System.Array.Empty<EventOption>();
+    }
+
+    /// <summary>An event that happened to the player and waits for an answer.</summary>
+    public sealed class OpenEvent
+    {
+        public long Id;                        // unique in the game, for the command that answers it
+        public int Event;
+        public ushort Country, From;
+        public ulong Expires;                  // the tick it times out at (then its first option is taken)
+    }
+
+    /// <summary>
+    /// GAME: HOI4 events. The events are Lua scripts (common/events/*.lua, converted from events/ by
+    /// Tools/hoi4_events.py) run in the game's script world (Hoi4Script); each event { ... } call registers one.
+    /// Their functions take the country that gets the event and the one that sent it: function(c, from).
+    /// - Firing: c:fire_event(id, { days, hours, random_days, random_hours, random }) (HOI4's country_event) and
+    ///   c:news_event(...) queue the event for c, after the delay (the random parts picked deterministically). The
+    ///   sender (FROM) is the country whose effect fired it (Hoi4Script.EffectRoot).
+    /// - Happening (the hour it is due, in the simulation): an event already fired once with fire_only_once, or
+    ///   whose trigger does not hold, does not happen. Otherwise immediate runs, then the options whose trigger
+    ///   holds are offered: to the player in the event window (hidden events excepted), to the AI by ai_chance
+    ///   weights (a weight function asking what the game lacks reads it as false). An event with no option
+    ///   offered is over after immediate.
+    /// - The player's answer comes as ChooseEventOptionCommand. Unanswered after EVENT_TIMEOUT_DEFAULT (13) days,
+    ///   the first option offered is taken.
+    /// - Not modelled yet: events that happen on their own (mean_time_to_happen, checked every
+    ///   EVENT_PROCESS_OFFSET days), on_actions, major news shown to every country, state / unit leader /
+    ///   operative events (their scope is a state or a leader: they never fire), event targets.
+    /// - The player is the local player (single player): an event for another country is the AI's.
+    /// Changes come only through the hourly tick (Hoi4Simulation), effects and ChooseEventOptionCommand.
+    /// </summary>
+    public sealed class Hoi4Events : MonoBehaviour
+    {
+        const string EventDir = "common/events";
+        const string Channel = "game_events";
+        public const int TimeoutDays = 13;          // NDefines.NGame.EVENT_TIMEOUT_DEFAULT
+        const int FilesPerFrame = 8;
+        const int MaxPerHour = 500;                 // events happening in one hour: an event chain firing itself stops here
+
+        public static Hoi4Events Instance { get; private set; }
+        public bool IsReady { get; private set; }
+
+        /// <summary>The player's open events changed (one opened, answered or timed out).</summary>
+        public event System.Action OpenChanged;
+
+        struct Pending { public long Id; public int Event; public ushort Country, From; public ulong Due; }
+
+        GameState gameState;
+        readonly List<EventDef> events = new List<EventDef>();
+        readonly Dictionary<string, int> byId = new Dictionary<string, int>();
+        readonly List<Pending> queue = new List<Pending>();          // by (Due, Id)
+        readonly List<OpenEvent> open = new List<OpenEvent>();       // the player's, oldest first
+        readonly HashSet<int> firedOnce = new HashSet<int>();        // fire_only_once events that happened
+        readonly HashSet<string> unknown = new HashSet<string>();
+        long nextId = 1;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Spawn()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return; // not in other scenes (the engine's StarterKit scene)
+            var go = new GameObject("Hoi4Events");
+            DontDestroyOnLoad(go);
+            go.AddComponent<Hoi4Events>();
+        }
+
+        void Awake() => Instance = this;
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        IEnumerator Start()
+        {
+            // the focus system first: it makes the script world, and its trees load before the events
+            while (Hoi4.Focus.Hoi4Focus.Instance == null || !Hoi4.Focus.Hoi4Focus.Instance.IsReady) yield return null;
+            gameState = Engine.ArchonEngine.Instance.GameState;
+            var engine = Hoi4Script.Engine;
+            engine.SetFunction("event", (ref ScriptCall call) => Add(call.Table(0)));
+            ScriptMethods(Hoi4Script.CountryType);
+
+            string dir = DataFileResolver.Resolve(EventDir);
+            var files = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.lua") : System.Array.Empty<string>();
+            System.Array.Sort(files, System.StringComparer.Ordinal);     // the load order numbers the events
+            if (files.Length == 0)
+                ArchonLogger.LogWarning($"Hoi4Events: no {EventDir}/*.lua (run Tools/hoi4_convert.py); no events", Channel);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int failed = 0;
+            for (int i = 0; i < files.Length; i++)
+            {
+                if (!engine.RunFile(files[i])) failed++;
+                if (i % FilesPerFrame == FilesPerFrame - 1) yield return null;
+            }
+            IsReady = true;
+            ArchonLogger.Log($"Hoi4Events: {events.Count} events from {files.Length} files"
+                             + (failed > 0 ? $" ({failed} failed)" : "") + $", {watch.ElapsedMilliseconds} ms of loading", Channel);
+        }
+
+        // ---- reading ---------------------------------------------------------------------------------------
+
+        public EventDef Event(int index) => index >= 0 && index < events.Count ? events[index] : null;
+
+        public int Find(string id) => id != null && byId.TryGetValue(id, out int i) ? i : -1;
+
+        /// <summary>The player's open events, oldest first.</summary>
+        public IReadOnlyList<OpenEvent> Open => open;
+
+        public OpenEvent OpenById(long id)
+        {
+            foreach (var o in open) if (o.Id == id) return o;
+            return null;
+        }
+
+        /// <summary>The first of the choices whose When holds for the event's country and sender (the first one when
+        /// none holds); null when there are none.</summary>
+        public static string Choose(EventChoice[] choices, ushort country, ushort from)
+        {
+            if (choices == null || choices.Length == 0) return null;
+            foreach (var c in choices)
+                if (!c.When.IsValid || Hoi4Script.Test(c.When, country, from)) return c.Value;
+            return choices[0].Value;
+        }
+
+        /// <summary>The options offered to the country: those whose trigger holds (indices into Options).</summary>
+        public List<int> Offered(EventDef e, ushort country, ushort from)
+        {
+            var list = new List<int>();
+            for (int i = 0; i < e.Options.Length; i++)
+            {
+                var o = e.Options[i];
+                if (!o.Trigger.IsValid || Hoi4Script.Test(o.Trigger, country, from)) list.Add(i);
+            }
+            return list;
+        }
+
+        // ---- loading -------------------------------------------------------------------------------------
+
+        void Add(ScriptTable t)
+        {
+            string id = t.String("id");
+            if (!t.IsValid || string.IsNullOrEmpty(id)) return;
+            var e = new EventDef
+            {
+                Index = events.Count, Id = id, Kind = t.String("kind", "country"),
+                Titles = Choices(t, "title", "titles", "text"), Descs = Choices(t, "desc", "descs", "text"),
+                Pictures = Choices(t, "picture", "pictures", "picture"),
+                TriggeredOnly = t.Bool("triggered_only"), FireOnlyOnce = t.Bool("fire_only_once"),
+                Hidden = t.Bool("hidden"), Major = t.Bool("major"),
+                Trigger = t.Function("trigger"), Immediate = t.Function("immediate"), MeanTime = t.Function("mean_time_to_happen"),
+            };
+            var options = t.Table("options");
+            if (options.IsValid && options.Length > 0)
+            {
+                e.Options = new EventOption[options.Length];
+                for (int i = 0; i < options.Length; i++)
+                {
+                    var o = options[i + 1].Table;
+                    var opt = new EventOption
+                    {
+                        Name = o.String("name"), Trigger = o.Function("trigger"), Effect = o.Function("effect"),
+                        OriginalRecipientOnly = o.Bool("original_recipient_only"),
+                    };
+                    var ai = o["ai"];
+                    if (ai.Kind == ScriptValueKind.Function) opt.Ai = ai.Function;
+                    else opt.AiBase = ai.Number(1);
+                    e.Options[i] = opt;
+                }
+            }
+            byId[id] = e.Index;      // a later file's event of the same id wins, as in HOI4
+            events.Add(e);
+        }
+
+        static EventChoice[] Choices(ScriptTable t, string single, string plural, string valueKey)
+        {
+            string one = t.String(single);
+            if (one != null) return new[] { new EventChoice(one, default) };
+            var list = t.Table(plural);
+            if (!list.IsValid || list.Length == 0) return System.Array.Empty<EventChoice>();
+            var a = new List<EventChoice>(list.Length);
+            for (int i = 1; i <= list.Length; i++)
+            {
+                var c = list[i].Table;
+                if (c.IsValid && c.String(valueKey) != null) a.Add(new EventChoice(c.String(valueKey), c.Function("when")));
+            }
+            return a.ToArray();
+        }
+
+        // ---- firing --------------------------------------------------------------------------------------
+
+        /// <summary>Country methods: fire_event(id, { days, hours, random_days, random_hours, random }) and
+        /// news_event (the same; also the block form { id = ..., days = ... }). In describe mode a shown event is
+        /// listed as "country_event" with its index (HOI4's "Gets event '...'"), a hidden one not at all.</summary>
+        void ScriptMethods(ScriptType country)
+        {
+            ScriptFunction fire = (ref ScriptCall call) =>
+            {
+                string id = call.String(1);
+                var delay = call.Table(id != null ? 2 : 1);
+                if (id == null) id = delay.String("id");
+                if (Hoi4Script.IsDescribing)
+                {
+                    int index = Find(id);
+                    if (index >= 0 && !events[index].Hidden) Hoi4Script.DescribeCountryEffect(ref call, "country_event", index);
+                    return;
+                }
+                Fire(id, call.Self<CountryScope>().Id, Hoi4Script.EffectRoot, delay);
+            };
+            country.SetMethod("fire_event", fire);
+            country.SetMethod("news_event", fire);
+        }
+
+        /// <summary>Queue an event for a country, with HOI4's delay block (days, hours and their random parts).</summary>
+        public void Fire(string id, ushort country, ushort from, ScriptTable delay)
+        {
+            if (country == 0) return;
+            int index = Find(id);
+            if (index < 0)
+            {
+                if (id != null && unknown.Add(id))
+                    Core.Recording.SessionRecorder.Note("event", "unknown", country, 0, 0, 0, id);
+                return;
+            }
+            long serial = nextId++;
+            ulong hours = 0;
+            if (delay.IsValid)
+            {
+                uint seed = (uint)(serial * 7919 + index);
+                hours = (ulong)(delay.Number("days") * 24 + delay.Number("hours"));
+                int rd = (int)delay.Number("random_days"), rh = (int)(delay.Number("random_hours") + delay.Number("random"));
+                if (rd > 0) hours += (ulong)(Hoi4Script.Random(seed, rd + 1) * 24);
+                if (rh > 0) hours += (ulong)Hoi4Script.Random(seed + 1, rh + 1);
+            }
+            var p = new Pending { Id = serial, Event = index, Country = country, From = from, Due = gameState.Time.CurrentTick + hours };
+            int at = queue.Count;
+            while (at > 0 && (queue[at - 1].Due > p.Due)) at--;
+            queue.Insert(at, p);
+            Core.Recording.SessionRecorder.Note("event", "fired", country, 0, 0, from, $"{id} in {hours} h");
+        }
+
+        // ---- the simulation ------------------------------------------------------------------------------
+
+        /// <summary>The hour's due events happen; the player's unanswered events time out.</summary>
+        public void SimulateHour()
+        {
+            if (!IsReady) return;
+            ulong now = gameState.Time.CurrentTick;
+            int done = 0;
+            while (queue.Count > 0 && queue[0].Due <= now && done++ < MaxPerHour)
+            {
+                var p = queue[0];
+                queue.RemoveAt(0);
+                Happen(p);
+            }
+            for (int i = open.Count - 1; i >= 0; i--)
+            {
+                var o = open[i];
+                if (o.Expires > now) continue;
+                var offered = Offered(events[o.Event], o.Country, o.From);
+                open.RemoveAt(i);
+                if (offered.Count > 0) Answer(events[o.Event], offered[0], o.Country, o.From, "timeout");
+                OpenChanged?.Invoke();
+            }
+        }
+
+        void Happen(Pending p)
+        {
+            var e = events[p.Event];
+            if (e.FireOnlyOnce && firedOnce.Contains(e.Index)) return;
+            if (!Hoi4Script.Test(e.Trigger, p.Country, p.From))
+            {
+                Core.Recording.SessionRecorder.Note("event", "trigger_failed", p.Country, 0, 0, p.From, e.Id);
+                return;
+            }
+            if (e.FireOnlyOnce) firedOnce.Add(e.Index);
+            Hoi4Script.RunEffect(e.Immediate, p.Country, p.From, e.Index * 16);
+            var offered = Offered(e, p.Country, p.From);
+            Core.Recording.SessionRecorder.Note("event", "happened", p.Country, 0, 0, p.From, $"{e.Id}, {offered.Count} options");
+            if (offered.Count == 0) return;
+            if (p.Country == Player && !e.Hidden)
+            {
+                open.Add(new OpenEvent
+                {
+                    Id = p.Id, Event = e.Index, Country = p.Country, From = p.From,
+                    Expires = gameState.Time.CurrentTick + (ulong)(TimeoutDays * 24),
+                });
+                OpenChanged?.Invoke();
+                return;
+            }
+            Answer(e, AiPick(e, offered, p), p.Country, p.From, "ai");
+        }
+
+        /// <summary>The AI's option: at random by ai_chance weights (1 when none; 0 or less never), seeded by the
+        /// event's firing; the first offered when every weight is 0.</summary>
+        int AiPick(EventDef e, List<int> offered, Pending p)
+        {
+            double total = 0;
+            var weights = new double[offered.Count];
+            for (int i = 0; i < offered.Count; i++)
+            {
+                var o = e.Options[offered[i]];
+                double w = o.Ai.IsValid ? Hoi4Script.Number(o.Ai, p.Country, p.From, 1) : o.AiBase;
+                weights[i] = w > 0 ? w : 0;
+                total += weights[i];
+            }
+            if (total <= 0) return offered[0];
+            double roll = Hoi4Script.Random((uint)(p.Id * 31 + p.Country), 1 << 20) / (double)(1 << 20) * total;
+            for (int i = 0; i < offered.Count; i++)
+            {
+                roll -= weights[i];
+                if (roll < 0) return offered[i];
+            }
+            return offered[offered.Count - 1];
+        }
+
+        void Answer(EventDef e, int option, ushort country, ushort from, string how)
+        {
+            Core.Recording.SessionRecorder.Note("event", how, country, 0, 0, from, $"{e.Id}: option {option + 1} ({e.Options[option].Name})");
+            Hoi4Script.RunEffect(e.Options[option].Effect, country, from, e.Index * 16 + option + 1);
+        }
+
+        /// <summary>For ChooseEventOptionCommand.</summary>
+        internal bool CanChoose(long openId, ushort country, int option)
+        {
+            var o = OpenById(openId);
+            return o != null && o.Country == country && Offered(events[o.Event], o.Country, o.From).Contains(option);
+        }
+
+        internal void Choose(long openId, int option)
+        {
+            var o = OpenById(openId);
+            if (o == null) return;
+            open.Remove(o);
+            Answer(events[o.Event], option, o.Country, o.From, "chosen");
+            OpenChanged?.Invoke();
+        }
+
+        static ushort Player
+        {
+            get
+            {
+                var player = StarterKit.Initializer.Instance?.PlayerState;
+                return player != null && player.HasPlayerCountry ? player.PlayerCountryId : (ushort)0;
+            }
+        }
+    }
+}
