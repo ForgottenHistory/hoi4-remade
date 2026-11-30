@@ -21,17 +21,15 @@ namespace Hoi4.Scripts
     ///   + military + dockyards) and each kind alone, num_of_controlled_states, amount_research_slots,
     ///   original_research_slots.
     /// - Diplomacy: has_war, has_war_with, has_war_together_with (a shared enemy), has_war_with_major,
-    ///   is_in_faction (has an ally), is_in_faction_with, is_ally_with, is_faction_leader (a stand-in: the member
-    ///   with the most factories), is_neighbor_of, has_non_aggression_pact_with, has_guaranteed, is_guaranteed_by,
-    ///   gives_military_access_to, has_military_access_to; is_subject, is_puppet, is_subject_of, is_puppet_of,
-    ///   has_subject and num_subjects answer for a world without subjects.
-    /// - Standing: is_major (as the research AI counts majors), is_ai, surrender_progress, has_capitulated
-    ///   (surrender progress at 100%), has_manpower.
+    ///   is_ally_with (a faction member or subject), is_neighbor_of, has_non_aggression_pact_with, has_guaranteed,
+    ///   is_guaranteed_by, gives_military_access_to, has_military_access_to. Factions, subjects, war goals, the
+    ///   kinds of war and opinion: Hoi4Script.Diplomacy.cs.
+    /// - Standing: is_major (as the research AI counts majors), is_ai, surrender_progress, has_manpower.
     /// - Land: owns_state, controls_state (most of its provinces), has_full_control_of_state (every province),
     ///   controls_province; core states through any_/all_/random_core_state and core_states().
     /// - Its states and other countries, with a filter function: any_ / all_ owned_state, controlled_state,
     ///   neighbor_country, other_country, enemy_country, allied_country.
-    /// Scopes and lists: capital() (a state), overlord() and faction_leader() (no country: neither exists yet), owned_states(), controlled_states(), neighbor_countries(),
+    /// Scopes and lists: capital() (a state), owned_states(), controlled_states(), neighbor_countries(),
     /// other_countries(), enemy_countries(), allied_countries(); random_owned_state, random_controlled_state,
     /// random_owned_controlled_state, random_neighbor_country, random_other_country (one passing the filter, or nil).
     /// Effects: add_popularity, set_politics (the ruling party), add_threat, add_named_threat, add_political_power, add_stability, add_war_support, add_army_experience (and navy, air: stored
@@ -120,29 +118,11 @@ namespace Hoi4.Scripts
                 ushort other = CountryArg(ref call, 1).Id;
                 call.Return(diplomacy != null && other != 0 && diplomacy.IsAtWar(call.Self<CountryScope>().Id, other));
             });
-            t.SetMethod("is_in_faction", (ref ScriptCall call) =>
-            {
-                var diplomacy = gameState.Diplomacy;
-                call.Return((diplomacy != null && diplomacy.GetAllies(call.Self<CountryScope>().Id).Count > 0) == call.Bool(1));
-            });
-            t.SetMethod("is_in_faction_with", (ref ScriptCall call) =>
-            {
-                var diplomacy = gameState.Diplomacy;
-                ushort id = call.Self<CountryScope>().Id, other = CountryArg(ref call, 1).Id;
-                call.Return(id != 0 && other != 0 && (id == other || (diplomacy != null && diplomacy.AreAllied(id, other))));
-            });
-            t.SetMethod("is_subject", (ref ScriptCall call) => call.Return(!call.Bool(1)));     // no subjects in the game
-            t.SetMethod("is_puppet", (ref ScriptCall call) => call.Return(!call.Bool(1)));
-            t.SetMethod("is_subject_of", (ref ScriptCall call) => call.Return(false));
-            t.SetMethod("is_puppet_of", (ref ScriptCall call) => call.Return(false));
-            t.SetMethod("has_subject", (ref ScriptCall call) => call.Return(false));
-            t.SetMethod("num_subjects", (ref ScriptCall call) => call.Return(Compare(ref call, 1, 0)));
             t.SetMethod("is_ally_with", (ref ScriptCall call) =>
             {
                 ushort id = call.Self<CountryScope>().Id, other = CountryArg(ref call, 1).Id;
                 call.Return(id != 0 && other != 0 && id != other && gameState.Diplomacy != null && gameState.Diplomacy.AreAllied(id, other));
             });
-            t.SetMethod("is_faction_leader", (ref ScriptCall call) => call.Return(FactionLeader(call.Self<CountryScope>().Id) == call.Bool(1)));
             t.SetMethod("is_neighbor_of", (ref ScriptCall call) =>
                 call.Return(Neighbours(call.Self<CountryScope>().Id).Contains(CountryArg(ref call, 1))));
             t.SetMethod("has_non_aggression_pact_with", (ref ScriptCall call) => call.Return(Pact(ref call, (d, a, b) => d.HasNonAggressionPact(a, b))));
@@ -176,7 +156,6 @@ namespace Hoi4.Scripts
                 call.Return(!human == call.Bool(1));
             });
             t.SetMethod("surrender_progress", (ref ScriptCall call) => call.Return(Compare(ref call, 1, Surrender(call.Self<CountryScope>().Id))));
-            t.SetMethod("has_capitulated", (ref ScriptCall call) => call.Return((Surrender(call.Self<CountryScope>().Id) >= 1) == call.Bool(1)));
             t.SetMethod("has_manpower", (ref ScriptCall call) =>
             {
                 var pools = Hoi4Manpower.Instance;
@@ -208,8 +187,6 @@ namespace Hoi4.Scripts
             // ---- its states and other countries
             t.SetMethod("capital", (ref ScriptCall call) =>
                 call.Return(StateOrNone(Hoi4Regions.State(Hoi4Regions.Capital(call.Self<CountryScope>().Tag)))));
-            t.SetMethod("overlord", (ref ScriptCall call) => call.Return(noCountry));          // no subjects in the game
-            t.SetMethod("faction_leader", (ref ScriptCall call) => call.Return(noCountry));    // alliances have no leader yet
             Iterators(t, "owned_state", id => OwnedStates(id));
             Iterators(t, "controlled_state", id => ControlledStates(id));
             Iterators(t, "owned_controlled_state", OwnedAndControlled);
@@ -342,24 +319,6 @@ namespace Hoi4.Scripts
         {
             ushort id = call.Self<CountryScope>().Id, other = CountryArg(ref call, 1).Id;
             return id != 0 && other != 0 && gameState.Diplomacy != null && ask(gameState.Diplomacy, id, other);
-        }
-
-        /// <summary>Alliances have no leader. A stand-in: of a country and its allies (and theirs), the one with the
-        /// most factories leads (the lowest id on a tie). A country with no ally leads nothing.</summary>
-        static bool FactionLeader(ushort country)
-        {
-            var diplomacy = gameState.Diplomacy;
-            if (diplomacy == null || country == 0) return false;
-            var members = diplomacy.GetAlliesRecursive(country);
-            members.Remove(country);
-            if (members.Count == 0) return false;
-            int own = Civilian(country) + Military(country);
-            foreach (ushort m in members)
-            {
-                int theirs = Civilian(m) + Military(m);
-                if (theirs > own || (theirs == own && m < country)) return false;
-            }
-            return true;
         }
 
         static double Surrender(ushort country)

@@ -16,6 +16,8 @@ Shader "Hoi4/MoveArrow"
         _ProgressColor ("Travelled Color", Color) = (1, 0.95, 0.78, 1)
         _AttackColor ("Attack Color", Color) = (0.78, 0.12, 0.1, 1)
         _AttackProgressColor ("Attack Travelled Color", Color) = (1, 0.55, 0.5, 1)
+        _RetreatColor ("Retreat Color", Color) = (0.45, 0.45, 0.45, 1)
+        _RetreatProgressColor ("Retreat Travelled Color", Color) = (0.78, 0.78, 0.78, 1)
         _ArrowParams ("Body uv scale, anim speed, root fade, lift", Vector) = (0.4, 0.1, 0.04, 0.05)
         _StripeStrength ("Moving stripe strength", Range(0, 1)) = 0.08
     }
@@ -61,6 +63,8 @@ Shader "Hoi4/MoveArrow"
                 float4 _ProgressColor;
                 float4 _AttackColor;
                 float4 _AttackProgressColor;
+                float4 _RetreatColor;
+                float4 _RetreatProgressColor;
                 float4 _ArrowParams;
                 float _StripeStrength;
             CBUFFER_END
@@ -70,7 +74,7 @@ Shader "Hoi4/MoveArrow"
                 float3 positionOS : POSITION; // world xz on the map plane (y ignored)
                 float2 uv : TEXCOORD0;        // x: body = tiles along the arrow, head = 0..1 over the head; y: 0..1 across
                 float2 info : TEXCOORD1;      // x: 1 = head, y: position along the arrow 0..1
-                float2 fill : TEXCOORD2;      // x: travelled fraction of the arrow (0..1)
+                float2 fill : TEXCOORD2;      // x: travelled fraction of the arrow (0..1), y: kind (0 move, 1 attack, 2 retreat)
                 float2 center : TEXCOORD3;    // centre-line xz of this cross-section
             };
 
@@ -80,7 +84,7 @@ Shader "Hoi4/MoveArrow"
                 float2 uv : TEXCOORD0;
                 float2 info : TEXCOORD1;
                 float fill : TEXCOORD2;
-                float attack : TEXCOORD3;
+                float kind : TEXCOORD3;
             };
 
             float TerrainHeight(float3 posWS)
@@ -102,7 +106,7 @@ Shader "Hoi4/MoveArrow"
                 output.uv = input.uv;
                 output.info = input.info;
                 output.fill = input.fill.x;
-                output.attack = input.fill.y;
+                output.kind = input.fill.y;
                 return output;
             }
 
@@ -131,11 +135,13 @@ Shader "Hoi4/MoveArrow"
                 // Travelled part (toward the next province) in the light colour, soft edge
                 float travelled = 1.0 - smoothstep(input.fill - 0.004, input.fill + 0.004, input.info.y);
                 travelled *= step(1e-4, input.fill);
-                float3 baseC = lerp(_ArrowColor.rgb, _AttackColor.rgb, input.attack);
-                float3 doneC = lerp(_ProgressColor.rgb, _AttackProgressColor.rgb, input.attack);
+                // kind: 0 move, 1 attack, 2 retreat (grey, like HOI4: no saturation boost)
+                float attack = saturate(input.kind), retreat = saturate(input.kind - 1.0);
+                float3 baseC = lerp(lerp(_ArrowColor.rgb, _AttackColor.rgb, attack), _RetreatColor.rgb, retreat);
+                float3 doneC = lerp(lerp(_ProgressColor.rgb, _AttackProgressColor.rgb, attack), _RetreatProgressColor.rgb, retreat);
                 float3 c = lerp(baseC, doneC, travelled);
                 float grey = dot(c, float3(0.299, 0.587, 0.114));
-                c = saturate(lerp(grey.xxx, c, 1.5));
+                c = saturate(lerp(grey.xxx, c, lerp(1.5, 1.0, retreat)));
                 float3 rgb = saturate(pattern.rgb * c * 1.4) * (1.0 - _StripeStrength * stripe);
                 return half4(rgb, coverage * _ArrowColor.a);
             }

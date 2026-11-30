@@ -22,8 +22,11 @@ namespace Hoi4.War
     /// - Surrender progress: the share of a country's victory points held by enemies, over the surrender limit
     ///   (BASE_SURRENDER_LIMIT 0.8). Without victory points, provinces count instead.
     /// - Capitulation at 100%, once the war is 7 days old (DAYS_OF_WAR_BEFORE_SURRENDER): the loser's divisions
-    ///   disband, and a peace conference opens among everyone at war with it (Hoi4PeaceConference). With the player
-    ///   among the winners the game pauses for the conference screen; otherwise the AI decides it at once.
+    ///   disband and its land comes under the enemy it capitulates to. If a major on its side fights on
+    ///   (Hoi4Diplomacy.SideFightsOn), that's all for now: it stays in the war, occupied. Otherwise a peace conference
+    ///   opens among everyone at war with it (Hoi4PeaceConference), and the allies it fought beside that had
+    ///   capitulated get theirs too, one after another. With the player among the winners the game pauses for the
+    ///   conference screen; otherwise the AI decides it at once.
     /// Daily from Hoi4Simulation, countries and wars in id order: the same on every machine.
     /// </summary>
     public sealed class Hoi4War : MonoBehaviour
@@ -43,6 +46,8 @@ namespace Hoi4.War
         readonly Dictionary<(ushort country, ushort enemy), FP> points = new Dictionary<(ushort, ushort), FP>();
         readonly Dictionary<(ushort, ushort), int> warStart = new Dictionary<(ushort, ushort), int>(); // (low id, high id) -> day
         readonly Dictionary<ushort, int> victoryPoints = new Dictionary<ushort, int>();
+        // capitulated countries whose conference is still to come (their side lost), in order
+        readonly List<ushort> pendingConferences = new List<ushort>();
         int day;
 
         /// <summary>The player's conference, open while the conference screen shows.</summary>
@@ -208,10 +213,21 @@ namespace Hoi4.War
             foreach (var key in new List<(ushort, ushort)>(warStart.Keys))
                 if (!current.Contains(key)) { warStart.Remove(key); points.Remove((key.Item1, key.Item2)); points.Remove((key.Item2, key.Item1)); }
 
+            // conferences of sides that lost, one a day at most while the player's is open
+            while (pendingConferences.Count > 0)
+            {
+                ushort loser = pendingConferences[0];
+                pendingConferences.RemoveAt(0);
+                if (!gameState.Diplomacy.IsAtWar(loser)) continue;
+                OpenConference(loser);
+                if (Conference != null) return;
+            }
+
             var atWar = new SortedSet<ushort>();
             foreach (var (a, b) in current) { atWar.Add(a); atWar.Add(b); }
             foreach (ushort c in atWar)
             {
+                if (Hoi4.Diplomacy.Hoi4Diplomacy.HasCapitulated(c)) continue; // already down, waiting for its side
                 if (SurrenderProgress(c) < FP.One) continue;
                 bool oldEnough = false;
                 foreach (var kv in warStart)
@@ -233,6 +249,50 @@ namespace Hoi4.War
             winners.Sort();
             if (winners.Count == 0) return;
 
+            CapitulateArmy(loser, winners);
+            var diplomacy = Hoi4.Diplomacy.Hoi4Diplomacy.IsReady;
+            if (diplomacy && Hoi4.Diplomacy.Hoi4Diplomacy.SideFightsOn(loser))
+            {
+                // a major beside it fights on: no peace yet, it waits occupied in the war
+                Hoi4.Diplomacy.Hoi4Diplomacy.MarkCapitulated(loser);
+                Core.Recording.SessionRecorder.Note("war", "capitulated", loser, 0, 0, 0,
+                    $"its side fights on ({string.Join(" ", Hoi4.Diplomacy.Hoi4Diplomacy.FightingAllies(loser).ConvertAll(Hoi4.Diplomacy.Hoi4Diplomacy.Tag))}): no conference yet");
+                return;
+            }
+            // its side has lost: the allies that capitulated before it, and those left without a major to fight beside,
+            // get their conferences after its own
+            if (diplomacy)
+                foreach (ushort ally in SideMembers(loser))
+                {
+                    if (ally == loser || pendingConferences.Contains(ally)) continue;
+                    if (!Hoi4.Diplomacy.Hoi4Diplomacy.HasCapitulated(ally) && Hoi4.Diplomacy.Hoi4Diplomacy.SideFightsOn(ally)) continue;
+                    if (!Hoi4.Diplomacy.Hoi4Diplomacy.HasCapitulated(ally))
+                    {
+                        if (Hoi4.Diplomacy.Hoi4Diplomacy.IsMajor(ally) || !Hoi4.Diplomacy.Hoi4Diplomacy.Exists(ally)) continue;
+                        // a minor left on a side whose majors are all down surrenders too
+                        var enemies = gameState.Diplomacy.GetEnemies(ally);
+                        enemies.Sort();
+                        CapitulateArmy(ally, enemies);
+                        Hoi4.Diplomacy.Hoi4Diplomacy.MarkCapitulated(ally);
+                    }
+                    pendingConferences.Add(ally);
+                }
+            OpenConference(loser);
+        }
+
+        /// <summary>The countries on the loser's side of its wars, in id order.</summary>
+        List<ushort> SideMembers(ushort loser)
+        {
+            var set = new SortedSet<ushort>();
+            foreach (var w in Hoi4.Diplomacy.Hoi4Diplomacy.WarsOf(loser))
+                foreach (ushort m in w.SideOf(loser)) set.Add(m);
+            return new List<ushort>(set);
+        }
+
+        /// <summary>A capitulation: the army disbands and the land comes under the enemy it capitulates to.</summary>
+        void CapitulateArmy(ushort loser, List<ushort> winners)
+        {
+            if (winners.Count == 0) return;
             // Its army is gone
             var divisions = Hoi4Divisions.Instance;
             var units = gameState.Units.GetCountryUnits(loser);
@@ -256,9 +316,19 @@ namespace Hoi4.War
                     if (!winners.Contains(c)) provinceSystem.SetProvinceController(p, recipient);
                 }
 
+            Core.Recording.SessionRecorder.Note("war", "capitulated", loser, 0, 0, recipient,
+                $"{units.Count} divisions disbanded, land to {gameState.Countries.GetCountryTag(recipient)}");
+        }
+
+        /// <summary>The peace conference about a loser, among everyone at war with it.</summary>
+        void OpenConference(ushort loser)
+        {
+            var winners = new List<ushort>(gameState.Diplomacy.GetEnemies(loser));
+            winners.Sort();
+            if (winners.Count == 0) return;
+            var participation = Participation(loser, winners);
             var conference = new Hoi4PeaceConference(gameState, loser, participation);
-            Core.Recording.SessionRecorder.Note("war", "capitulated", loser, 0, 0, 0,
-                $"{units.Count} divisions disbanded; conference: {conference.Describe()}");
+            Core.Recording.SessionRecorder.Note("war", "conference", loser, 0, 0, 0, conference.Describe());
             ushort player = Player;
             if (player != 0 && winners.Contains(player))
             {

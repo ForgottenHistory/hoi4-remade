@@ -1,0 +1,152 @@
+# Diplomacy
+
+HOI4's diplomacy as game mechanics: wars with sides and war goals, justification, factions, subjects, guarantees,
+pacts, access and opinion. The functionality comes first; the diplomacy screen's UI comes later, and until then
+everything is reachable through commands, scripts and the AI.
+
+## Where things live
+
+- **Engine** (`Core.Diplomacy`): wars as country pairs, alliances, non-aggression pacts, guarantees, military access.
+  Movement, combat, supply, ports and the war AI all ask the engine, so they keep working unchanged.
+- **Game** (`Assets/Game/Scripts/Diplomacy/`, namespace `Hoi4.Diplomacy`): HOI4's policy on top.
+  - A **war** (`Hoi4Wars`) has two sides, each with a leader, and war goals. Every attacker is put at engine war with
+    every defender; a pair stays at engine war while any war still has them on opposite sides.
+  - A **faction** (`Hoi4Factions`) has a name, a leader and members. Members are engine allies of each other, which
+    gives them military access, shared ports and "friendly" in combat.
+  - A **subject** (`Hoi4Subjects`) has an overlord and an autonomy level (`autonomy_colony`, `autonomy_dominion`...).
+    Overlord and subject are engine allies, and the subject follows its overlord into wars and its faction.
+  - **Opinion** (`Hoi4Opinion`) is one-way, as in HOI4 (A's opinion of B), so it is kept in the game. The engine's
+    opinion is one shared value per pair.
+  - **War goals** (`Hoi4WarGoals`): justification in progress and goals held, with expiry.
+- **Data**: the converter writes `common/hoi4_diplomacy.json5` (see `Docs/data-formats.md`): the 1936 start from
+  `history/countries` and the rules from `common/ideologies`, `common/wargoals`, `common/autonomous_states`,
+  `common/opinion_modifiers` and `common/factions/templates`.
+
+## Rules (with sources)
+
+### Justifying a war goal
+Measured against the reference workspace's `meme_ger` recording (the daily country blocks' `timed_wargoal`):
+
+- Days = (`generate_base_cost` + `generate_per_state_cost` x states) of the war goal type (take_state: 200 + 50 a
+  state) x (1 + `justify_war_goal_time` modifier) x (1 + `WARGOAL_WORLD_TENSION_REDUCTION` (-0.5) x tension), rounded
+  to 5 days, at least 10 (`MIN_WARGOAL_JUSTIFY_COST` 2 PP). Check: Germany on the Sudetenland in August 1936,
+  1 state at about 8% tension: 250 x 0.96 = 240 days, as recorded (`total_cost=240`, `daily_cost=1`).
+- Cost: days x `BASE_GENERATE_WARGOAL_DAILY_PP` (0.2) political power, paid up front (`pay_upfront=yes`). Check:
+  Germany's political power fell by 42 for a 210-day justification (January 1938) and by exactly 5.0 for a 25-day
+  one (September 1939).
+- Not measured: `WARGOAL_PER_JUSTIFY_AND_WAR_COST_FACTOR` (1.5 "per nation at war with or justifying against") and
+  `WARGOAL_VERSUS_MAJOR_AT_WAR_REDUCTION`. The 1941 justifications (15 and 65 days at once) say a second one costs
+  more, but not how; they are left out until measured.
+- Allowed when world tension is at least the country's `generate_wargoal_tension` (ideology base: democratic 1.0,
+  neutrality 0.5, others none; plus its modifiers), the target is not an ally, faction member or subject, there is
+  no non-aggression pact with it or its faction leader, and the ideology allows it (democracies may not justify on
+  democracies: `can_declare_war_on_same_ideology = no`).
+- Tension: the goal type's `threat` builds up while justifying (`WARGOAL_THREAT_MAX_TIME_RATIO` 1: full at the end).
+- A justified goal expires after the type's `expire` months unless used.
+
+### Declaring war
+- Needs a war goal on the target (scripts' `declare_war_on` brings its own).
+- Tension: `TENSION_CB_WAR` (10) with a justified goal, `TENSION_NO_CB_WAR` (14) without, x the ideology's
+  `war_impact_on_world_tension`, x the defender's size and the time scale (`Hoi4WorldTension`).
+- Who joins: the defender's subjects and faction (automatically), its guarantors (automatically, unless they also
+  guarantee or are allied with the attacker), the attacker's subjects. The attacker's faction members get a call to
+  arms; an AI accepts by the rules below, the player answers with a command. Joining the attacker's side adds
+  `TENSION_JOIN_ATTACKER` (2).
+
+### Factions
+- Creating one needs the country rule (faction leaders at the start, focus effects); the name from a template or the
+  ideology's generic names.
+- Joining: world tension at least the country's `join_faction_tension` (democratic 0.8, neutrality 0.4, fascist and
+  communist none), capped at 0.5 (`JOIN_FACTION_LIMIT_CHANGE_AT_WAR`) in a defensive war. Adds `TENSION_FACTION_JOIN`
+  (4) x the ideology's `faction_impact_on_world_tension`.
+- Leaving is not allowed while at war alongside other members. A kicked country can't rejoin for 90 days.
+- If the leader leaves or is annexed, the largest remaining member (most factories) leads.
+
+### Surrender with allies
+- A country whose side still has a major fighting capitulates (its army disbands) but gets no peace conference: its
+  land stays occupied and it stays in the war. When every major of its side has capitulated (or the side has no
+  major left), the rest of the side capitulates too and the conferences follow, one loser at a time.
+
+### Guarantees, pacts, access
+- Guarantee: `GUARANTEE_COST` (15) x (1 + the number it already guarantees) PP; world tension at least
+  `guarantee_tension` (democratic 0.25, neutrality 0.4). Adds `TENSION_GUARANTEE` (-5) for a democracy.
+- Non-aggression pact: 48 months, unbreakable for the first 12 (`NAP_*`).
+- Military access: asked or offered; faction members and subjects have it already.
+
+### AI answers
+From `NDefines.NAI.DIPLOMACY_*` where they exist, otherwise simple rules (`Hoi4Diplomacy.AiAccepts`). Recorded as
+`diplomacy` notes (`SessionRecorder.Note`), like every other diplomatic change.
+- Faction invitations and requests: a different ideology -60 (a neutral country -50 instead), a major of the same
+  ideology +10, (world tension % - the tension the faction leader caused) x 0.2, -50 for a faction at war in wars it
+  doesn't share, +20 when the player asks, its opinion of the asker, +30 in a defensive war; yes above 0.
+- Calls to arms: yes, unless it has a pact with, guarantees or is the overlord of someone on the other side.
+- Non-aggression pacts: no war goal or justification on the asker, and opinion of it at least -25.
+- Military access: the same ideology or opinion at least 25, and no war goal on it; offered access at opinion 0.
+- The player's own answers wait in `Hoi4Diplomacy.Requests` (answered with `AnswerRequestCommand`; they lapse after
+  30 days).
+
+### Justification tension
+- A justification builds up `WARGOAL_JUSTIFY_TENSION_FROM_PRODUCTION` (30) x the target's size (its factories over
+  the second largest country's, 0.05..1, as for war declarations) x the time scale, over its days. Inferred: Germany's
+  Sudetenland justification in August 1936 carried `threat=10.70836`, which this gives if Czechoslovakia had about a
+  third of the second largest country's factories. Not checked against a second case.
+- The war goal type's own `threat` (take_state 2, take_core_state 0.1...) is read but not used yet.
+
+### Not modelled yet
+- HOI4's built-in opinion (same ideology, faction members) and trust; country leader traits' tension modifiers
+  (`generate_wargoal_tension` from traits: only ideas and the ideology count).
+- `release_puppet` (releasing a country from one's cores), `transfer_troops` on annexation (the divisions disband),
+  faction rules, initiative and goals; kicking new members has no 90-day wait.
+
+## Plan
+
+### Data
+- [x] Converter: `common/hoi4_diplomacy.json5` with the 1936 start and the rules; checked against the start rows of
+  `diplomacy.tsv` in the reference recordings (factions, puppets, guarantees, Italy and Ethiopia)
+- [x] `Docs/data-formats.md` row
+
+### State
+- [x] Load the data; factions, subjects, guarantees, pacts, access and the Italian-Ethiopian war at the start
+- [x] Wars with sides, joining, leaving; engine pairs follow
+- [x] War goals: justification, expiry, the goal held
+- [x] Factions: create, join, leave, kick, dismantle, leader succession; the political screen's faction name from it
+- [x] Subjects: puppet, release, annex, autonomy level; follow the overlord into wars
+- [x] Opinion: modifiers by type, decay, timed ones, `has_opinion`
+- [x] Tension: war declarations by war goal and ideology, faction joins, joining attackers, guarantees, justification
+
+### Commands (the player and the AI use the same ones)
+- [x] Justify a war goal, cancel it
+- [x] Declare war (needs a goal)
+- [x] Create faction, invite, ask to join, leave, kick
+- [x] Call to arms, answer it
+- [x] Guarantee, revoke
+- [x] Non-aggression pact, military access (ask, offer)
+- [x] Answer a request sent to the player
+
+### War and peace
+- [x] Capitulation with allies (above); a lost leader passes the side's lead on
+- [x] `Hoi4AiWars` (the F8 stress test) declares through the new command
+- [x] The diplomacy panel's Declare War goes through the command
+
+### Scripts (`Hoi4Script`)
+- [x] Effects: `declare_war_on`, `create_wargoal`, `remove_wargoal`, `add_to_war`, `white_peace`, `create_faction`,
+  `create_faction_from_template`, `add_to_faction`, `remove_from_faction`, `leave_faction`, `dismantle_faction`,
+  `set_faction_name`, `set_faction_leader`, `puppet`, `set_autonomy`, `end_puppet`, `release_puppet`,
+  `annex_country`, `give_guarantee`, `give_military_access`, `diplomatic_relation`, `add_opinion_modifier`,
+  `reverse_add_opinion_modifier`, `remove_opinion_modifier`
+- [x] Triggers: `is_in_faction`, `is_in_faction_with`, `is_faction_leader`, `faction_leader()`, `num_faction_members`,
+  `has_faction_template`, subjects (`is_subject`, `is_puppet`, `is_subject_of`, `is_puppet_of`, `has_subject`,
+  `num_subjects`, `overlord()`, `has_autonomy_state`), `has_wargoal_against`, `is_justifying_wargoal_against`,
+  `has_defensive_war`, `has_offensive_war`, `has_defensive_war_with`, `has_offensive_war_with`, `has_opinion`,
+  `has_opinion_modifier`
+- [x] Effect texts for the new effects (`Hoi4EffectText`)
+
+### AI
+- [x] Answers: faction invitations and requests, calls to arms, pacts, access
+- [ ] Its own actions: join a faction when threatened, guarantee, justify on `ai_strategy` conquer targets
+
+### Later
+- The diplomacy screen (UI)
+- Faction rules, initiative, manifestos and goals (the newer faction system)
+- Volunteers, lend-lease, expeditionary forces, attachés, improve relations, coups, embargoes
+- Conditional surrender, governments in exile, civil wars

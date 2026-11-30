@@ -198,10 +198,90 @@ namespace Hoi4.UI
                     string t = Hoi4Text.Format(Hoi4Text.Get("EFFECT_COUNTRY_EVENT"), ("EVENT", title));
                     return t.Replace("\\n", "").TrimEnd();     // the template ends in a line break (\n written out)
                 }
+                case "set_cosmetic_tag":
+                {
+                    string ruling = Hoi4.Modifiers.Hoi4Politics.IsReady ? Hoi4.Modifiers.Hoi4Politics.Ruling(country) : null;
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_COSMETIC_TAG"), ("COUNTRY", CountryName(country)),
+                        ("COSMETIC_NAME", Hoi4.Modifiers.Hoi4Cosmetic.DisplayName((string)a[0], ruling)));
+                }
                 case "complete_national_focus":
                     return "Complete national focus " + Hoi4Text.Yellow(focusName != null ? focusName((string)a[0]) : (string)a[0]) + ".";
+
+                // diplomacy (Hoi4Script.Diplomacy.cs); a = the other country first where there is one
+                case "declare_war_on":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_DECLARE_WAR"), ("NAME", CountryName(country)), ("COUNTRY", CountryName(Id(a[0]))));
+                case "create_wargoal":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_CREATE_WARGOAL"), ("WARGOAL", WarGoalName((string)a[1])), ("TARGET", CountryName(Id(a[0]))));
+                case "remove_wargoal":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_WARGOAL"), ("NAME", WarGoalName((string)a[1])), ("COUNTRY", CountryName(Id(a[0]))));
+                case "add_to_war":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_TO_WAR"), ("COUNTRY1", CountryName(Id(a[0]))), ("COUNTRY2", CountryName(Id(a[1]))))
+                        .Replace("\\n", "").TrimEnd();
+                case "white_peace":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_WHITE_PEACE_WITH"), ("COUNTRY", CountryName(Id(a[0]))));
+                case "create_faction":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_CREATE_FACTION"), ("NAME", (string)a[0] ?? ""));
+                case "add_to_faction":
+                {
+                    string faction = Hoi4.Diplomacy.Hoi4Diplomacy.FactionName(country);
+                    return faction != null
+                        ? Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_TO_FACTION_NAME"), ("COUNTRY", CountryName(Id(a[0]))), ("FACTION", faction))
+                        : Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_TO_FACTION"), ("COUNTRY", CountryName(Id(a[0]))));
+                }
+                case "remove_from_faction":
+                {
+                    string faction = Hoi4.Diplomacy.Hoi4Diplomacy.FactionName(Id(a[0]));
+                    return faction != null
+                        ? Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_FROM_FACTION_NAME"), ("COUNTRY", CountryName(Id(a[0]))), ("FACTION", faction))
+                        : Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_FROM_FACTION"), ("COUNTRY", CountryName(Id(a[0]))));
+                }
+                case "dismantle_faction":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_DISMANTLE_FACTION"), ("NAME", (string)a[0]));
+                case "set_faction_name":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_FACTION_NAME"), ("OLDNAME", (string)a[0]), ("NEWNAME", (string)a[1]));
+                case "set_faction_leader":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_FACTION_LEADER"), ("NAME", (string)a[0]));
+                case "puppet":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_MAKE_PUPPET"), ("TARGET", CountryName(Id(a[0]))), ("COUNTRY", CountryName(country)));
+                case "set_autonomy":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_AUTONOMY"), ("TARGET", CountryName(Id(a[0]))),
+                        ("AUTONOMY", AutonomyName((string)a[1])), ("COUNTRY", CountryName(country)));
+                case "end_puppet":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_END_PUPPET"), ("NAME", CountryName(country)), ("COUNTRY", CountryName(Id(a[0]))));
+                case "annex_country":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ANNEX_COUNTRY"), ("NAME", CountryName(country)), ("TARGET", CountryName(Id(a[0]))));
+                case "give_guarantee":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_GIVE_GUARANTEE"), ("COUNTRY", CountryName(Id(a[0]))));
+                case "give_military_access":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_GIVE_MILITARY_ACCESS"), ("COUNTRY", CountryName(Id(a[0]))));
+                case "add_opinion_modifier":
+                case "reverse_add_opinion_modifier":
+                case "remove_opinion_modifier":
+                {
+                    var t = Hoi4.Diplomacy.Hoi4DiplomacyRules.Opinion((string)a[1]);
+                    if (t == null) return null;
+                    string key = x.Effect == "add_opinion_modifier" ? "EFFECT_ADD_OPINION"
+                        : x.Effect == "reverse_add_opinion_modifier" ? "EFFECT_REVERSE_ADD_OPINION" : "EFFECT_REMOVE_OPINION";
+                    double v = t.Value.ToDouble() * (x.Effect == "remove_opinion_modifier" ? -1 : 1);
+                    // @$TAG$ is the target's flag in HOI4: left out
+                    return Hoi4Text.Format(Hoi4Text.Get(key).Replace("@$TAG$", ""), ("NAME", t.Shown ?? t.Name),
+                        ("TARGET", CountryName(Id(a[0]))), ("TRUST", Hoi4Text.Format("$VAL|+=0$", ("VAL", v))));
+                }
             }
             return null;
+        }
+
+        static ushort Id(object o) => o is int i ? (ushort)i : (ushort)0;
+
+        static string WarGoalName(string type) => Hoi4.Diplomacy.Hoi4DiplomacyRules.WarGoal(type)?.Shown ?? type ?? "";
+
+        /// <summary>An autonomy level's name: autonomy_colony as "Colony" (HOI4's names aren't converted).</summary>
+        static string AutonomyName(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return "";
+            string s = id.StartsWith("autonomy_") ? id.Substring("autonomy_".Length) : id;
+            s = s.Replace('_', ' ');
+            return s.Length > 0 ? char.ToUpperInvariant(s[0]) + s.Substring(1) : s;
         }
     }
 }

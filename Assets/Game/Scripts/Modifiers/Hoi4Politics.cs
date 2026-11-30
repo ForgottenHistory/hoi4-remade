@@ -77,6 +77,7 @@ namespace Hoi4.Modifiers
             if (loadedFor == gameState || gameState == null || !DataFileResolver.IsInitialized) return;
             Reset();
             loadedFor = gameState;
+            Hoi4Cosmetic.Initialize(gameState);   // cosmetic tags (British Raj): names and flags come from them first
             string path = DataFileResolver.Resolve(PoliticsFile);
             if (!File.Exists(path))
             {
@@ -190,7 +191,7 @@ namespace Hoi4.Modifiers
         public static string CountryName(ushort country)
         {
             var c = Of(country);
-            return c.Names[c.Ruling] ?? c.Name;
+            return Hoi4Cosmetic.Name(country, Ideologies[c.Ruling]) ?? c.Names[c.Ruling] ?? c.Name;
         }
 
         /// <summary>Fill a text's {ROOT_NAME}, {ROOT_PLAIN}, {ROOT_DEF} and {ROOT_ADJ} (the converter's tokens for
@@ -199,15 +200,17 @@ namespace Hoi4.Modifiers
         {
             if (string.IsNullOrEmpty(text) || text.IndexOf("{ROOT_", System.StringComparison.Ordinal) < 0) return text;
             var c = Of(country);
-            string plain = c.Name ?? "";
-            return text.Replace("{ROOT_NAME}", c.Names[c.Ruling] ?? plain)
+            string ruling = Ideologies[c.Ruling];
+            string plain = Hoi4Cosmetic.Name(country, null) ?? c.Name ?? "";   // a cosmetic tag's first (British Raj)
+            return text.Replace("{ROOT_NAME}", Hoi4Cosmetic.Name(country, ruling) ?? c.Names[c.Ruling] ?? plain)
                        .Replace("{ROOT_PLAIN}", plain)
-                       .Replace("{ROOT_DEF}", c.Defs[c.Ruling] ?? c.Def ?? plain)
-                       .Replace("{ROOT_ADJ}", c.Adjs[c.Ruling] ?? c.Adj ?? plain);
+                       .Replace("{ROOT_DEF}", Hoi4Cosmetic.Def(country, ruling) ?? c.Defs[c.Ruling] ?? c.Def ?? plain)
+                       .Replace("{ROOT_ADJ}", Hoi4Cosmetic.Adj(country, ruling) ?? c.Adjs[c.Ruling] ?? c.Adj ?? plain);
         }
 
-        /// <summary>The faction the country started in (null: none). Factions are not simulated.</summary>
-        public static string Faction(ushort country) => Of(country).Faction;
+        /// <summary>The name of the country's faction (null: none): Hoi4Diplomacy's, else the one it started in.</summary>
+        public static string Faction(ushort country) =>
+            Hoi4.Diplomacy.Hoi4Diplomacy.IsReady ? Hoi4.Diplomacy.Hoi4Diplomacy.FactionName(country) : Of(country).Faction;
 
         /// <summary>The next election on or after a date: last_election plus a whole number of election periods.
         /// False for a country without elections.</summary>

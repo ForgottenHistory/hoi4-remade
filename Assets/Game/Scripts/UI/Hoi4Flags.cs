@@ -10,7 +10,8 @@ namespace Hoi4.UI
     /// each flag directory (topbar/flags, stateview/flags, counters/flags), TAG.png (the start's ruling party) and
     /// TAG_ideology.png for every ideology HOI4 has a flag of its own for; this picks TAG_ruling.png when there is one.
     /// Every place that draws a flag goes through Path, so they agree, and a change of government (set_politics)
-    /// shows everywhere: callers that cache a flag key it by the path.
+    /// shows everywhere: callers that cache a flag key it by the path. A country wearing a cosmetic tag
+    /// (Hoi4Cosmetic) shows that tag's flag: COS_ruling.png, else COS.png.
     /// </summary>
     public static class Hoi4Flags
     {
@@ -29,6 +30,15 @@ namespace Hoi4.UI
                 ushort id = gs.Countries.GetCountryIdFromTag(tag);
                 if (id != 0)
                 {
+                    // a cosmetic tag's flag first (RAJ_UK: the British Raj), its ruling party's, else its plain one
+                    string cos = Hoi4Cosmetic.Of(id);
+                    if (cos != null)
+                    {
+                        string worn = $"{dir}{cos}_{Hoi4Politics.Ruling(id)}.png";
+                        if (Exists(worn)) return worn;
+                        worn = $"{dir}{cos}.png";
+                        if (Exists(worn)) return worn;
+                    }
                     string own = $"{dir}{tag}_{Hoi4Politics.Ruling(id)}.png";
                     if (Exists(own)) return own;
                 }

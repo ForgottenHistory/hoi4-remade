@@ -15,7 +15,8 @@ namespace Hoi4.Units
     /// control of it: the province's controller changes, its owner does not (the engine's
     /// SetProvinceController). An owner's division walking back in, or any country's not at war with the owner
     /// (an ally, or a third country taking it from the occupier), hands it back to the owner. Retreating
-    /// divisions only ever arrive on friendly ground, so they occupy nothing.
+    /// divisions only ever arrive on friendly ground, so they occupy nothing, and hold nothing either: winners
+    /// walking in on a retreating division's heels take the province.
     /// The map paints an occupied province in the controller's colour, like HOI4, using
     /// a province-indexed texture (_Hoi4ControllerTex, 0 = not occupied, else the controller) read by
     /// Hoi4MapModes.hlsl.
@@ -199,12 +200,15 @@ namespace Hoi4.Units
             }
         }
 
+        /// <summary>A division of a country at war with this one holds the province. A retreating one doesn't: it is
+        /// leaving, and the arrival blocker (Hoi4Combat.EnemyHolds) lets the winners in on its heels, so they take
+        /// the province (counting it kept them standing on land its owner still controlled).</summary>
         bool EnemyStands(ushort country, ushort province, ushort except)
         {
             var units = gameState.Units;
             foreach (ushort other in units.GetUnitsInProvince(province))
             {
-                if (other == except || !units.HasUnit(other)) continue;
+                if (other == except || !units.HasUnit(other) || Hoi4Combat.IsRetreating(other)) continue;
                 ushort c = units.GetUnit(other).countryID;
                 if (c != country && gameState.Diplomacy.IsAtWar(country, c)) return true;
             }
@@ -236,7 +240,7 @@ namespace Hoi4.Units
                 bool enemy = false;
                 foreach (ushort other in units.GetUnitsInProvince(p))
                 {
-                    if (other == u || !units.HasUnit(other)) continue;
+                    if (other == u || !units.HasUnit(other) || Hoi4Combat.IsRetreating(other)) continue; // leaving: holds nothing
                     ushort c = units.GetUnit(other).countryID;
                     if (c != country && diplomacy.IsAtWar(country, c)) { enemy = true; break; }
                 }

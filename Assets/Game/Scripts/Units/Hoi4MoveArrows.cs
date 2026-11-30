@@ -34,6 +34,10 @@ namespace Hoi4.Units
         public Color attackColor = new Color(0.78f, 0.12f, 0.1f, 1f);
         [Tooltip("Travelled part of an attack arrow")]
         public Color attackProgressColor = new Color(1f, 0.55f, 0.5f, 1f);
+        [Tooltip("Arrow colour while the division retreats (HOI4: grey)")]
+        public Color retreatColor = new Color(0.45f, 0.45f, 0.45f, 1f);
+        [Tooltip("Travelled part of a retreat arrow")]
+        public Color retreatProgressColor = new Color(0.78f, 0.78f, 0.78f, 1f);
         [Tooltip("Fraction of the arrow faded in at the root")]
         [Range(0f, 0.5f)] public float rootFade = 0.04f;
         [Tooltip("Arrow height above the terrain, world units")]
@@ -59,6 +63,8 @@ namespace Hoi4.Units
         static readonly int ProgressColorId = Shader.PropertyToID("_ProgressColor");
         static readonly int AttackColorId = Shader.PropertyToID("_AttackColor");
         static readonly int AttackProgressColorId = Shader.PropertyToID("_AttackProgressColor");
+        static readonly int RetreatColorId = Shader.PropertyToID("_RetreatColor");
+        static readonly int RetreatProgressColorId = Shader.PropertyToID("_RetreatProgressColor");
 
         GameState gameState;
         Material material;
@@ -147,6 +153,8 @@ namespace Hoi4.Units
             material.SetColor(ProgressColorId, progressColor);
             material.SetColor(AttackColorId, attackColor);
             material.SetColor(AttackProgressColorId, attackProgressColor);
+            material.SetColor(RetreatColorId, retreatColor);
+            material.SetColor(RetreatProgressColorId, retreatProgressColor);
             material.SetVector(ParamsId, new Vector4(bodyUvScale, animSpeed, rootFade, lift));
             material.SetFloat(StripeId, stripeStrength);
             if (mesh.vertexCount > 0)
@@ -219,7 +227,9 @@ namespace Hoi4.Units
                 if (points.Count < 2) continue;
                 // Like HOI4: the arrow starts at the division's province and the stretch already
                 // travelled toward the next province fills in
-                attack = Hoi4Combat.Instance != null && Hoi4Combat.Instance.IsAttacking(id) ? 1f : 0f;
+                // the arrow's kind (the shader's colour): 2 retreat (grey), 1 attack (red), 0 a move
+                attack = Hoi4Combat.IsRetreating(id) ? 2f
+                    : Hoi4Combat.Instance != null && Hoi4Combat.Instance.IsAttacking(id) ? 1f : 0f;
                 AddArrow(points, counters.WorldPerMapPixel, progress);
             }
 
@@ -305,7 +315,7 @@ namespace Hoi4.Units
         }
 
         float fill; // travelled fraction of the arrow being built
-        float attack; // 1 when the arrow being built is an attack
+        float attack; // the arrow being built: 0 a move, 1 an attack, 2 a retreat
 
         void AddPair(Vector3 p, Vector3 dir, float half, float u, float isHead, float along, bool connect)
         {

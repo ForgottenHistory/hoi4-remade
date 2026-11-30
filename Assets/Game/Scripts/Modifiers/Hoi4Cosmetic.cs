@@ -1,0 +1,177 @@
+using System.Collections.Generic;
+using System.IO;
+using Core;
+using Core.Loaders;
+using Core.Modding;
+using Newtonsoft.Json.Linq;
+
+namespace Hoi4.Modifiers
+{
+    /// <summary>
+    /// GAME: HOI4's cosmetic tags (set_cosmetic_tag, drop_cosmetic_tag, has_cosmetic_tag). A country wearing one is
+    /// named, flagged and coloured by it: the British Raj is RAJ wearing RAJ_UK from the start; an independent India
+    /// drops it. The data is common/hoi4_cosmetic.json5 (the converter's write_cosmetic): each cosmetic tag's own names
+    /// (plain, definite, adjective, per ideology) and map colour, the start's, and the own colour of countries whose
+    /// start cosmetic tag recolours them.
+    /// - Names: Hoi4Politics.CountryName and FillCountry ask Name/Def/Adj first; a cosmetic tag without a name for the
+    ///   ruling ideology falls back to its plain name, one without names at all to the country's own.
+    /// - Flags: Hoi4Flags.Path looks for COS_ruling.png, then COS.png.
+    /// - Colour: the engine's country colour (SetCountryColor, which repaints the political palette); dropping it
+    ///   (or a cosmetic tag without a colour) brings back the country's own.
+    /// - The map label is placed again with the new name (MapLabelText.Invalidate).
+    /// Changed only from script effects, which run in commands and the daily tick: deterministic.
+    /// </summary>
+    public static class Hoi4Cosmetic
+    {
+        const string File_ = "common/hoi4_cosmetic.json5";
+
+        sealed class Tag
+        {
+            public string Name, Def, Adj;
+            public readonly string[] Names = new string[4], Defs = new string[4], Adjs = new string[4];
+            public UnityEngine.Color32? Color;
+        }
+
+        static readonly Dictionary<string, Tag> tags = new Dictionary<string, Tag>();
+        static readonly Dictionary<ushort, string> current = new Dictionary<ushort, string>();
+        static readonly Dictionary<ushort, UnityEngine.Color32> ownColor = new Dictionary<ushort, UnityEngine.Color32>();
+        static GameState gameState;
+
+        /// <summary>Counts changes, for UI that caches names or flags.</summary>
+        public static int Version { get; private set; }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset()
+        {
+            tags.Clear();
+            current.Clear();
+            ownColor.Clear();
+            gameState = null;
+            Version = 0;
+        }
+
+        /// <summary>Load the cosmetic tags and put on the start's. From Hoi4Politics.Initialize.</summary>
+        public static void Initialize(GameState state)
+        {
+            if (state == null || state == gameState) return;
+            Reset();
+            gameState = state;
+            string path = DataFileResolver.IsInitialized ? DataFileResolver.Resolve(File_) : null;
+            if (path == null || !File.Exists(path))
+            {
+                ArchonLogger.LogWarning($"Hoi4Cosmetic: no {File_} (run Tools/hoi4_convert.py); no cosmetic tags", "game_economy");
+                return;
+            }
+            var root = Json5Loader.LoadJson5File(path);
+            var ideologies = Hoi4Politics.Ideologies;
+            if (root["tags"] is JObject all)
+                foreach (var p in all.Properties())
+                {
+                    if (!(p.Value is JObject o)) continue;
+                    var t = new Tag();
+                    if (o["names"] is JObject nm)
+                    {
+                        t.Name = (string)nm[""];
+                        t.Def = (string)nm["def"];
+                        t.Adj = (string)nm["adj"];
+                        for (int i = 0; i < ideologies.Length && i < 4; i++)
+                        {
+                            t.Names[i] = (string)nm[ideologies[i]];
+                            t.Defs[i] = (string)nm[ideologies[i] + "_def"];
+                            t.Adjs[i] = (string)nm[ideologies[i] + "_adj"];
+                        }
+                    }
+                    if (o["color"] is JArray rgb && rgb.Count >= 3)
+                        t.Color = new UnityEngine.Color32((byte)(int)rgb[0], (byte)(int)rgb[1], (byte)(int)rgb[2], 255);
+                    tags[p.Name] = t;
+                }
+            // countries whose start cosmetic tag recoloured them: their own colour, for when they drop it
+            if (root["base_colors"] is JObject bases)
+                foreach (var p in bases.Properties())
+                {
+                    ushort id = Id(p.Name);
+                    if (id != 0 && p.Value is JArray rgb && rgb.Count >= 3)
+                        ownColor[id] = new UnityEngine.Color32((byte)(int)rgb[0], (byte)(int)rgb[1], (byte)(int)rgb[2], 255);
+                }
+            // the start's (the engine's country colour already is the cosmetic one)
+            if (root["start"] is JObject start)
+                foreach (var p in start.Properties())
+                {
+                    ushort id = Id(p.Name);
+                    if (id != 0) current[id] = (string)p.Value;
+                }
+            ArchonLogger.Log($"Hoi4Cosmetic: {tags.Count} cosmetic tags, {current.Count} worn at the start", "game_economy");
+        }
+
+        static ushort Id(string tag) => gameState != null && gameState.Countries.HasTag(tag) ? gameState.Countries.GetCountryIdFromTag(tag) : (ushort)0;
+
+        /// <summary>The cosmetic tag a country wears (null: none).</summary>
+        public static string Of(ushort country) => current.TryGetValue(country, out var c) ? c : null;
+
+        public static bool Has(ushort country, string cosmetic) => cosmetic != null && Of(country) == cosmetic;
+
+        /// <summary>set_cosmetic_tag: the country is named, flagged and coloured by it.</summary>
+        public static void Set(ushort country, string cosmetic)
+        {
+            if (gameState == null || country == 0 || string.IsNullOrEmpty(cosmetic) || Of(country) == cosmetic) return;
+            current[country] = cosmetic;
+            Applied(country, $"wears {cosmetic}");
+        }
+
+        /// <summary>drop_cosmetic_tag: back to its own name, flag and colour.</summary>
+        public static void Drop(ushort country)
+        {
+            if (gameState == null || !current.Remove(country)) return;
+            Applied(country, "drops its cosmetic tag");
+        }
+
+        static void Applied(ushort country, string what)
+        {
+            var countries = gameState.Countries;
+            if (!ownColor.ContainsKey(country)) ownColor[country] = countries.GetCountryColor(country);
+            string cos = Of(country);
+            var colour = cos != null && tags.TryGetValue(cos, out var t) && t.Color.HasValue ? t.Color.Value : ownColor[country];
+            countries.SetCountryColor(country, colour);
+            Version++;
+            global::Map.Rendering.Labels.MapLabelText.Invalidate(country);
+            Core.Recording.SessionRecorder.Note("politics", "cosmetic", country, 0, 0, 0,
+                $"{countries.GetCountryTag(country)} {what}" + (cos != null ? $": {Name(country, null) ?? cos}" : ""));
+        }
+
+        static Tag TagOf(ushort country) => current.TryGetValue(country, out var c) && tags.TryGetValue(c, out var t) ? t : null;
+
+        /// <summary>The cosmetic tag's name under an ideology (its plain name without one); null when the country
+        /// wears none or it has no names (the country's own then).</summary>
+        public static string Name(ushort country, string ideology)
+        {
+            var t = TagOf(country);
+            if (t == null) return null;
+            int i = Hoi4Politics.Index(ideology);
+            return (i >= 0 && i < 4 ? t.Names[i] : null) ?? t.Name;
+        }
+
+        public static string Def(ushort country, string ideology)
+        {
+            var t = TagOf(country);
+            if (t == null) return null;
+            int i = Hoi4Politics.Index(ideology);
+            return (i >= 0 && i < 4 ? t.Defs[i] : null) ?? t.Def ?? Name(country, ideology);
+        }
+
+        public static string Adj(ushort country, string ideology)
+        {
+            var t = TagOf(country);
+            if (t == null) return null;
+            int i = Hoi4Politics.Index(ideology);
+            return (i >= 0 && i < 4 ? t.Adjs[i] : null) ?? t.Adj;
+        }
+
+        /// <summary>A cosmetic tag's name for an effect text ("British Raj"); the key without names.</summary>
+        public static string DisplayName(string cosmetic, string ideology)
+        {
+            if (cosmetic == null || !tags.TryGetValue(cosmetic, out var t)) return cosmetic;
+            int i = Hoi4Politics.Index(ideology);
+            return (i >= 0 && i < 4 ? t.Names[i] : null) ?? t.Name ?? cosmetic;
+        }
+    }
+}

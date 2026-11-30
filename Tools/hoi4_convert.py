@@ -208,6 +208,9 @@ def convert(hoi4: Path, out: Path):
 
     loc = load_localisation(hoi4 / "localisation" / "english")
     print(f"Localisation keys: {len(loc)}")
+    COSMETIC.update(start_cosmetic_tags(hoi4))
+    COSMETIC_ALL.update(cosmetic_tags(hoi4))
+    print(f"Cosmetic tags: {len(COSMETIC_ALL)}, {len(COSMETIC)} at the start")
 
     # --- definition.csv ----------------------------------------------------
     provinces = []  # (id, r, g, b, type, terrain)
@@ -288,6 +291,14 @@ def convert(hoi4: Path, out: Path):
 
     colors_root = parse_pdx(read_text(hoi4 / "common" / "countries" / "colors.txt"))
     color_override = {k: parse_color(get(v, "color")) for k, _, v in colors_root if isinstance(v, list)}
+    # a cosmetic tag's own colour (common/countries/cosmetic.txt: RAJ_UK red, like the British Empire's)
+    cosmetic_file = hoi4 / "common" / "countries" / "cosmetic.txt"
+    if cosmetic_file.exists():
+        cosmetic_colors = {k: parse_color(get(v, "color")) for k, _, v in parse_pdx(read_text(cosmetic_file)) if isinstance(v, list)}
+        for tag, cos in COSMETIC.items():
+            if cosmetic_colors.get(cos):
+                BASE_COLORS[tag] = color_override.get(tag)   # its own, once the cosmetic tag is dropped (filled below)
+                color_override[tag] = cosmetic_colors[cos]
 
     ruling_party = {}
     capitals = {}  # tag -> capital province (top victory point of the capital state)
@@ -371,6 +382,8 @@ def convert(hoi4: Path, out: Path):
             croot = parse_pdx(read_text(cfile))
             color = parse_color(get(croot, "color"))
             gfx = get(croot, "graphical_culture", gfx)
+        if tag in BASE_COLORS:
+            BASE_COLORS[tag] = BASE_COLORS[tag] or color or (128, 128, 128)
         color = color_override.get(tag) or color or (128, 128, 128)
         fname = f"{tag}.json5"
         tag_lines.append(f'{tag} = "countries/{fname}"')
@@ -379,8 +392,9 @@ def convert(hoi4: Path, out: Path):
             encoding="utf-8")
 
         party = ruling_party.get(tag) or "neutrality"
-        name = loc.get(f"{tag}_{party}") or loc.get(tag) or loc.get(f"{tag}_neutrality") or tag
-        adj = loc.get(f"{tag}_{party}_ADJ") or loc.get(f"{tag}_ADJ") or loc.get(f"{tag}_neutrality_ADJ") or name
+        names = country_names(loc, tag, COSMETIC.get(tag))   # the start cosmetic tag's first (British Raj)
+        name = names.get(party) or names[""]
+        adj = names.get(f"{party}_adj") or names["adj"]
         country_loc.append(f' {tag}:0 "{yml_escape(name)}"')
         country_loc.append(f' {tag}_ADJ:0 "{yml_escape(adj)}"')
     (out / "common" / "country_tags" / "00_countries.txt").write_text("\n".join(tag_lines) + "\n", encoding="utf-8")
@@ -549,6 +563,9 @@ def convert(hoi4: Path, out: Path):
     write_country_economy(hoi4, out, tags, focus_lua, loc, spirit_categories)
     write_stability(hoi4, out)
     write_politics(hoi4, out, tags, loc)
+    from hoi4_diplomacy import write_diplomacy
+    write_diplomacy(hoi4, out, tags, loc)   # factions, subjects, pacts and the rules (Docs/diplomacy.md)
+    write_cosmetic(hoi4, out, loc)          # cosmetic tags: names, colours (Hoi4Cosmetic)
     write_commanders(hoi4, out, tags, loc)
     write_leader_traits(hoi4, out, loc)
     convert_politics_gfx(hoi4, out, idea_categories)
@@ -2520,6 +2537,110 @@ def write_leader_traits(hoi4: Path, out: Path, loc):
     print(f"Leader traits: {len(traits)} land traits, {len(levels)} skill levels")
 
 
+COSMETIC = {}       # tag -> the cosmetic tag history starts it with (main fills it: RAJ -> RAJ_UK)
+COSMETIC_ALL = set()   # every cosmetic tag history or a script sets
+BASE_COLORS = {}    # tag -> its own colour, for a country whose start cosmetic tag has another
+
+
+def cosmetic_tags(hoi4: Path):
+    """Every cosmetic tag history, focuses, events or decisions set (set_cosmetic_tag = X)."""
+    found = set()
+    for d in ("common", "events", "history"):
+        for f in (hoi4 / d).rglob("*.txt"):
+            found |= set(re.findall(r"set_cosmetic_tag\s*=\s*([A-Za-z0-9_]+)", read_text(f)))
+    return found
+
+
+def cosmetic_flags(hoi4: Path, size_dir=""):
+    """(cosmetic tag, ideology or None) for every flag a cosmetic tag has: COS.tga (None) and COS_ideology.tga.
+    The flag writers save them as COS.png and COS_ideology.png beside the countries' own (Hoi4Flags)."""
+    base = hoi4 / "gfx" / "flags" / size_dir if size_dir else hoi4 / "gfx" / "flags"
+    for cos in sorted(COSMETIC_ALL | set(COSMETIC.values())):
+        if (base / f"{cos}.tga").exists():
+            yield cos, None
+        for i in IDEOLOGIES:
+            if (base / f"{cos}_{i}.tga").exists():
+                yield cos, i
+
+
+def write_cosmetic(hoi4: Path, out: Path, loc):
+    """common/hoi4_cosmetic.json5: the cosmetic tags (set_cosmetic_tag) a country can wear: per tag its names (plain,
+    def, adj and per ideology; only its own keys, a country falls back to its own names) and its map colour
+    (common/countries/cosmetic.txt); which countries start with one (start); and the own colour of those whose start
+    cosmetic tag recolours them (base_colors: the engine's country colour is the cosmetic one). Hoi4Cosmetic."""
+    colors = {}
+    f = hoi4 / "common" / "countries" / "cosmetic.txt"
+    if f.exists():
+        colors = {k: parse_color(get(v, "color")) for k, _, v in parse_pdx(read_text(f)) if isinstance(v, list)}
+
+    def text(k):
+        return re.sub(r"\$(\w+)\$", lambda m: loc.get(m.group(1), m.group(1)), loc[k]) if k in loc else None
+    entries = {}
+    for cos in sorted(COSMETIC_ALL | set(COSMETIC.values())):
+        names = {}
+        for k, key in (("", cos), ("def", f"{cos}_DEF"), ("adj", f"{cos}_ADJ")):
+            if text(key) is not None:
+                names[k] = text(key)
+        for i in IDEOLOGIES:
+            for k, key in ((i, f"{cos}_{i}"), (f"{i}_def", f"{cos}_{i}_DEF"), (f"{i}_adj", f"{cos}_{i}_ADJ")):
+                if text(key) is not None:
+                    names[k] = text(key)
+        e = {"names": names}
+        if colors.get(cos):
+            e["color"] = list(colors[cos])
+        entries[cos] = e
+    doc = {"start": dict(sorted(COSMETIC.items())),
+           "base_colors": {t: list(c) for t, c in sorted(BASE_COLORS.items()) if c},
+           "tags": entries}
+    (out / "common" / "hoi4_cosmetic.json5").write_text(
+        "// Generated by hoi4_convert.py from history/countries, set_cosmetic_tag in scripts, common/countries/cosmetic.txt\n"
+        "// and the localisation\n" + json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(f"Cosmetic tags: {len(entries)} written, {sum(1 for e in entries.values() if e['names'])} with names, "
+          f"{sum(1 for e in entries.values() if 'color' in e)} with colours")
+
+
+def start_cosmetic_tags(hoi4: Path):
+    """The cosmetic tags countries start 1936 with: a top-level set_cosmetic_tag in history/countries (RAJ_UK: the
+    British Raj; JOR_emirate, PAL_mandate...). Blocks under dates or conditions (later bookmarks, DLC) are left out.
+    HOI4 looks a country's name (COS_ideology, COS), adjective, flag (COS_ideology.tga, COS.tga) and map colour
+    (common/countries/cosmetic.txt) up under it before its own tag."""
+    out = {}
+    for f in sorted((hoi4 / "history" / "countries").glob("*.txt")):
+        v = get(parse_pdx(read_text(f)), "set_cosmetic_tag")
+        if isinstance(v, str):
+            out[f.name[:3]] = v
+    return out
+
+
+def country_names(loc, tag, cos=None):
+    """A country's names for the political screen: plain ("": TAG), definite (def: TAG_DEF), adjective (adj: TAG_ADJ)
+    and each ideology's own (ideology, ideology_def, ideology_adj: TAG_ideology...). With a start cosmetic tag that
+    has names, its keys replace the tag's, as in HOI4: COS_ideology, else COS (RAJ_UK_democratic "British Raj";
+    JOR_emirate "Emirate of Transjordan" under every ideology). Adjectives fall back to the tag's."""
+    def first(*keys):
+        for k in keys:
+            if k and k in loc:   # a name may be another key's text ("$URG$")
+                return re.sub(r"\$(\w+)\$", lambda m: loc.get(m.group(1), m.group(1)), loc[k])
+        return None
+    if cos and not any(k in loc for k in [cos] + [f"{cos}_{i}" for i in IDEOLOGIES]):
+        cos = None
+    p = cos or tag
+    plain = first(p, *[f"{p}_{i}" for i in ("neutrality", "democratic", "fascism", "communism")]) or tag
+    names = {"": plain, "def": first(f"{p}_DEF") or plain,
+             "adj": first(f"{p}_ADJ", f"{tag}_ADJ") or plain}
+    for i in IDEOLOGIES:
+        n = first(f"{p}_{i}") or (cos and first(cos))
+        if n is not None:
+            names[i] = n
+        d = first(f"{p}_{i}_DEF") or (cos and first(f"{cos}_DEF"))
+        if d is not None:
+            names[f"{i}_def"] = d
+        a = first(f"{p}_{i}_ADJ")
+        if a is not None:
+            names[f"{i}_adj"] = a
+    return names
+
+
 def write_politics(hoi4: Path, out: Path, tags, loc=None):
     """common/hoi4_politics.json5: per country its ruling ideology (set_politics ruling_party) and each ideology's
     popularity as a share (set_popularities, percent in HOI4), at the 1936 start. A country without them is fully
@@ -2588,11 +2709,7 @@ def write_politics(hoi4: Path, out: Path, tags, loc=None):
         shares = {i: round(v / total, 4) for i, v in shares.items()} if total > 0 else {i: float(i == "neutrality") for i in IDEOLOGIES}
         e = {"ruling": ruling if ruling in IDEOLOGIES else "neutrality", "popularity": shares,
              "parties": {i: loc.get(f"{tag}_{i}_party") or loc.get(i, i) for i in IDEOLOGIES},
-             "names": {"": loc.get(tag, tag), "def": loc.get(f"{tag}_DEF") or loc.get(tag, tag),
-                       "adj": loc.get(f"{tag}_ADJ") or loc.get(tag, tag),
-                       **{k: loc[key] for i in IDEOLOGIES
-                          for k, key in ((i, f"{tag}_{i}"), (f"{i}_def", f"{tag}_{i}_DEF"), (f"{i}_adj", f"{tag}_{i}_ADJ"))
-                          if key in loc}}}
+             "names": country_names(loc, tag)}   # its own: a cosmetic tag's are in hoi4_cosmetic.json5
         leaders = {}
         for c in history_values(root, "recruit_character", []):
             body = character_block(characters.get(c))
@@ -3261,6 +3378,10 @@ def convert_topbar(hoi4: Path, out: Path, tag_ideology):
                         img = gui.masked_flag(hoi4, sprites, spr, tag, other)
                         if img is not None:
                             img.save(dst / "flags" / f"{tag}_{other}.png")
+                for cos, ideology in cosmetic_flags(hoi4):     # cosmetic tags' (set_cosmetic_tag: Hoi4Flags)
+                    img = gui.masked_flag(hoi4, sprites, spr, cos, ideology or "")
+                    if img is not None:
+                        img.save(dst / "flags" / (f"{cos}_{ideology}.png" if ideology else f"{cos}.png"))
                 e.update(w=w, h=h)
             else:
                 frames = gui.sprite_frames(hoi4, sprites, spr)
@@ -4098,6 +4219,13 @@ HOI4_TEXT_KEYS = (
     "EFFECT_ADD_TECH_BONUS_BONUS_ONLY", "EFFECT_ADD_TECH_BONUS", "EFFECT_ADD_RESEARCH_SLOT", "EFFECT_ADD_THREAT",
     "EFFECT_ADD_IDEA", "EFFECT_REMOVE_IDEA", "EFFECT_SWAP_IDEAS_REPLACE", "EFFECT_SET_POLITICS",
     "EFFECT_SET_POLITICS_RULING_PARTY", "EFFECT_COUNTRY_EVENT",
+    # diplomacy effects (Hoi4EffectText, Docs/diplomacy.md)
+    "EFFECT_DECLARE_WAR", "EFFECT_CREATE_WARGOAL", "EFFECT_REMOVE_WARGOAL", "EFFECT_ADD_TO_WAR", "EFFECT_WHITE_PEACE_WITH",
+    "EFFECT_CREATE_FACTION", "EFFECT_DISMANTLE_FACTION", "EFFECT_ADD_TO_FACTION", "EFFECT_ADD_TO_FACTION_NAME",
+    "EFFECT_REMOVE_FROM_FACTION", "EFFECT_REMOVE_FROM_FACTION_NAME", "EFFECT_SET_FACTION_LEADER", "EFFECT_SET_FACTION_NAME",
+    "EFFECT_MAKE_PUPPET", "EFFECT_SET_AUTONOMY", "EFFECT_END_PUPPET", "EFFECT_ANNEX_COUNTRY", "EFFECT_GIVE_GUARANTEE",
+    "EFFECT_GIVE_MILITARY_ACCESS", "EFFECT_ADD_OPINION", "EFFECT_REVERSE_ADD_OPINION", "EFFECT_REMOVE_OPINION",
+    "EFFECT_SET_COSMETIC_TAG",
     "DECISIONVIEW_TITLE", "DECISIONSVIEW_EVENT_HEADER", "POPUP_MINOR_EVENTS", "POPUP_EVENTS", "POPUP_NEWS",
 )
 
@@ -4752,6 +4880,10 @@ def convert_state_view(hoi4: Path, out: Path, state_centers=None, tag_ideology=N
             img = gui.masked_flag(hoi4, sprites, "GFX_flag_small2", tag, ideology)
             if img is not None:
                 img.save(dst / "flags" / f"{tag}_{ideology}.png")
+    for cos, ideology in cosmetic_flags(hoi4):     # cosmetic tags' (set_cosmetic_tag: Hoi4Flags)
+        img = gui.masked_flag(hoi4, sprites, "GFX_flag_small2", cos, ideology or "")
+        if img is not None:
+            img.save(dst / "flags" / (f"{cos}_{ideology}.png" if ideology else f"{cos}.png"))
     print(f"  state view flags: {nflags}")
 
     doc = {"buildings": defs, "categories": categories, "category_caps": category_caps, "states": states}
@@ -4837,6 +4969,9 @@ def convert_counter_gfx(hoi4: Path, out: Path, tag_ideology, main_types):
                 break
         for other in flag_ideologies(hoi4, tag, "small"):      # every ideology's, for a change of government
             Image.open(flags / f"{tag}_{other}.tga").convert("RGBA").save(dst / "flags" / f"{tag}_{other}.png")
+    for cos, ideology in cosmetic_flags(hoi4, "small"):     # cosmetic tags' (set_cosmetic_tag: Hoi4Flags)
+        name = f"{cos}_{ideology}" if ideology else cos
+        Image.open(flags / f"{name}.tga").convert("RGBA").save(dst / "flags" / f"{name}.png")
 
     # Digits 0-9 in fixed 9x14 cells (white, alpha = glyph), drawn by the game in the count box
     try:

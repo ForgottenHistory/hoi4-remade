@@ -1,10 +1,10 @@
 # HOI4 Remade - Current Features
 
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-11-30
 
 One line per feature. The details are in the code, `Docs/` and the prototypes under `Tools/prototypes/`. The goal is to stress-test Archon-Engine, not to ship a game, so big visual wins come before exact HOI4 fidelity.
 
-**Not implemented:** laws and advisors (shown, not changeable), strategic resources and trade, doctrines, command power, commander traits gained in play, air and navy (the sea is open to everyone), naval invasions, factions and war goals, conditional surrender, saving and loading HOI4 state, multiplayer in practice.
+**Not implemented:** laws and advisors (shown, not changeable), strategic resources and trade, doctrines, command power, commander traits gained in play, air and navy (the sea is open to everyone), naval invasions, the diplomacy screen (diplomacy works, through commands, scripts and the AI), volunteers and lend-lease, conditional surrender, saving and loading HOI4 state, multiplayer in practice.
 
 ---
 
@@ -80,12 +80,26 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 - **Supply map mode** - HOI4's supply colours, rail arrows, hub icons
 - **Weather** - Per strategic region events, province temperature, snow and mud, with HOI4's effects on supply, speed, attack and attrition
 
+## Diplomacy
+
+- **Start** - HOI4's 1936 factions (Allies, Axis, Comintern), 18 subjects with autonomy levels, guarantees, access and the Italian-Ethiopian war, checked against a real game's start
+- **Wars with sides** - Leaders, war goals, joining; the defender's faction, overlord and guarantors join, the attacker's faction gets calls to arms
+- **War goals** - Justification with HOI4's days and political power (measured against a real game), tension building up, expiry
+- **Factions** - Create, invite, ask to join, leave, kick, dismantle, leader succession; members are allied (access, ports)
+- **Subjects** - Puppets and autonomy levels, following the overlord into its wars and faction; annexation
+- **Pacts** - Guarantees (with cost and tension limit), non-aggression pacts (expiry), military access
+- **Opinion** - One-way opinion modifiers by type, decaying and timed
+- **Rules** - Ideology tension limits and rules (democracies), country rules, the AI's answers by HOI4's defines
+- **Cosmetic tags** - HOI4's names, flags and colours a country goes by (the British Raj, Mandatory Palestine); set and dropped by scripts, the map and its label follow
+- **Scripts** - Declaring war, war goals, factions, puppets, annexation, guarantees, opinion and their triggers; effect texts
+- **Commands** - Every action as a command for the player and the AI; requests to the player wait for an answer
+
 ## War and Peace
 
 - **War participation and surrender** - HOI4's participation points and surrender progress from victory points
-- **Capitulation** - Divisions disband, land goes to the winner, a peace conference opens
+- **Capitulation** - Divisions disband, land goes to the winner, a peace conference opens; beside a major that fights on, the country waits occupied until its side loses
 - **Peace conference** - Take State with HOI4 costs, HOI4's conference screen, AI winners take what they control
-- **World tension** - From wars, decaying, raising war support
+- **World tension** - From wars (by war goal and ideology), factions, guarantees and justification, decaying, raising war support
 
 ## AI
 
@@ -93,7 +107,7 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 - **AI offensives** - HOI4's force concentration: per attacking theatre a target (supply hub, port, victory points, capital) along the cheapest path by terrain, rivers, forts and rail; freshness, activation, at most 4; drawn with HOI4 > Show AI Plans
 - **Attacks** - Daily, from the line, odds-based, with reserves; along an active offensive's path first (uneven fights only there); called off when going badly; pockets break out
 - **Other AI** - Production, construction, recruitment, army templates and production plan, research (HOI4's weights), tank designs, focuses, decisions, event options
-- **War declarations** - Stress test, off by default, F8 toggles it
+- **War declarations** - Stress test without war goals, off by default, F8 toggles it; wars from focuses, events and decisions
 - **Deterministic** - Seeded dice, same commands as the player
 
 ## Simulation
@@ -132,4 +146,5 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 - Supply: no convoys or air supply, no allied hubs or rail, a lost capital doesn't move
 - Weather isn't saved and has no organisation, breakthrough or dig-in effects
 - Peace conferences are one turn, Take State only
+- Diplomacy has no screen yet (the diplomacy panel justifies, declares and makes peace); the AI only answers and joins, it doesn't justify, invite or guarantee by itself
 - Province selection doesn't persist after the state panel closes

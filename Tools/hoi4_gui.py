@@ -146,7 +146,7 @@ def sprite_frames(hoi4: Path, sprites, name):
 
 
 def flag_file(hoi4: Path, tag, ideology, size_dir=""):
-    """gfx/flags[/size_dir]/TAG_ideology.tga, falling back to TAG.tga."""
+    """gfx/flags[/size_dir]/TAG_ideology.tga, falling back to TAG.tga (TAG may be a cosmetic tag: RAJ_UK)."""
     base = hoi4 / "gfx" / "flags"
     if size_dir:
         base = base / size_dir

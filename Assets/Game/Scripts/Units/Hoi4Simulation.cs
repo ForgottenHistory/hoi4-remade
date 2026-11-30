@@ -167,6 +167,7 @@ namespace Hoi4.Units
                     yield return null; // one step a frame
                     Hoi4.Supply.Hoi4Supply.Prepare(engine.GameState); // hub connections and province supply
                     yield return null;
+                    Hoi4.Diplomacy.Hoi4Diplomacy.Initialize(engine.GameState); // factions, subjects, pacts and wars of the start
                     Hoi4.Research.Hoi4ResearchAI.Prepare(); // the AI's tech weights
                     Hoi4.Production.Hoi4TankDesigns.Prepare(); // and its tank design triggers
                     break;
@@ -252,8 +253,10 @@ namespace Hoi4.Units
             {
                 var research = Hoi4.Research.Hoi4Research.Instance;
                 var gs = Engine.ArchonEngine.Instance.GameState;
-                Hoi4.War.Hoi4WorldTension.Initialize(gs); // listens for wars and peace from here on
+                Hoi4.War.Hoi4WorldTension.Initialize(gs);
                 Hoi4.War.Hoi4WorldTension.SimulateDay(); // tension from countries at peace decays
+                Hoi4.Diplomacy.Hoi4Diplomacy.Initialize(gs); // (done while loading unless a day came first)
+                Hoi4.Diplomacy.Hoi4Diplomacy.SimulateDay(); // justifications, war goals and pacts lapsing, requests
                 if (research != null && research.IsReady)
                 {
                     Hoi4.Modifiers.Hoi4PoliticalPower.SimulateDay(research.Countries); // the day's political power

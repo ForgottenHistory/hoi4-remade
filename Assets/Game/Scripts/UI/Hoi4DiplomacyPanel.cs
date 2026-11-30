@@ -180,6 +180,8 @@ namespace Hoi4.UI
             mapModes.SetMapMode(previousMode, forceUpdate: true);
         }
 
+        int diplomacyVersion = -1;   // Hoi4Diplomacy.Version last shown (factions, war goals, justification)
+
         void OnRelationsChanged()
         {
             dirty = true;
@@ -194,6 +196,7 @@ namespace Hoi4.UI
             // selecting divisions leaves diplomacy mode, back to the normal map
             var units = Hoi4.Units.Hoi4UnitSelection.Instance;
             if (units != null && units.Selected.Count > 0) { Close(); return; }
+            if (diplomacyVersion != Hoi4.Diplomacy.Hoi4Diplomacy.Version) { diplomacyVersion = Hoi4.Diplomacy.Hoi4Diplomacy.Version; dirty = true; }
             if (dirty)
             {
                 dirty = false;
@@ -216,10 +219,14 @@ namespace Hoi4.UI
             bool war = !self && diplomacy != null && diplomacy.IsAtWar(player, target);
             bool allied = !self && diplomacy != null && diplomacy.AreAllied(player, target);
 
-            relation.text = self ? "<color=#8fd96b>Your country</color>"
+            string faction = Hoi4.Diplomacy.Hoi4Diplomacy.FactionName(target);
+            ushort overlord = Hoi4.Diplomacy.Hoi4Diplomacy.OverlordOf(target);
+            relation.text = (self ? "<color=#8fd96b>Your country</color>"
                 : war ? "<color=#e0584f>At war</color>"
                 : allied ? "<color=#6fb0f0>Allied</color>"
-                : "Neutral";
+                : "Neutral")
+                + (faction != null ? $"  ({faction})" : "")
+                + (overlord != 0 ? $"  subject of {CountryName(gameState.Countries.GetCountryTag(overlord))}" : "");
 
             if (self || diplomacy == null)
                 opinion.text = "";
@@ -228,12 +235,34 @@ namespace Hoi4.UI
                 int tick = (int)gameState.Time.CurrentTick;
                 opinion.text = war
                     ? $"Surrender: theirs {SurrenderText(target)}, ours {SurrenderText(player)}"
-                    : $"Opinion of us: {diplomacy.GetOpinion(target, player, tick).ToInt():+0;-0;0}";
+                    : $"Opinion of us: {Hoi4.Diplomacy.Hoi4Diplomacy.Opinion(target, player).ToInt():+0;-0;0}";
             }
 
+            // The one button until the diplomacy screen exists: make peace at war; otherwise declare war with a war
+            // goal held, else justify one (or, while justifying, the days left; a click cancels it)
             action.style.display = self ? DisplayStyle.None : DisplayStyle.Flex;
             action.EnableInClassList("war", !war);
-            actionText.text = war ? "Make Peace" : "Declare War";
+            string why = null;
+            if (war) actionText.text = "Make Peace";
+            else if (Hoi4.Diplomacy.Hoi4Diplomacy.HasWarGoal(player, target))
+            {
+                actionText.text = "Declare War";
+                why = Hoi4.Diplomacy.Hoi4Diplomacy.CanDeclareWar(player, target);
+            }
+            else if (Hoi4.Diplomacy.Hoi4Diplomacy.IsJustifying(player, target))
+            {
+                var j = Hoi4.Diplomacy.Hoi4Diplomacy.Justifications;
+                int left = 0;
+                foreach (var x in j) if (x.Holder == player && x.Target == target) left = x.Days - x.Done;
+                actionText.text = $"Justifying: {left} days";
+            }
+            else
+            {
+                int days = Hoi4.Diplomacy.Hoi4Diplomacy.JustifyDays(player, "take_state", 1);
+                actionText.text = $"Justify War Goal ({days} days, {Hoi4.Diplomacy.Hoi4Diplomacy.JustifyCost(days).ToInt()} PP)";
+                why = Hoi4.Diplomacy.Hoi4Diplomacy.CanJustify(player, target);
+            }
+            if (why != null && !self) opinion.text += $"\n<color=#e0584f>{why}</color>";
         }
 
         /// <summary>HOI4 surrender progress (Hoi4War): 100% is capitulation.</summary>
@@ -248,20 +277,16 @@ namespace Hoi4.UI
             var diplomacy = gameState.Diplomacy;
             if (!open || diplomacy == null || target == 0 || target == Player) return;
             ushort player = Player;
-            int tick = (int)gameState.Time.CurrentTick;
-
+            Core.Commands.BaseCommand cmd;
             if (diplomacy.IsAtWar(player, target))
-            {
-                diplomacy.MakePeace(player, target, tick);
-            }
+                cmd = new Hoi4.Diplomacy.WhitePeaceCommand { CountryId = player, Target = target };
+            else if (Hoi4.Diplomacy.Hoi4Diplomacy.HasWarGoal(player, target))
+                cmd = new Hoi4.Diplomacy.Hoi4DeclareWarCommand { CountryId = player, Target = target };
+            else if (Hoi4.Diplomacy.Hoi4Diplomacy.IsJustifying(player, target))
+                cmd = new Hoi4.Diplomacy.CancelJustificationCommand { CountryId = player, Target = target };
             else
-            {
-                // Declaring war ends any guarantee and military access between the two
-                if (diplomacy.IsGuaranteeing(player, target)) diplomacy.RevokeGuarantee(player, target, tick);
-                if (diplomacy.HasMilitaryAccess(player, target)) diplomacy.RevokeMilitaryAccess(player, target, tick);
-                if (diplomacy.AreAllied(player, target)) diplomacy.BreakAlliance(player, target, tick);
-                diplomacy.DeclareWar(player, target, tick);
-            }
+                cmd = new Hoi4.Diplomacy.JustifyWarGoalCommand { CountryId = player, Target = target };
+            gameState.TryExecuteCommand(cmd, out _);
             dirty = true;
         }
 

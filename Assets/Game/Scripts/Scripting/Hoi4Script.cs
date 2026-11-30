@@ -233,6 +233,7 @@ end
             Engine.SetFunction("clear_global_flag", (ref ScriptCall call) => { if (!Silent && call.String(0) != null) globalFlags.Remove(call.String(0)); });
             DescribeBindings();
             CountryBindings(countryType);
+            DiplomacyBindings(countryType);
             DynamicModifierBindings(countryType);
             StateBindings(stateType);
             if (!Engine.Run(Prelude, "prelude.lua"))

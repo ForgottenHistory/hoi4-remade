@@ -18,7 +18,8 @@ namespace Hoi4.War
     /// A country fights at most MaxWars wars it can reach (an enemy whose land doesn't touch its own, straits
     /// included, doesn't count: one left on an island would block it for good), and at most MaxPerDay wars start
     /// per check, so the world catches fire gradually. The player's country is never attacked unless IncludePlayer is set (inspector).
-    /// Declarations go through DeclareWarCommand like the player's; the decisions are noted in the recording
+    /// Declarations go through Hoi4DeclareWarCommand (without a war goal) like the player's, so the defender's faction,
+    /// overlord and guarantors join (Hoi4Diplomacy); the decisions are noted in the recording
     /// (system "ai_war"). Host only (Hoi4Simulation.RunsAI).
     /// </summary>
     public sealed class Hoi4AiWars : MonoBehaviour
@@ -154,6 +155,7 @@ namespace Hoi4.War
                     if (other == player && !includePlayer) continue;
                     if (diplomacy.IsAtWar(country, other) || diplomacy.AreAllied(country, other)
                         || diplomacy.HasNonAggressionPact(country, other)) continue;
+                    if (Hoi4.Diplomacy.Hoi4Diplomacy.CanDeclareWar(country, other, needGoal: false) != null) continue;
                     FP ratio = (strength.TryGetValue(other, out FP s) ? s : FP.Zero) / mine;
                     if (ratio > maxRatio || ratio >= best) continue;
                     best = ratio;
@@ -161,7 +163,8 @@ namespace Hoi4.War
                 }
                 if (target == 0) continue;
 
-                var cmd = new DeclareWarCommand { AttackerID = country, DefenderID = target };
+                // no war goal: a no-CB war (more tension); the defender's faction, overlord and guarantors join it
+                var cmd = new Hoi4.Diplomacy.Hoi4DeclareWarCommand { CountryId = country, Target = target, NoGoal = true };
                 if (!gameState.TryExecuteCommand(cmd, out _)) continue;
                 declared++;
                 Core.Recording.SessionRecorder.Note("ai_war", "declare", country, 0, 0, target,

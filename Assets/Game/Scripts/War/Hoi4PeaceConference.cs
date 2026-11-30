@@ -24,7 +24,8 @@ namespace Hoi4.War
     /// - The AI winners (and the player's leftovers are not taken for them): each in id order demands the states it
     ///   controls, best value per cost first, while its score lasts.
     /// - Conclusion: demanded states go to their takers (owner and controller); the loser keeps the rest and gets its
-    ///   occupied land back, the winners get back what it held of theirs; the wars end; divisions left on land they
+    ///   occupied land back, the winners get back what it held of theirs; the loser leaves its wars (Hoi4Diplomacy);
+    ///   divisions left on land they
     ///   may not be on go to their capital (SendHome).
     /// Hoi4War hands all of the loser's land to a winner on capitulation (HOI4), so every state counts for the score.
     /// All maths is fixed point, in id order: the same on every machine.
@@ -360,9 +361,14 @@ namespace Hoi4.War
                 }
                 summary.Add($"{s}->{Tag(taker)}");
             }
-            int tick = (int)gameState.Time.CurrentTick;
-            foreach (var w in Winners)
-                if (gameState.Diplomacy.IsAtWar(Loser, w.Country)) gameState.Diplomacy.MakePeace(Loser, w.Country, tick);
+            // the loser leaves its wars (Hoi4Diplomacy: a side left empty ends the war; the engine's pairs follow)
+            if (Hoi4.Diplomacy.Hoi4Diplomacy.IsReady) Hoi4.Diplomacy.Hoi4Diplomacy.LeaveWars(Loser, "peace conference");
+            else
+            {
+                int tick = (int)gameState.Time.CurrentTick;
+                foreach (var w in Winners)
+                    if (gameState.Diplomacy.IsAtWar(Loser, w.Country)) gameState.Diplomacy.MakePeace(Loser, w.Country, tick);
+            }
             // Occupations end: land held by a country not at war with its owner goes back to the owner (the
             // loser's remaining land, the winners' land it held, and a third country's land a winner took from it)
             foreach (int s in Hoi4Regions.States)

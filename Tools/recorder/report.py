@@ -439,6 +439,18 @@ def main():
     if war_notes:
         print(f"totals: {dict(kinds)}, divisions sent home after peace: {sent}")
 
+    # --- diplomacy: wars with sides, war goals, factions, subjects, pacts, answers (Hoi4Diplomacy) ---------
+    print("\n## Diplomacy (wars and who joined, justifications, factions, subjects, pacts, answers)")
+    dip = [r for r in notes if r["system"] == "diplomacy"]
+    if not dip:
+        print("none")
+    for r in dip[:100]:
+        print(f"{r['date']}  {r['country']:6} {r['kind']:16} {r['text']}")
+    if len(dip) > 100:
+        print(f"... {len(dip) - 100} more")
+    if dip:
+        print(f"totals: {dict(Counter(r['kind'] for r in dip))}")
+
     # --- activity: how divisions spend their time (state per division-hour) and how often they move --------
     window = 90 * 24
     since = max(first_tick, last_tick - window)

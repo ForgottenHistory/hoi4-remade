@@ -29,6 +29,14 @@ namespace Hoi4.Map
             MapRendererRegistry.LabelSource = new Hoi4MapLabelSource();
         }
 
+        /// <summary>A country wearing a cosmetic tag is labelled by it (British Raj); else the engine default.</summary>
+        public override string GetLabelText(ushort countryId, CountrySystem countries)
+        {
+            string worn = Hoi4.Modifiers.Hoi4Cosmetic.Of(countryId) != null && Hoi4.Modifiers.Hoi4Politics.IsReady
+                ? Hoi4.Modifiers.Hoi4Cosmetic.Name(countryId, Hoi4.Modifiers.Hoi4Politics.Ruling(countryId)) : null;
+            return worn ?? base.GetLabelText(countryId, countries);
+        }
+
         /// <summary>Occupied land counts towards the occupier's label, like its colour.</summary>
         public override ushort GetLabelHolder(ushort province, ushort owner, Core.GameState gameState) =>
             Hoi4.Units.Hoi4Occupation.ControllerOf(gameState, province);
