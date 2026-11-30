@@ -294,6 +294,7 @@ namespace Hoi4.Units
                 ushort holder = hourCtrl[o.Target];
                 if (holder == country)
                 {
+                    if (o.Runner != null) foreach (int a in o.Runner.Armies) st.Outcomes.Add((today, a, 1)); // momentum (feedback)
                     Core.Recording.SessionRecorder.Note("ai_offensive", "reached", country, 0, o.Target, 0, $"{o.What} after {today - o.Day} days");
                     continue;
                 }
@@ -346,6 +347,7 @@ namespace Hoi4.Units
                 if (o.Fresh <= FP.Zero)
                 {
                     st.OffBlocked[o.Target] = today + OffRetryDays;
+                    foreach (int a in run.Theatre.Armies) st.Outcomes.Add((today, a, -1)); // momentum (feedback)
                     Core.Recording.SessionRecorder.Note("ai_offensive", "stale", country, 0, o.Target, holder, $"{o.What} given up after {today - o.Day} days, blocked {OffRetryDays} days");
                     continue;
                 }
@@ -407,6 +409,17 @@ namespace Hoi4.Units
                         if (!st.OffZone.TryGetValue(n, out int rn) || toGo + 1 < rn) st.OffZone[n] = toGo + 1;
                 }
             }
+        }
+
+        /// <summary>The paths of the country's active offensives whose theatres attack (from a front province to the
+        /// target), for exploitation (Hoi4EnemyAI); oldest first.</summary>
+        public List<List<ushort>> ActiveOffensivePaths(ushort country)
+        {
+            var result = new List<List<ushort>>();
+            if (!aiStates.TryGetValue(country, out var s)) return result;
+            foreach (var o in s.Offensives)
+                if (o.Active && o.Runner != null && o.Runner.Attacking && o.Path != null && o.Path.Count >= 2) result.Add(o.Path);
+            return result;
         }
 
         /// <summary>Where the province lies for the country's offensives (AIOffensiveFront); rank: on a Zone, the

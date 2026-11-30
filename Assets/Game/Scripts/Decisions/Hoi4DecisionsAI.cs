@@ -57,7 +57,7 @@ namespace Hoi4.Decisions
             var open = new List<(int decision, ushort target, double weight)>();
             foreach (ushort country in new List<ushort>(Hoi4Script.ExistingCountries()))
             {
-                if (country == human || country % CycleDays != day % CycleDays || country / CycleDays % 24 != hour) continue;
+                if (country == human || !Core.AI.AICadence.IsDue(country, day, hour, CycleDays)) continue; // its day and hour of the cycle
                 open.Clear();
                 double total = 0;
                 foreach (int c in decisions.AllowedCategories(country))

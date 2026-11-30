@@ -72,6 +72,18 @@ namespace Hoi4.Units
         static readonly FP OverwhelmRatio = FP.FromInt(2);      // any other theatre attacks at this many per enemy division facing it, and attacks only with them
         static readonly FP ScoreToSwitch = FP.FromFraction(3, 2);
         static readonly FP ProgressBase = FP.FromFraction(1, 4);
+        // Feedback upward (step 7): what happened at a theatre's front changes its score and need at the next plan.
+        // Momentum: the offensives its armies ran in the last MomentumDays, (MomentumBase + reached) / (MomentumBase +
+        // given up), between 1/2 and 2, times its score (the main effort choice). Pressure: the front provinces its
+        // armies lost in the last PressureDays, as a share of its front, times PressureWeight (at most 1) on its need
+        // Breakthrough role (step 7): divisions this fast (motorised, mechanised, armour; infantry 4, cavalry 6) are
+        // taken from reserve by the main effort's armies first, the others' slow ones first; on an active offensive's
+        // path they exploit (Hoi4EnemyAI)
+        public static readonly FP FastKmh = FP.FromInt(8);
+        const int MomentumDays = 60;
+        static readonly FP MomentumBase = FP.FromInt(2);
+        const int PressureDays = 14;
+        static readonly FP PressureWeight = FP.FromInt(2);
         // supply: a theatre takes at most what its front provinces feed (HOI4 AI_FRONT_DIVISIONS_PER_SUPPLY_POINT 1.0,
         // AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS 1), counting each division's own need
         static readonly FP DivisionsPerSupplyPoint = FP.One;
@@ -91,6 +103,7 @@ namespace Hoi4.Units
             public FP Supply;                                  // hub supply of its front provinces plus their states' pools
             public FP HomeCost = FP.MaxValue, Danger;          // the enemy's cheapest route from here to our core VPs; HomeScale / (HomeScale + it)
             public FP Cost = FP.MaxValue, Score;
+            public FP Momentum = FP.One, Pressure;             // feedback (step 7): offensives' outcomes, front lost
             public ushort BestEnemy;
             public bool Overseas, Main, Attacking;            // Overseas: not on the landmass with the capital
             public Dictionary<ushort, int> ArmyOf;            // province -> army id
@@ -112,6 +125,9 @@ namespace Hoi4.Units
             public readonly Dictionary<int, int> ArmyTheatre = new Dictionary<int, int>(); // army -> index in Theatres
             public SortedSet<ushort> Enemies = new SortedSet<ushort>();                    // the enemies its front faced
             public int FrontSize;
+            // Feedback (step 7): offensive outcomes (+1 reached, -1 given up) and front provinces lost, per army, by day
+            public readonly List<(int day, int army, int outcome)> Outcomes = new List<(int, int, int)>();
+            public readonly List<(int day, int army)> Lost = new List<(int, int)>();
             // Offensives (Hoi4BattlePlans.AIOffensives.cs)
             public List<AIOffensive> Offensives = new List<AIOffensive>();
             public readonly Dictionary<ushort, int> OffBlocked = new Dictionary<ushort, int>(); // stale target -> day it may be picked again
@@ -192,9 +208,9 @@ namespace Hoi4.Units
             foreach (ushort id in gameState.Units.GetAllUnits())
             {
                 ushort c = gameState.Units.GetUnit(id).countryID;
-                if (c % 24 == hour && c != player && c != 0) countries.Add(c);
+                if (Core.AI.AICadence.IsDueDaily(c, hour) && c != player && c != 0) countries.Add(c);
             }
-            foreach (var a in armies.All) if (a.Owner % 24 == hour && a.Owner != player && a.Owner != 0) countries.Add(a.Owner);
+            foreach (var a in armies.All) if (Core.AI.AICadence.IsDueDaily(a.Owner, hour) && a.Owner != player && a.Owner != 0) countries.Add(a.Owner);
             if (countries.Count == 0) return;
             BeginFrontsMemo();
             foreach (ushort c in countries)
@@ -255,6 +271,7 @@ namespace Hoi4.Units
             }
             Spent("ai_scan", t);
             if (front.Count == 0) { StandDown(country); return; }
+            if (aiStates.TryGetValue(country, out var was)) NoteLosses(country, was);
             t = CostStart();
             string reason = null;
             if (!aiStates.TryGetValue(country, out var st)) reason = "first plan";
@@ -541,6 +558,49 @@ namespace Hoi4.Units
             UpdatePosture(st, st.Theatres);
         }
 
+        /// <summary>Daily, before the plan: yesterday's front provinces (sections) an enemy now holds are losses of the
+        /// army that held them (pressure, ApplyFeedback). History older than MomentumDays goes.</summary>
+        void NoteLosses(ushort country, AIState st)
+        {
+            int today = Today;
+            var diplomacy = gameState.Diplomacy;
+            var lost = new List<(ushort p, int army)>();
+            foreach (var kv in st.Section)
+            {
+                ushort c = hourCtrl[kv.Key];
+                if (c != 0 && c != country && diplomacy.IsAtWar(country, c)) lost.Add((kv.Key, kv.Value));
+            }
+            lost.Sort((a, b) => a.p.CompareTo(b.p));
+            foreach (var (p, army) in lost) { st.Lost.Add((today, army)); st.Section.Remove(p); } // counted once
+            st.Lost.RemoveAll(x => today - x.day > MomentumDays);
+            st.Outcomes.RemoveAll(x => today - x.day > MomentumDays);
+        }
+
+        /// <summary>Feedback upward at a plan: each theatre's momentum (its armies' offensives reached and given up in
+        /// the last MomentumDays) scales its score, so a main effort that keeps stalling gives way (after its
+        /// commitment, at the usual 1.5x); its pressure (front provinces its armies lost in the last PressureDays, a
+        /// share of its front, times PressureWeight, at most 1) raises its need, so a front being pushed back gets
+        /// more divisions. Armies to theatres as the plan carried them (mine).</summary>
+        void ApplyFeedback(AIState st, List<Theatre> theatres, Dictionary<int, int> mine, int today)
+        {
+            var reached = new int[theatres.Count];
+            var stale = new int[theatres.Count];
+            var lost = new int[theatres.Count];
+            foreach (var (day, army, outcome) in st.Outcomes)
+                if (mine.TryGetValue(army, out int i)) { if (outcome > 0) reached[i]++; else stale[i]++; }
+            foreach (var (day, army) in st.Lost)
+                if (today - day <= PressureDays && mine.TryGetValue(army, out int i)) lost[i]++;
+            FP half = FP.Half, two = FP.FromInt(2);
+            for (int i = 0; i < theatres.Count; i++)
+            {
+                var t = theatres[i];
+                t.Momentum = FP.Max(half, FP.Min(two, (MomentumBase + FP.FromInt(reached[i])) / (MomentumBase + FP.FromInt(stale[i]))));
+                t.Score *= t.Momentum;
+                t.Pressure = FP.Min(FP.One, FP.FromInt(lost[i]) / Math.Max(1, t.Provinces.Count) * PressureWeight);
+                if (t.Pressure > FP.Zero) t.Need = FP.Ceiling(FP.FromInt(t.Need) * (FP.One + t.Pressure)).ToInt();
+            }
+        }
+
         /// <summary>Posture: the main effort attacks while its armies have AttackRatio times the enemy divisions
         /// facing it. Another theatre attacks too once it has OverwhelmRatio times them (none facing it counts): a
         /// recording had Germany's main effort on a 2-province front with 9 divisions while 91 divisions on its two
@@ -745,6 +805,7 @@ namespace Hoi4.Units
             var alive = new HashSet<int>();
             foreach (var a in armies.Of(country)) alive.Add(a.Id);
             foreach (int a in new List<int>(mine.Keys)) if (!alive.Contains(a)) mine.Remove(a);
+            ApplyFeedback(st, theatres, mine, today);
 
             // --- Main effort and budgets, per landmass ----------------------------------------------------
             // Budgets are per landmass: the sea moves only what a landmass has spare (ShipReserves ships idle
@@ -1001,7 +1062,7 @@ namespace Hoi4.Units
                     foreach (var kv in t.ArmyOf) if (kv.Value == a) n++;
                     parts.Add($"{army?.Name ?? a.ToString()} {army?.Units.Count ?? 0}/{st.Budget[a]} on {n}p");
                 }
-                summary.Add($"{TheatreName(t)}{(t.Main ? " MAIN" : "")}{(t.Attacking ? " ATTACK" : "")}{(t.Overseas ? " OVERSEAS" : "")} {t.Provinces.Count}p danger {t.Danger.ToFloat():0.00} need {t.Need} supply {t.Supply.ToFloat():0.0} (cap {t.SupplyCap}) budget {t.Budget}: {string.Join(", ", parts)}");
+                summary.Add($"{TheatreName(t)}{(t.Main ? " MAIN" : "")}{(t.Attacking ? " ATTACK" : "")}{(t.Overseas ? " OVERSEAS" : "")} {t.Provinces.Count}p danger {t.Danger.ToFloat():0.00} momentum {t.Momentum.ToFloat():0.00} pressure {t.Pressure.ToFloat():0.00} need {t.Need} supply {t.Supply.ToFloat():0.0} (cap {t.SupplyCap}) budget {t.Budget}: {string.Join(", ", parts)}");
             }
             Core.Recording.SessionRecorder.Note("ai_country", "theatres", country, 0, 0, st.MainEnemy,
                 $"plan ({reason}): {own.Count} divisions, reserve target {reserve}; {string.Join(" | ", summary)}");
@@ -1261,7 +1322,15 @@ namespace Hoi4.Units
             var needy = new List<(int gap, int id)>();
             foreach (var army in armies.Of(country))
                 if (st.Budget.TryGetValue(army.Id, out int b) && b > army.Units.Count) needy.Add((b - army.Units.Count, army.Id));
-            needy.Sort((a, b) => a.gap != b.gap ? b.gap.CompareTo(a.gap) : a.id.CompareTo(b.id));
+            // the main effort's armies first (they take the fast reserves, below), then by gap
+            needy.Sort((a, b) =>
+            {
+                bool ma = st.MainArmies.Contains(a.id), mb = st.MainArmies.Contains(b.id);
+                if (ma != mb) return ma ? -1 : 1;
+                return a.gap != b.gap ? b.gap.CompareTo(a.gap) : a.id.CompareTo(b.id);
+            });
+            var divisions = Hoi4Divisions.Instance;
+            bool Fast(ushort u) => divisions?.Get(u) is Hoi4Division d && d.SpeedKmh >= FastKmh;
             var log = new List<string>();
             // Near first (within MaxTransferHops), then, for a gap still open, the nearest reserves it can walk to
             // at any distance (a new war far from home has nobody near it)
@@ -1288,6 +1357,9 @@ namespace Hoi4.Units
                     foreach (ushort p in ring)
                     {
                         if (!reserveAt.TryGetValue(p, out var here)) continue;
+                        // the main effort takes the fast ones here first, the others the slow ones (by id within each)
+                        bool main = st.MainArmies.Contains(id);
+                        here.Sort((x, y) => Fast(x) != Fast(y) ? (Fast(x) == main ? -1 : 1) : x.CompareTo(y));
                         while (here.Count > 0 && take.Count < gap) { take.Add(here[0]); here.RemoveAt(0); }
                         if (take.Count >= gap) break;
                     }

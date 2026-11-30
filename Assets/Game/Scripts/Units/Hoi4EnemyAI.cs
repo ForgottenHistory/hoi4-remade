@@ -49,6 +49,10 @@ namespace Hoi4.Units
         // off the line, left holes and stray groups deep in enemy land, and walked them back afterwards.
         const int Reach = 1;
         const int ReserveDepth = 3;           // an attack short of good odds gathers up to this many times the width (reserves)
+        // Breakthrough (Docs/ai-layers.md step 7): on an active offensive's path, fast divisions (Hoi4BattlePlans.FastKmh)
+        // on the line drive into the empty enemy provinces ahead, up to ExploitHops deep in one march
+        const int ExploitHops = 3;
+        const int ExploitGroup = 2;
 
         public static Hoi4EnemyAI Instance { get; private set; }
 
@@ -179,7 +183,7 @@ namespace Hoi4.Units
                 countries.Add(gameState.Units.GetUnit(id).countryID);
             ushort[] ctrl = null; // land controllers, read once for every country deciding this hour
             foreach (ushort country in countries)
-                if (country % 24 == hourOfDay && country != player && country != 0 && diplomacy.IsAtWar(country))
+                if (Core.AI.AICadence.IsDueDaily(country, hourOfDay) && country != player && country != 0 && diplomacy.IsAtWar(country))
                     Attack(country, ctrl ??= Controllers());
         }
 
@@ -320,6 +324,7 @@ namespace Hoi4.Units
                     defendersOf[b] = defenders;
                 }
             var launched = new HashSet<ushort>();
+            Exploit(country, ctrl, enemies, freeAt, launched, unitTypes);
 
             // Target first: least-loaded, least-defended targets first. Each gathers the free divisions around
             // it, nearest first, until the odds are good (or the width is full); if the whole group falls short
@@ -450,6 +455,78 @@ namespace Hoi4.Units
                     $"{holds} of {idle.Count} free divisions hold: {turnedDown} targets turned down on odds (best {OddsText(bestRejected)}), " +
                     $"{fullTargets} at full width, {pocketOf.Count} provinces encircled, {breakouts.Count} breakout targets; " +
                     $"{oddsChecks} odds checks for {targets.Count} targets");
+        }
+
+        /// <summary>
+        /// Breakthrough: on each active offensive's path (Hoi4BattlePlans.ActiveOffensivePaths), from its first
+        /// enemy-held province, the run of enemy-held provinces with no division in them and no battle (at most
+        /// ExploitHops); up to ExploitGroup free fast divisions next to its start drive down it in one march, taking
+        /// each province as they arrive (an enemy that steps in is fought there as usual). Fast divisions nearest the
+        /// path's start first (by id). A gap the enemy left is used before it closes instead of one province a day.
+        /// </summary>
+        void Exploit(ushort country, ushort[] ctrl, HashSet<ushort> enemies, Dictionary<ushort, List<ushort>> freeAt,
+                     HashSet<ushort> launched, StarterKit.UnitSystem unitTypes)
+        {
+            var plansAI = Hoi4BattlePlans.Instance;
+            if (plansAI == null) return;
+            var divisions = Hoi4Divisions.Instance;
+            var attacked = new HashSet<ushort>();
+            foreach (var b in Hoi4Combat.Battles) attacked.Add(b.To);
+            bool Empty(ushort p)
+            {
+                if (attacked.Contains(p)) return false;
+                foreach (ushort e in gameState.Units.GetUnitsInProvince(p))
+                    if (gameState.Units.GetUnit(e).countryID != country) return false;
+                return true;
+            }
+            foreach (var path in plansAI.ActiveOffensivePaths(country))
+            {
+                int k = 0;
+                while (k < path.Count && !(path[k] < ctrl.Length && enemies.Contains(ctrl[path[k]]))) k++;
+                if (k == 0 || k >= path.Count) continue; // no enemy land on it, or it starts there
+                var run = new List<ushort>();
+                for (int i = k; i < path.Count && run.Count < ExploitHops; i++)
+                {
+                    ushort p = path[i];
+                    if (!(p < ctrl.Length && enemies.Contains(ctrl[p])) || !Empty(p)) break;
+                    run.Add(p);
+                }
+                if (run.Count < 2) continue; // one empty province is the daily attack's (walked into anyway)
+                var group = new List<ushort>();
+                if (landNeighbours.TryGetValue(run[0], out var around))
+                    foreach (ushort from in around)
+                    {
+                        if (from >= ctrl.Length || ctrl[from] != country || !freeAt.TryGetValue(from, out var here)) continue;
+                        foreach (ushort u in here)
+                        {
+                            if (group.Count >= ExploitGroup) break;
+                            var d = divisions?.Get(u);
+                            if (launched.Contains(u) || d == null || d.SpeedKmh < Hoi4BattlePlans.FastKmh) continue;
+                            group.Add(u);
+                        }
+                        if (group.Count >= ExploitGroup) break;
+                    }
+                foreach (ushort u in group)
+                {
+                    var unit = gameState.Units.GetUnit(u);
+                    var march = new List<ushort> { unit.provinceID };
+                    march.AddRange(run);
+                    var command = new QueueUnitMovementCommand
+                    {
+                        UnitId = u,
+                        Path = march,
+                        MovementDays = unitTypes?.GetUnitType(unit.unitTypeID)?.Speed ?? 3,
+                        CountryId = country,
+                    };
+                    gameState.TryExecuteCommand(new BorrowForAttackCommand { CountryId = country, UnitId = u });
+                    if (gameState.TryExecuteCommand(command, out _))
+                    {
+                        launched.Add(u);
+                        Core.Recording.SessionRecorder.Note("ai", "exploit", country, u, unit.provinceID, run[run.Count - 1],
+                            $"{run.Count} empty provinces on an offensive's path, group of {group.Count}");
+                    }
+                }
+            }
         }
 
         /// <summary>
