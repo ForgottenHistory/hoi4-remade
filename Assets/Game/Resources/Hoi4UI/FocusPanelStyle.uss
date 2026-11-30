@@ -124,8 +124,3 @@
 }
 .fc-detail-effect-scroll { position: absolute; left: 50px; top: 400px; width: 475px; height: 130px; }
 
-.fc-hover {
-    position: absolute; display: none; max-width: 340px; padding: 6px 9px;
-    background-color: rgba(16, 16, 14, 0.94); border-width: 1px; border-color: rgb(110, 100, 80);
-    color: var(--hoi4-text); font-size: 14px; white-space: normal; -unity-font-style: bold;
-}

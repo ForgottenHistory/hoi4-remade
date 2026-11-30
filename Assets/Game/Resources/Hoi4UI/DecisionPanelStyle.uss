@@ -78,8 +78,3 @@
 .dc-timer { left: 479px; top: 1px; width: 26px; height: 28px; }
 .dc-timer-text { left: 405px; top: 9px; width: 70px; -unity-text-align: upper-right; }
 
-.dc-hover {
-    position: absolute; display: none; max-width: 380px; padding: 6px 9px;
-    background-color: rgba(16, 16, 14, 0.95); border-width: 1px; border-color: rgb(110, 100, 80);
-    color: rgb(242, 240, 230); font-size: 14px; white-space: normal;
-}

@@ -39,6 +39,10 @@ The pattern is shown in `Hoi4BorderClassifier` (`IBorderClassifier`) and `Hoi4Ma
 - Per-material properties must match the `UnityPerMaterial` CBUFFER in the engine's `DefaultCommon.hlsl`.
 - Textures that hold data rather than colour (the heightmap, IDs, indices) must be created **linear** (`new Texture2D(..., linear: true)`, or `linear: true` in the visual style). Otherwise the GPU colour-decodes the values while CPU reads return the raw ones. See "sRGB Data Texture Trap" in `Assets/Archon-Engine/Docs/Log/learnings/unity-gpu-debugging-guide.md`.
 
+### UI tooltips
+
+Screens never build their own hover label. Give an element a `tooltip` string (UXML or code), or `Utils.Tooltips.Set(element, () => text)` for text worked out on hover (`live: true` for figures that change while shown). The engine's `TooltipLayer` draws them (UI Toolkit shows `tooltip` only in Editor windows), and `Hoi4Tooltips` sets up the HOI4 look (`TooltipStyle.uss`), the `§` colour markup and the map's tooltip. Only elements that can be picked (and their parents) show one.
+
 Engine-level findings like this belong in the Archon docs (`Docs/Log/learnings/`, `Docs/Log/decisions/`, `Docs/Engine/`), not only here.
 - The HOI4-specific textures and tuning values (`_Hoi4*`) come from the visual style file, not from the material (see below).
 

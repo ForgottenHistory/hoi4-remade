@@ -114,12 +114,5 @@
 .ab-type-selected { left: 8px; top: 28px; width: 15px; height: 2px; }
 .ab-type:hover > .ab-type-icon { -unity-background-image-tint-color: rgb(255, 255, 235); }
 
-/* the hint over a division of the list */
-.dv-hover {
-    position: absolute; max-width: 360px; padding: 6px 9px; margin: 0;
-    background-color: rgba(16, 16, 14, 0.95); border-width: 1px; border-color: rgb(110, 100, 80);
-    color: rgb(242, 240, 230); font-size: 14px; white-space: normal;
-}
-
 /* a division of an army: the army's shield (btn_army at (359, 1)) where the close button is */
 .dv-card-army { left: 359px; top: 1px; width: 33px; height: 32px; }

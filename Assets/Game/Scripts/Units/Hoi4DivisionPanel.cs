@@ -22,7 +22,6 @@ namespace Hoi4.Units
     {
         UIDocument document;
         VisualElement panel, badge;
-        Label hover;                                  // the hint over a division of the list
         readonly object badgeHover = new object(), pickerHover = new object();
         bool dirty;
         int trainingVersion = -1, attritionVersion = -1; // the cards show exercises' and supply's attrition: redrawn when either changes
@@ -88,22 +87,10 @@ namespace Hoi4.Units
             panel.Q("hold").RegisterCallback<ClickEvent>(_ => selection.HaltSelected());
             panel.Q("redeploy").RegisterCallback<ClickEvent>(_ => selection.ToggleRedeploySelected());
             root.Add(panel);
-            hover = new Label { pickingMode = PickingMode.Ignore, enableRichText = true };
-            hover.AddToClassList("dv-hover");
-            hover.style.display = DisplayStyle.None;
-            Hoi4DivisionPresenter.Hover = (text, at) =>
-            {
-                if (text != null) { hover.text = text; hover.style.display = DisplayStyle.Flex; hover.BringToFront(); }
-                var local = hover.parent.WorldToLocal(at);
-                hover.style.left = local.x + 18f;
-                hover.style.top = local.y + 18f;
-            };
-            Hoi4DivisionPresenter.Unhover = () => hover.style.display = DisplayStyle.None;
             badge = new VisualElement { pickingMode = PickingMode.Position };
             badge.AddToClassList("army-badge");
             badge.style.display = DisplayStyle.None;
             root.Add(badge);
-            root.Add(hover);
             panel.Q("delete").RegisterCallback<ClickEvent>(_ => AskDisband());
 
             selection.Changed += OnChanged;
@@ -206,18 +193,18 @@ namespace Hoi4.Units
         {
             if (Hoi4UnitSelection.Instance != null) Hoi4UnitSelection.Instance.Changed -= OnChanged;
             if (Hoi4Armies.Instance != null) Hoi4Armies.Instance.Changed -= OnChanged;
-            Hoi4UiHover.Remove(this);
-            Hoi4UiHover.Remove(badgeHover);
-            Hoi4UiHover.Remove(pickerHover);
+            Hoi4ScrollCapture.Remove(this);
+            Hoi4ScrollCapture.Remove(badgeHover);
+            Hoi4ScrollCapture.Remove(pickerHover);
             Hoi4CommanderPicker.Close();
         }
 
         void Update()
         {
             if (panel == null) return;
-            Hoi4UiHover.Report(this, panel); // the wheel scrolls the list, not the map zoom
-            Hoi4UiHover.Report(badgeHover, badge);
-            Hoi4UiHover.Report(pickerHover, Hoi4CommanderPicker.Window);
+            Hoi4ScrollCapture.Report(this, panel); // the wheel scrolls the list, not the map zoom
+            Hoi4ScrollCapture.Report(badgeHover, badge);
+            Hoi4ScrollCapture.Report(pickerHover, Hoi4CommanderPicker.Window);
             if (trainingVersion != Hoi4Training.Version || attritionVersion != Hoi4.Supply.Hoi4Supply.AttritionVersion
                 || redeployVersion != Hoi4Redeployment.Version)
             {
@@ -230,7 +217,6 @@ namespace Hoi4.Units
             if (signature != movementSignature) { movementSignature = signature; dirty = true; }
             if (!dirty) return;
             dirty = false;
-            hover.style.display = DisplayStyle.None;   // the list is rebuilt: the hovered row is gone
             var gameState = Engine.ArchonEngine.Instance != null ? Engine.ArchonEngine.Instance.GameState : null;
             var selection = Hoi4UnitSelection.Instance;
             bool shown = Hoi4DivisionPresenter.Show(panel, gameState, selection, Hoi4Divisions.Instance);

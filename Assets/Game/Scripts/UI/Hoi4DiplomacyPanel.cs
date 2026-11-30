@@ -125,7 +125,7 @@ namespace Hoi4.UI
             if (selector != null) selector.OnProvinceClicked -= OnLeftClicked;
             if (subscriptions != null)
                 foreach (var s in subscriptions) s?.Dispose();
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         static bool HasCountry()
@@ -190,7 +190,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (panel == null) return;
-            Hoi4UiHover.Report(this, panel);
+            Hoi4ScrollCapture.Report(this, panel);
             if (!open) return;
             if (!HasCountry() || global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) { Close(); return; }
             // selecting divisions leaves diplomacy mode, back to the normal map

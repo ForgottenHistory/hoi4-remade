@@ -119,7 +119,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (dialog == null) return;
-            Hoi4UiHover.Report(this, open ? dialog : null); // the wheel scrolls the text, not the map
+            Hoi4ScrollCapture.Report(this, open ? dialog : null); // the wheel scrolls the text, not the map
             if (!open) return;
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
             else if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Return) || global::Utils.KeyboardFocus.KeyDown(KeyCode.KeypadEnter)) Accept();
@@ -127,7 +127,7 @@ namespace Hoi4.UI
 
         void OnDestroy()
         {
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
             if (Instance == this) Instance = null;
         }
     }

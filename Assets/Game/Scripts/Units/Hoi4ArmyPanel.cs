@@ -102,7 +102,7 @@ namespace Hoi4.Units
             if (Hoi4UnitSelection.Instance != null) Hoi4UnitSelection.Instance.Changed -= OnChanged;
             if (Hoi4Armies.Instance != null) Hoi4Armies.Instance.Changed -= OnChanged;
             if (Hoi4BattlePlans.Instance != null) Hoi4BattlePlans.Instance.Changed -= OnChanged;
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         static ushort Player
@@ -130,7 +130,7 @@ namespace Hoi4.Units
             if (bar == null) return;
             ushort player = Player;
             bar.style.display = player == 0 ? DisplayStyle.None : DisplayStyle.Flex;
-            Hoi4UiHover.Report(this, bar);
+            Hoi4ScrollCapture.Report(this, bar);
             if (player == 0) return;
             if (dirty)
             {

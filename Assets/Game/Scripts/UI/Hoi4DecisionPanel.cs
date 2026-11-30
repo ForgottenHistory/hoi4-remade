@@ -47,7 +47,6 @@ namespace Hoi4.UI
 
         UIDocument document;
         VisualElement panel, list;
-        Label hover;
         ScrollView scroll;
         GameState gameState;
         bool open, dirty = true;
@@ -56,7 +55,6 @@ namespace Hoi4.UI
         float nextRefresh;
         readonly HashSet<string> muted = new HashSet<string>();
         readonly HashSet<int> collapsed = new HashSet<int>();
-        System.Func<string> hoverText;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
@@ -72,7 +70,7 @@ namespace Hoi4.UI
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         IEnumerator Start()
@@ -113,11 +111,8 @@ namespace Hoi4.UI
             root.Add(panel);
             list = panel.Q("dc-list");
             scroll = panel.Q<ScrollView>("dc-scroll");
-            hover = panel.Q<Label>("dc-hover");
-            hover.enableRichText = true;
             panel.Q<Label>("dc-title").text = Spaced(Hoi4Text.Get("DECISIONVIEW_TITLE"));
             panel.Q("dc-close").RegisterCallback<ClickEvent>(_ => Close());
-            panel.RegisterCallback<PointerMoveEvent>(e => MoveHover(e.position));
             Hoi4Scrollbar.ApplyAll(panel);
 
             Hoi4Decisions.Instance.Changed += c => { if (c == Player) dirty = true; };
@@ -161,7 +156,6 @@ namespace Hoi4.UI
         {
             open = false;
             if (panel != null) panel.style.display = DisplayStyle.None;
-            HideHover();
         }
 
         void Update()
@@ -169,7 +163,7 @@ namespace Hoi4.UI
             if (panel == null) return;
             if (Player == 0) { if (open) Close(); return; }
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
-            Hoi4UiHover.Report(this, open ? panel : null);
+            Hoi4ScrollCapture.Report(this, open ? panel : null);
             if (!Hoi4Decisions.Instance.IsReady) return;
             // checking every decision costs milliseconds: only when something it shows may have changed (a new day,
             // the political power, a decision or event, a click), and at most once a second
@@ -236,7 +230,6 @@ namespace Hoi4.UI
             AddEvents(country, now);
             foreach (var (c, entries) in shown) AddCategory(country, decisions.Category(c), entries, now);
             scroll.schedule.Execute(() => scroll.scrollOffset = new Vector2(0, keep));
-            if (hoverText != null) hover.text = hoverText();
         }
 
         VisualElement Row(string cls)
@@ -394,8 +387,7 @@ namespace Hoi4.UI
                     if (ic.Desc != null)
                     {
                         string key = ic.Desc;
-                        f.RegisterCallback<PointerEnterEvent>(evt => ShowHover(() => Hoi4Text.Rich(Hoi4EventText.Decision(key, country, 0) ?? key), evt.position));
-                        f.RegisterCallback<PointerLeaveEvent>(_ => HideHover());
+                        global::Utils.Tooltips.Set(f, () => Hoi4Text.Rich(Hoi4EventText.Decision(key, country, 0) ?? key));
                     }
                 }
                 var value = Text(box, "dc-icon-value", "0");
@@ -463,8 +455,7 @@ namespace Hoi4.UI
                 Select(row, country, e, running ? 3 : e.CanTake ? 1 : 0);
             }
             row.pickingMode = PickingMode.Position;
-            row.RegisterCallback<PointerEnterEvent>(evt => ShowHover(() => DecisionTooltip(country, e), evt.position));
-            row.RegisterCallback<PointerLeaveEvent>(_ => HideHover());
+            global::Utils.Tooltips.Set(row, () => DecisionTooltip(country, e));
         }
 
         void Select(VisualElement row, ushort country, Entry e, int frame)
@@ -516,29 +507,6 @@ namespace Hoi4.UI
             string text = Hoi4EffectText.Render(Hoi4Script.Describe(effect, country, target, seed * 8 + 1));
             if (string.IsNullOrEmpty(text)) return;
             sb.Append("\n\n").Append(heading).Append('\n').Append(text);
-        }
-
-        void ShowHover(System.Func<string> text, Vector2 at)
-        {
-            hoverText = text;
-            hover.text = text();
-            hover.style.display = DisplayStyle.Flex;
-            hover.BringToFront();
-            MoveHover(at);
-        }
-
-        void HideHover()
-        {
-            hoverText = null;
-            if (hover != null) hover.style.display = DisplayStyle.None;
-        }
-
-        void MoveHover(Vector2 at)
-        {
-            if (hoverText == null) return;
-            Vector2 local = panel.WorldToLocal(at);
-            hover.style.left = Mathf.Min(local.x + 18f, 550f + 200f);
-            hover.style.top = local.y + 18f;
         }
     }
 }

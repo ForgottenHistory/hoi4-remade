@@ -65,7 +65,7 @@ namespace Hoi4.UI
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         IEnumerator Start()
@@ -663,7 +663,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (root == null) return;
-            Hoi4UiHover.Report(this, open ? root : null);
+            Hoi4ScrollCapture.Report(this, open ? root : null);
             if (!open) return;
             if (Input.GetMouseButtonDown(0) && !global::Map.CameraControllers.BaseCameraController.ScrollCaptured) nameField.Blur(); // a map click
             if (Input.GetKeyDown(KeyCode.Escape) && !Hoi4ConfirmDialog.IsOpen)

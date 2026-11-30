@@ -58,6 +58,5 @@
         </ui:VisualElement>
 
         <!-- hover box: name, days, why it cannot start -->
-        <ui:Label name="fc-hover" class="fc-hover" picking-mode="Ignore" />
     </ui:VisualElement>
 </ui:UXML>

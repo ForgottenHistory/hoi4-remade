@@ -63,8 +63,3 @@
     white-space: normal; -unity-text-align: middle-center; text-shadow: 1px 1px 0 rgb(0, 0, 0);
 }
 
-.ev-hover {
-    position: absolute; display: none; max-width: 360px; padding: 6px 9px;
-    background-color: rgba(16, 16, 14, 0.94); border-width: 1px; border-color: rgb(110, 100, 80);
-    color: rgb(242, 240, 230); font-size: 14px; white-space: normal;
-}

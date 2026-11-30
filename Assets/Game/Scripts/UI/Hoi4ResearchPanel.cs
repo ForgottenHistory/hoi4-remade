@@ -101,7 +101,7 @@ namespace Hoi4.UI
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         static ushort Player
@@ -169,7 +169,7 @@ namespace Hoi4.UI
             // Escape closes the tech tree first, then this
             if (open && !Hoi4TechTreePanel.IsOpen && Hoi4TechTreePanel.EscapeFrame != Time.frameCount
                 && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
-            Hoi4UiHover.Report(this, open ? panel : null);
+            Hoi4ScrollCapture.Report(this, open ? panel : null);
             if (!open) return;
 
             var slots = research.Slots(Player);

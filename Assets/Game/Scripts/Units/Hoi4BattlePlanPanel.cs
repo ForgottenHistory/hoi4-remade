@@ -227,7 +227,7 @@ namespace Hoi4.Units
             gs.TryExecuteCommand(new SetTrainingCommand { CountryId = selectedCountry(selected), UnitIds = selected, On = !any, UntilTrained = untilTrained }, out _);
         }
 
-        void OnDestroy() { Hoi4UiHover.Remove(this); Hoi4UiHover.Remove(Guards); }
+        void OnDestroy() { Hoi4ScrollCapture.Remove(this); Hoi4ScrollCapture.Remove(Guards); }
 
         static ushort selectedCountry(List<ushort> units)
         {
@@ -242,9 +242,9 @@ namespace Hoi4.Units
             bool own = plans.HasOwnSelection;
             bool show = plans.Active || plans.OffensiveActive || plans.FallbackActive || plans.AreaActive || plans.DeleteActive || plans.AssignActive || plans.HasArmyMemberSelected;
             window.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-            Hoi4UiHover.Report(this, window);
+            Hoi4ScrollCapture.Report(this, window);
             // The Defense window sticks out above the bar: reported on its own, so a click on it isn't a click on the map
-            Hoi4UiHover.Report(Guards, show && plans.AreaActive ? defense : null);
+            Hoi4ScrollCapture.Report(Guards, show && plans.AreaActive ? defense : null);
             if (show && frontActive != plans.Active)
             {
                 frontActive = plans.Active;

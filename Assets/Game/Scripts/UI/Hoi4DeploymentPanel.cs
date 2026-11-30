@@ -95,8 +95,8 @@ namespace Hoi4.UI
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            Hoi4UiHover.Remove(this);
-            Hoi4UiHover.Remove(templatesHover);
+            Hoi4ScrollCapture.Remove(this);
+            Hoi4ScrollCapture.Remove(templatesHover);
         }
 
         IEnumerator Start()
@@ -654,8 +654,8 @@ namespace Hoi4.UI
             {
                 if (pickingOrder != 0) SetPicking(0); else Close();
             }
-            Hoi4UiHover.Report(this, open ? window : null);
-            Hoi4UiHover.Report(templatesHover, open ? templatesWindow : null);
+            Hoi4ScrollCapture.Report(this, open ? window : null);
+            Hoi4ScrollCapture.Report(templatesHover, open ? templatesWindow : null);
             if (!open) return;
 
             if (shownCountry != Player)

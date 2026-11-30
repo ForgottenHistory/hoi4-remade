@@ -140,7 +140,7 @@ namespace Hoi4.UI
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         static ushort Player
@@ -194,7 +194,7 @@ namespace Hoi4.UI
                 return;
             }
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
-            Hoi4UiHover.Report(this, open ? panel : null);
+            Hoi4ScrollCapture.Report(this, open ? panel : null);
             if (open) AnimateGoalGlow();
             if (!open || Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshSeconds;

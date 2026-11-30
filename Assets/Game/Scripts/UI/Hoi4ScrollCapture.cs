@@ -8,7 +8,7 @@ namespace Hoi4.UI
     /// GAME: lets several panels share the engine camera's ScrollCaptured flag. Each panel reports every
     /// frame whether the pointer is over it; the camera ignores the mouse wheel while any panel says yes.
     /// </summary>
-    public static class Hoi4UiHover
+    public static class Hoi4ScrollCapture
     {
         static readonly Dictionary<object, bool> over = new Dictionary<object, bool>();
 

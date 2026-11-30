@@ -201,10 +201,10 @@ namespace Hoi4.UI
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            Hoi4UiHover.Remove(this);
-            Hoi4UiHover.Remove(pickerHover);
-            Hoi4UiHover.Remove(variantHover);
-            Hoi4UiHover.Remove(designerHover);
+            Hoi4ScrollCapture.Remove(this);
+            Hoi4ScrollCapture.Remove(pickerHover);
+            Hoi4ScrollCapture.Remove(variantHover);
+            Hoi4ScrollCapture.Remove(designerHover);
         }
 
         static ushort Player
@@ -550,10 +550,10 @@ namespace Hoi4.UI
             }
             variantWindow?.Tick(); // after the check above: an Escape that ends typing closes nothing
             tankDesigner?.Tick();
-            Hoi4UiHover.Report(designerHover, tankDesigner != null && tankDesigner.IsOpen ? tankDesigner.Root : null);
-            Hoi4UiHover.Report(this, open ? panel : null);
-            Hoi4UiHover.Report(pickerHover, pickerOpenFor >= 0 ? picker : null);
-            Hoi4UiHover.Report(variantHover, variantWindow != null && variantWindow.IsOpen ? variantWindow.Root : null);
+            Hoi4ScrollCapture.Report(designerHover, tankDesigner != null && tankDesigner.IsOpen ? tankDesigner.Root : null);
+            Hoi4ScrollCapture.Report(this, open ? panel : null);
+            Hoi4ScrollCapture.Report(pickerHover, pickerOpenFor >= 0 ? picker : null);
+            Hoi4ScrollCapture.Report(variantHover, variantWindow != null && variantWindow.IsOpen ? variantWindow.Root : null);
             if (seenCountry != Player) // what the country builds when the player takes it is nothing new
             {
                 seenCountry = Player;

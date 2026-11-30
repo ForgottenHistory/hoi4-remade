@@ -204,19 +204,13 @@ namespace Hoi4.Units
                 else selection.SelectSubset(new[] { id });
                 lastClicked = id;
             });
-            card.RegisterCallback<PointerEnterEvent>(evt => Hover?.Invoke(RowHint(), evt.position));
-            card.RegisterCallback<PointerMoveEvent>(evt => Hover?.Invoke(null, evt.position));
-            card.RegisterCallback<PointerLeaveEvent>(_ => Unhover?.Invoke());
+            card.tooltip = RowHint();
             return card;
         }
 
         static ushort lastClicked;   // where a shift+click's range starts; a double-click's first click
         static float lastClickTime = -1f;
         const float DoubleClickSeconds = 0.35f;
-
-        /// <summary>The panel's hover label: show (text, or null to only move it) at the pointer, and hide.</summary>
-        public static System.Action<string, Vector2> Hover;
-        public static System.Action Unhover;
 
         static string rowHint;
 

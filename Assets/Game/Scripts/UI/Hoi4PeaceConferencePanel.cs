@@ -133,8 +133,8 @@ namespace Hoi4.UI
                 Hoi4War.Instance.ConferenceOpened -= Open;
                 Hoi4War.Instance.ConferenceClosed -= Close;
             }
-            Hoi4UiHover.Remove(hoverLeft);
-            Hoi4UiHover.Remove(hoverRight);
+            Hoi4ScrollCapture.Remove(hoverLeft);
+            Hoi4ScrollCapture.Remove(hoverRight);
             if (Instance == this) Instance = null;
         }
 
@@ -198,8 +198,8 @@ namespace Hoi4.UI
             if (Hoi4BattlePlans.Instance != null) Hoi4BattlePlans.Instance.Hidden = false;
             foreach (var (r, was) in hidden) r.style.display = was;
             hidden.Clear();
-            Hoi4UiHover.Remove(hoverLeft);
-            Hoi4UiHover.Remove(hoverRight);
+            Hoi4ScrollCapture.Remove(hoverLeft);
+            Hoi4ScrollCapture.Remove(hoverRight);
         }
 
         /// <summary>Every other UI document's root hidden (top bar, panels, army cards, plan window, labels).</summary>
@@ -424,8 +424,8 @@ namespace Hoi4.UI
         void LateUpdate()
         {
             if (conference == null || cards == null || cards.panel == null) return;
-            Hoi4UiHover.Report(hoverLeft, root.Q("pc-actions"));
-            Hoi4UiHover.Report(hoverRight, root.Q("pc-right"));
+            Hoi4ScrollCapture.Report(hoverLeft, root.Q("pc-actions"));
+            Hoi4ScrollCapture.Report(hoverRight, root.Q("pc-right"));
             var cam = Camera.main;
             if (cam == null) return;
             foreach (var kv in cardOf)

@@ -9,6 +9,5 @@
         <ui:ScrollView name="dc-scroll" class="dc-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden">
             <ui:VisualElement name="dc-list" class="dc-list" />
         </ui:ScrollView>
-        <ui:Label name="dc-hover" class="dc-hover" picking-mode="Ignore" />
     </ui:VisualElement>
 </ui:UXML>

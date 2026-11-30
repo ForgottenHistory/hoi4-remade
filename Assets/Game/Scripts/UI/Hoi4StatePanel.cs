@@ -99,7 +99,7 @@ namespace Hoi4.UI
             ownershipSub?.Dispose();
             if (Hoi4UnitSelection.Instance != null) Hoi4UnitSelection.Instance.Changed -= OnUnitsChanged;
             if (Hoi4.Construction.Hoi4Construction.Instance != null) Hoi4.Construction.Hoi4Construction.Instance.QueueChanged -= OnQueueChanged;
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         void OnQueueChanged(ushort country)
@@ -148,7 +148,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (panel == null) return;
-            Hoi4UiHover.Report(this, panel);
+            Hoi4ScrollCapture.Report(this, panel);
             if (!HasCountry()) { if (province != 0) Hide(); return; }
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape) && province != 0) { Hide(); return; }
             bool diplomacy = Hoi4DiplomacyPanel.IsOpen;

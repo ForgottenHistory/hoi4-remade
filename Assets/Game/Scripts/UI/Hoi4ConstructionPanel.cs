@@ -104,8 +104,8 @@ namespace Hoi4.UI
         {
             if (Instance == this) Instance = null;
             Hoi4ConstructionMap.Hide();
-            Hoi4UiHover.Remove(this);
-            Hoi4UiHover.Remove(buildingsHover);
+            Hoi4ScrollCapture.Remove(this);
+            Hoi4ScrollCapture.Remove(buildingsHover);
         }
 
         IEnumerator Start()
@@ -730,8 +730,8 @@ namespace Hoi4.UI
             {
                 if (selected != null) Select(selected); else Close();
             }
-            Hoi4UiHover.Report(this, open ? panel : null);
-            Hoi4UiHover.Report(buildingsHover, open ? buildings : null);
+            Hoi4ScrollCapture.Report(this, open ? panel : null);
+            Hoi4ScrollCapture.Report(buildingsHover, open ? buildings : null);
             if (!open) return;
 
             if (shownCountry != Player)

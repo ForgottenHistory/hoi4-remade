@@ -198,7 +198,7 @@ namespace Hoi4.UI
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         void EndPan(VisualElement view, int pointerId)
@@ -608,7 +608,7 @@ namespace Hoi4.UI
                 EscapeFrame = Time.frameCount;
                 Close();
             }
-            Hoi4UiHover.Report(this, open ? panel : null);
+            Hoi4ScrollCapture.Report(this, open ? panel : null);
             if (!open || !built.TryGetValue(folder, out var fo)) return;
 
             if (Time.unscaledTime >= nextRefresh)

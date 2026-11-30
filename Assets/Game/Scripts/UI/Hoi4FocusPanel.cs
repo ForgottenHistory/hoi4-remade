@@ -84,7 +84,7 @@ namespace Hoi4.UI
         }
 
         UIDocument document;
-        VisualElement panel, sizer, content, linkLayer, filterBar, findClear, hover;
+        VisualElement panel, sizer, content, linkLayer, filterBar, findClear;
         ScrollView scroll;
         Label title, found, findHint;
         TextField findText;
@@ -108,7 +108,6 @@ namespace Hoi4.UI
         float nextShownCheck;
         bool open, highlightDirty;
         float nextRefresh;
-        Item hovered;
         // the detail window
         VisualElement detail, detailIcon, detailBar, detailStart;
         Label detailName, detailStatus, detailStartLabel, detailPrereq, detailDesc, detailEffect;
@@ -176,7 +175,6 @@ namespace Hoi4.UI
             findHint = panel.Q<Label>("fc-find-hint");
             findText = panel.Q<TextField>("fc-find-text");
             findClear = panel.Q("fc-find-clear");
-            hover = panel.Q("fc-hover");
             SetUpDetail();
             scroll = panel.Q<ScrollView>("fc-scroll");
             // GFX_tiled_focus_bg has 495 px corners: on a tree area smaller than two of them, half of it each
@@ -259,7 +257,7 @@ namespace Hoi4.UI
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            Hoi4UiHover.Remove(this);
+            Hoi4ScrollCapture.Remove(this);
         }
 
         void EndPan(VisualElement view, int pointerId)
@@ -312,13 +310,8 @@ namespace Hoi4.UI
         public void Close()
         {
             open = false;
-            hovered = null;
             CloseDetail();
-            if (panel != null)
-            {
-                panel.style.display = DisplayStyle.None;
-                hover.style.display = DisplayStyle.None;
-            }
+            if (panel != null) panel.style.display = DisplayStyle.None;
         }
 
         // ---- building the tree ------------------------------------------------------------------------
@@ -364,7 +357,6 @@ namespace Hoi4.UI
             exclusives.Clear();
             scroll.Clear();
             filtersOn.Clear();
-            hovered = null;
 
             var gameState = Engine.ArchonEngine.Instance.GameState;
             string tag = gameState.Countries.GetCountryTag(Player);
@@ -482,8 +474,7 @@ namespace Hoi4.UI
                 name.AddToClassList("fc-name");
                 root.Add(name);
                 root.RegisterCallback<ClickEvent>(evt => { if (evt.button == 0) OnClick(item); });
-                root.RegisterCallback<PointerEnterEvent>(_ => { hovered = item; ShowHover(); });
-                root.RegisterCallback<PointerLeaveEvent>(_ => { if (hovered == item) { hovered = null; hover.style.display = DisplayStyle.None; } });
+                global::Utils.Tooltips.Set(root, () => HoverText(item), live: true);
                 content.Add(root);
                 items.Add(item);
             }
@@ -805,7 +796,6 @@ namespace Hoi4.UI
             detailFocus = f;
             detail.style.display = DisplayStyle.Flex;
             detail.BringToFront();
-            hover.BringToFront();
             detailName.text = SmallCaps(NameOf(def), 22);
             var tex = IconOf(def);
             if (tex != null)
@@ -903,21 +893,19 @@ namespace Hoi4.UI
             return text;
         }
 
-        void ShowHover()
+        /// <summary>The focus's tooltip: its name, days, and whether it can start (live: it changes as days pass).</summary>
+        string HoverText(Item item)
         {
             var focus = Hoi4Focus.Instance;
-            if (hovered == null || focus == null) return;
-            var f = focus.Focus(hovered.Focus);
+            if (!open || focus == null) return null;
+            var f = focus.Focus(item.Focus);
             string text = $"{NameOf(f)}\n<color=#F7D45A>{f.Days}</color> days";
             if (focus.IsDone(Player, f.Index)) text += "\nCompleted";
             else if (focus.Current(Player) == f.Index) text += $"\nIn progress: {focus.DaysLeft(Player)} days left";
             else if (!focus.Unlocked(Player, f.Index)) text += "\n<color=#E05A46>Prerequisites not met, or a mutually exclusive focus is done</color>";
             else if (!focus.CanSelect(Player, f.Index)) text += "\n<color=#E05A46>Not available yet</color>";
             else text += "\nClick for details";
-            var label = (Label)hover;
-            label.enableRichText = true;
-            label.text = text;
-            hover.style.display = DisplayStyle.Flex;
+            return text;
         }
 
         // ---- update -----------------------------------------------------------------------------------
@@ -941,19 +929,12 @@ namespace Hoi4.UI
                 else Close();
             }
             if (open && detailFocus >= 0 && global::Utils.KeyboardFocus.KeyDown(KeyCode.Return)) StartFocus(detailFocus);
-            Hoi4UiHover.Report(this, open ? panel : null);
+            Hoi4ScrollCapture.Report(this, open ? panel : null);
             if (!open) return;
             if (builtFor != Player) { Open(); return; }
 
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.PageUp)) Zoom(+1);
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.PageDown)) Zoom(-1);
-            if (hover.style.display == DisplayStyle.Flex)
-            {
-                Vector2 mouse = RuntimePanelUtils.ScreenToPanel(panel.panel, new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y));
-                Vector2 local = panel.WorldToLocal(mouse);
-                hover.style.left = local.x + 18f;
-                hover.style.top = local.y + 18f;
-            }
 
             // the glows: three frames cross-faded at a frame a second, looping 0 1 2 0 (buttonstate_blendframes; real
             // time). One fades out as the next fades in, so the brightness holds when a frame takes over
@@ -992,7 +973,6 @@ namespace Hoi4.UI
             }
             Refresh(focus);
             RefreshDetail(focus);
-            if (hovered != null) ShowHover();
         }
 
         void UpdateHighlights(Hoi4Focus focus)

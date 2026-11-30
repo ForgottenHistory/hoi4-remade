@@ -29,7 +29,7 @@ namespace Hoi4.UI
 
         UIDocument document;
         VisualElement layer, window, picture, options;
-        Label title, desc, hover;
+        Label title, desc;
         GameState gameState;
         long shown = -1;                              // the open event on screen
         readonly HashSet<long> minimised = new HashSet<long>();
@@ -97,8 +97,7 @@ namespace Hoi4.UI
             desc = layer.Q<Label>("ev-desc");
             picture = layer.Q("ev-picture");
             options = layer.Q("ev-options");
-            hover = layer.Q<Label>("ev-hover");
-            title.enableRichText = desc.enableRichText = hover.enableRichText = true;
+            title.enableRichText = desc.enableRichText = true;
 
             layer.Q("ev-minimize").RegisterCallback<ClickEvent>(_ =>
             {
@@ -179,7 +178,6 @@ namespace Hoi4.UI
                 if (next == null || o.Id == wanted) next = o;
             }
             if (events.OpenById(wanted) == null) wanted = -1;
-            hover.style.display = DisplayStyle.None;
             if (next == null)
             {
                 shown = -1;
@@ -216,9 +214,7 @@ namespace Hoi4.UI
                 {
                     gameState.TryExecuteCommand(new ChooseEventOptionCommand { CountryId = o.Country, OpenId = o.Id, Option = option }, out _);
                 });
-                button.RegisterCallback<PointerEnterEvent>(evt => ShowEffects(e, option, o, evt.position));
-                button.RegisterCallback<PointerMoveEvent>(evt => MoveHover(evt.position));
-                button.RegisterCallback<PointerLeaveEvent>(_ => hover.style.display = DisplayStyle.None);
+                global::Utils.Tooltips.Set(button, () => Effects(e, option, o));
                 options.Add(button);
             }
             window.style.display = DisplayStyle.Flex;
@@ -226,23 +222,11 @@ namespace Hoi4.UI
             window.style.translate = new Translate(0, 0);
         }
 
-        void ShowEffects(EventDef e, int option, OpenEvent o, Vector2 at)
+        /// <summary>The option's effects as HOI4's tooltip lists them (null: none).</summary>
+        static string Effects(EventDef e, int option, OpenEvent o)
         {
             var d = Hoi4.Scripts.Hoi4Script.Describe(e.Options[option].Effect, o.Country, o.From, e.Index * 16 + option + 1);
-            string text = d != null ? Hoi4EffectText.Render(d) : null;
-            if (string.IsNullOrEmpty(text)) { hover.style.display = DisplayStyle.None; return; }
-            hover.text = text;
-            hover.style.display = DisplayStyle.Flex;
-            hover.BringToFront();
-            MoveHover(at);
-        }
-
-        void MoveHover(Vector2 at)
-        {
-            if (hover.style.display != DisplayStyle.Flex) return;
-            Vector2 local = layer.WorldToLocal(at);
-            hover.style.left = local.x + 18f;
-            hover.style.top = local.y + 18f;
+            return d != null ? Hoi4EffectText.Render(d) : null;
         }
     }
 }
