@@ -87,6 +87,8 @@ For tricky map algorithms (border tracing and smoothing, river tracing, label pl
 
 - Diplomacy (wars with sides, war goals, factions, subjects, pacts, opinion) lives in `Assets/Game/Scripts/Diplomacy/` (`Hoi4Diplomacy`), on top of the engine's war and treaty pairs, with its data from `Tools/hoi4_diplomacy.py`. The rules, their sources and what's left are in `Docs/diplomacy.md`. The UI comes later.
 
+- Germany fully playable (its focus tree first, then the events and decisions it leads into): the plan, the progress table and the checkboxes are in `Docs/germany-playable.md`; `python Tools/focus_audit.py` measures it. Update both as work lands.
+
 - The war AI is being rebuilt in three layers (country: theatres and armies; strategic: army front lines and offensives; tactical: per-division attacks). The plan, decisions and progress are in `Docs/ai-layers.md`. Read it before touching `Hoi4BattlePlans*`, `Hoi4EnemyAI` or `Hoi4Armies`, and update its checkboxes as work lands.
 
 ## Session recordings (how to read the game)
