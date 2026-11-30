@@ -149,6 +149,7 @@ def new_stats():
 def write_all(hoi4, out_dir, names=(), stats=None, keys=None):
     """Translate events/*.txt into out_dir, one .lua per file (stale files removed on a full run). Returns
     {file stem: Lua source}; the shown localisation keys go to `keys`."""
+    hf.load_characters(hoi4)
     src = Path(hoi4) / "events"
     files = [src / f"{n}.txt" for n in names] or sorted(src.glob("*.txt"))
     out_dir = Path(out_dir)

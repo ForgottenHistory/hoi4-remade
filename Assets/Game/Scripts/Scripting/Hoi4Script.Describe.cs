@@ -53,6 +53,7 @@ namespace Hoi4.Scripts
             randomSeed = (uint)(country * 7919 + seed * 31 + 1);
             randomCalls = 0;
             describing = d;
+            FreshTempVariables();
             try { Engine.Call(effect, Country(country), Country(from), out _); }
             finally
             {

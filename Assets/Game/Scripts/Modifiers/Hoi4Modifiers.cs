@@ -142,6 +142,7 @@ namespace Hoi4.Modifiers
                     countryIdeas[country] = own;
                 }
             IsReady = true;
+            Hoi4.Scripts.Hoi4Script.ApplyPendingDynamicModifiers();   // the ones scripts gave before this was up
             ArchonLogger.Log($"Hoi4Modifiers: {ids.Count} modifier keys, {ideaNames.Count} ideas, {countryIdeas.Count} countries", "game_economy");
         }
 

@@ -105,6 +105,7 @@ def strings(node):
 def write(hoi4, out, loc, stats=None):
     """Write common/scripted_loc.lua for the texts in out/common/*.json5; returns (used, all) defined_text counts."""
     out = Path(out)
+    hf.load_characters(hoi4)
     defs = definitions(hoi4)
     texts = []
     for f in sorted((out / "common").glob("hoi4_*.json5")):

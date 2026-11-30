@@ -59,6 +59,10 @@ GLOBAL_TRIGGERS = {"has_dlc", "has_global_flag", "has_game_rule", "is_historical
                    "country_exists", "date", "difficulty", "is_debug", "is_tutorial"}
 GLOBAL_EFFECTS = {"set_global_flag", "clr_global_flag"}
 GLOBAL_ITERATORS = {"country", "state", "possible_country"}     # every_country, any_state...
+# an iterator's own parameters, not triggers or effects of its scope: passed to it as an options table
+ITERATOR_PARAMS = {"target", "original_tag_to_check", "tooltip", "array", "display_individual_scopes",
+                   "include_invisible"}
+CHARACTERS = set()   # character ids (common/characters), lower case: a block keyed by one is that character's scope
 RENAME_TRIGGER = {"tag": "is_tag", "original_tag": "is_original_tag", "impassable": "is_impassable",
                   "has_country_flag": "has_flag", "has_state_flag": "has_flag", "state": "is_state"}
 RENAME_EFFECT = {"army_experience": "add_army_experience", "navy_experience": "add_navy_experience",
@@ -245,6 +249,26 @@ def combine(how, nodes, shown):
     return nodes[0] if len(nodes) == 1 else Op("and" if how == "all" else "or", nodes)
 
 
+def load_characters(hoi4):
+    """Read the character ids once (a block keyed by one, GER_erwin_rommel = { ... }, scopes to the character)."""
+    if CHARACTERS:
+        return
+    for f in sorted((Path(hoi4) / "common" / "characters").glob("*.txt")):
+        for k, _, v in parse_pdx(read_text(f)):
+            if k == "characters" and isinstance(v, list):
+                CHARACTERS.update(ck.lower() for ck, _, cv in v if isinstance(ck, str) and isinstance(cv, list))
+
+
+def is_param(t):
+    return isinstance(t[0], str) and t[0].lower() in ITERATOR_PARAMS
+
+
+def iterator_options(v, ctx):
+    """An iterator block's own parameters (ITERATOR_PARAMS) as a Lua table (None without), and the rest."""
+    opts = [t for t in v if is_param(t)]
+    return (table(opts, ctx) if opts else None), [t for t in v if not is_param(t)]
+
+
 def iterator_kind(name):
     return "state" if "state" in name else "country" if "country" in name else "other"
 
@@ -268,6 +292,8 @@ def scope_of(key, ctx):
         return f"country({quote(key)})", "country"
     if kl in SCOPES:
         return f"{ctx.recv}:{SCOPES[kl][0]}()", SCOPES[kl][1]
+    if kl in CHARACTERS:
+        return f"character({quote(key)})", "character"
     return None
 
 
@@ -301,6 +327,12 @@ def trig_list(items, ctx, shown):
     return out
 
 
+def tooltip_key(v):
+    """custom_override_tooltip's tooltip: a key, or { localization_key = key ... }."""
+    tip = get(v, "tooltip", "")
+    return get(tip, "localization_key", "") if isinstance(tip, list) else tip
+
+
 def trig(k, op, v, ctx, shown):
     kl = k.lower()
     block = isinstance(v, list)
@@ -312,6 +344,11 @@ def trig(k, op, v, ctx, shown):
     if block and kl == "custom_trigger_tooltip":
         rest = [t for t in v if t[0] != "tooltip"]
         return Call("tooltip", [Raw(quote(get(v, "tooltip", ""))), combine("all", trig_list(rest, ctx, shown), shown)])
+    if block and kl == "custom_override_tooltip":
+        # its tooltip is shown in place of the triggers' own lines; the triggers decide
+        rest = [t for t in v if t[0] != "tooltip"]
+        ctx.stats["trigger"]["custom_override_tooltip"] += 1
+        return Call("tooltip", [Raw(quote(tooltip_key(v))), combine("all", trig_list(rest, ctx, shown), shown)])
     if block and kl == "count_triggers":
         rest = [t for t in v if t[0] != "amount"]
         return Call("count_at_least", [Raw(lit(get(v, "amount", "1"), ctx))] + trig_list(rest, ctx, shown))
@@ -322,11 +359,12 @@ def trig(k, op, v, ctx, shown):
         kind = iterator_kind(what)
         param = ctx.fresh(kind)
         head = kl if what in GLOBAL_ITERATORS else f"{ctx.recv}:{kl}"
+        opts, v = iterator_options(v, ctx)
         ctx.stack.append((param, kind))
         body = combine("all", trig_list(v, ctx, shown), shown)
         ctx.stack.pop()
         stats[kl] += 1
-        return Call(head, [Fn(param, body)])
+        return Call(head, [Fn(param, body)] + ([Raw(opts)] if opts else []))
     scope = scope_of(k, ctx) if block else None
     if scope:
         ctx.stack.append(scope)
@@ -435,6 +473,16 @@ def effect(k, op, v, ctx, ind):
         return [f"{ind}{name}(function()"] + effects(v, ctx, inner) + [f"{ind}end)"]
     if kl == "custom_effect_tooltip" and not block:
         return [f"{ind}tooltip({quote(v)})"]
+    if block and kl == "custom_effect_tooltip":
+        # { localization_key = key, PARAM = ... }: the text (its parameters are not filled yet)
+        stats["custom_effect_tooltip"] += 1
+        return [f"{ind}tooltip({quote(get(v, 'localization_key', ''))})"]
+    if block and kl == "custom_override_tooltip":
+        # its tooltip is listed in place of the effects, which are done without being listed
+        stats["custom_override_tooltip"] += 1
+        rest = [t for t in v if t[0] != "tooltip"]
+        return [f"{ind}tooltip({quote(tooltip_key(v))})", f"{ind}hidden(function()"] + effects(rest, ctx, inner) \
+            + [f"{ind}end)"]
     if block and kl == "random":
         rest = [t for t in v if t[0] != "chance"]
         return [f"{ind}if random_chance({lit(get(v, 'chance', '0'), ctx)}) then"] + effects(rest, ctx, inner) + [f"{ind}end"]
@@ -442,7 +490,9 @@ def effect(k, op, v, ctx, ind):
         what = kl[6:]
         kind = iterator_kind(what)
         var = ctx.fresh(kind)
-        source = f"{plural(what)}()" if what in GLOBAL_ITERATORS else f"{recv}:{plural(what)}()"
+        opts, v = iterator_options(v, ctx)
+        source = (f"{plural(what)}({opts or ''})" if what in GLOBAL_ITERATORS
+                  else f"{recv}:{plural(what)}({opts or ''})")
         stats[plural(what)] += 1
         limit = get(v, "limit")
         amount = get(v, "random_select_amount")
@@ -468,16 +518,20 @@ def effect(k, op, v, ctx, ind):
         var = ctx.fresh(kind)
         head = kl if what in GLOBAL_ITERATORS else f"{recv}:{kl}"
         stats[kl] += 1
+        params = [t for t in v if is_param(t)]
+        v = [t for t in v if not is_param(t)]
         limit = get(v, "limit")
         prioritize = get(v, "prioritize")
         rest = [t for t in v if t[0] not in ("limit", "prioritize")]
         ctx.stack.append((var, kind))
         args = []
-        if limit is not None or prioritize is not None:
+        # options: prioritize and the iterator's own parameters, in one table
+        options = params + ([("prioritize", "=", prioritize)] if isinstance(prioritize, list) else [])
+        if limit is not None or options:
             first = f"{ind}local {var} = {head}("
             args.append(fmt(Fn(var, combine("all", trig_list(limit or [], ctx, False), False)), ind, len(first)) if limit is not None else "nil")
-        if isinstance(prioritize, list):
-            args.append(f"{{ prioritize = {table(prioritize, ctx)} }}")
+        if options:
+            args.append(table(options, ctx))
         body = effects(rest, ctx, inner)
         ctx.stack.pop()
         return [f"{ind}local {var} = {head}({', '.join(args)})", f"{ind}if {var} then"] + body + [f"{ind}end"]
@@ -515,7 +569,9 @@ def effect(k, op, v, ctx, ind):
         return [f"{ind}{recv}:add_building({', '.join(args)})"]
     if block and kl == "add_popularity":
         stats[kl] += 1
-        return [f"{ind}{recv}:add_popularity({quote(get(v, 'ideology', ''))}, {lit(get(v, 'popularity', '0'), ctx)})"]
+        ideology = get(v, "ideology", "")   # ROOT (a scope): that country's ruling ideology
+        return [f"{ind}{recv}:add_popularity({ctx.scope_word(ideology) or quote(ideology)}, "
+                f"{lit(get(v, 'popularity', '0'), ctx)})"]
     if block and kl == "set_rule":
         stats[kl] += 1
         return [f"{ind}{recv}:set_rule({quote(key)}, {lit(x, ctx)})" for key, _, x in v if key and isinstance(x, str)]
@@ -676,6 +732,7 @@ def new_stats():
 def write_all(hoi4, out_dir, names=(), stats=None):
     """Translate common/national_focus into out_dir (one .lua per file; files left from an earlier run that no
     longer have a source are removed when every file is translated). Returns {file stem: Lua source}."""
+    load_characters(hoi4)
     src = Path(hoi4) / "common" / "national_focus"
     files = [src / f"{n}.txt" for n in names] or sorted(src.glob("*.txt"))
     out_dir = Path(out_dir)

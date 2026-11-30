@@ -244,9 +244,10 @@ def translate(text, source="", stats=None, keys=None):
 
 
 def start_missions(hoi4):
-    """start_mission(tag, id) for each mission a country's history activates and start_dynamic_modifier(tag, name)
-    for each dynamic modifier it adds (history/countries, outside its dated blocks: the 1936 start; decisions ask
-    about both: MEFO Bills)."""
+    """start_mission(tag, id) for each mission a country's history activates, start_dynamic_modifier(tag, name)
+    for each dynamic modifier it adds and start_variable(tag, name, value) for each variable it sets, in the file's
+    order (a value may name a variable set above it) (history/countries, outside its dated blocks: the 1936 start;
+    decisions ask about them: MEFO Bills)."""
     out = []
     for f in sorted((hoi4 / "history" / "countries").glob("*.txt")):
         tag = f.name[:3]
@@ -255,6 +256,13 @@ def start_missions(hoi4):
                 out.append(f"start_mission({hf.quote(tag)}, {hf.quote(v)})")
             elif k == "add_dynamic_modifier" and isinstance(v, list) and isinstance(get(v, "modifier"), str):
                 out.append(f"start_dynamic_modifier({hf.quote(tag)}, {hf.quote(get(v, 'modifier'))})")
+            elif k == "set_variable" and isinstance(v, list):
+                var = get(v, "var")
+                pairs = [(var, get(v, "value"))] if var else [(n, x) for n, _, x in v if isinstance(n, str) and n != "tooltip"]
+                for name, value in pairs:
+                    if isinstance(value, str):
+                        lit = value if hf.NUM_RE.match(value) else hf.quote(value)
+                        out.append(f"start_variable({hf.quote(tag)}, {hf.quote(name)}, {lit})")
     return "\n".join(out) + "\n" if out else ""
 
 
@@ -268,6 +276,7 @@ def new_stats():
 def write_all(hoi4, out_dir, names=(), stats=None, keys=None):
     """Translate common/decisions into out_dir (categories.lua, then one .lua per decisions file; stale files removed
     on a full run). Returns {file stem: Lua source}; the shown localisation keys go to `keys`."""
+    hf.load_characters(hoi4)
     src = Path(hoi4) / "common" / "decisions"
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "Assets" / "Game" / "Scripts"
 FOCUS_DIR = ROOT / "Hoi4Data" / "common" / "focus"
+SCRIPTED = ROOT / "Hoi4Data" / "common" / "scripted.lua"
 IDEOLOGIES = ("democratic", "communism", "fascism", "neutrality")
 LUA_BUILTINS = {"function", "ipairs", "pairs", "select", "type", "tostring", "tonumber", "next", "error", "pcall",
                 "if", "elseif", "while", "for", "return", "and", "or", "not", "print", "unpack", "rawget", "setmetatable"}
@@ -36,6 +37,43 @@ def implemented():
             names.update({f"add_{what}_experience", f"has_{what}_experience"})
         names.update(re.findall(r"^function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", s, flags=re.M))  # Lua preludes in C# strings
     return names
+
+
+def calls_in(line):
+    """The method and function names a Lua line calls (strings left out: names in them are data)."""
+    code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', line)
+    calls = set(re.findall(r":([A-Za-z_][A-Za-z0-9_]*)\s*[({]", code))
+    calls |= {n for n in re.findall(r"(?<![:.\w])([A-Za-z_][A-Za-z0-9_]*)\s*\(", code) if n not in LUA_BUILTINS}
+    return calls
+
+
+def scripted(have):
+    """{scripted effect or trigger name: the missing names it calls, through the scripted ones it calls}. The game
+    makes each a method (Hoi4Script.Scripted), so calling one is not a gap; what is missing inside it is."""
+    if not SCRIPTED.exists():
+        return {}
+    direct, cur = {}, None
+    for line in SCRIPTED.read_text(encoding="utf-8").splitlines():
+        m = re.match(r'^scripted_(?:effect|trigger)\("([^"]+)"', line)
+        if m:
+            cur = direct.setdefault(m.group(1), set())
+        elif cur is not None:
+            cur |= calls_in(line)
+    memo = {}
+
+    def missing(name, seen=()):
+        if name in memo:
+            return memo[name]
+        out = set()
+        for c in direct[name]:
+            if c in direct:
+                if c not in seen:
+                    out |= missing(c, seen + (name,))
+            elif c not in have:
+                out.add(c)
+        memo[name] = out
+        return out
+    return {n: missing(n) for n in direct}
 
 
 def focuses(lua):
@@ -59,11 +97,7 @@ def focuses(lua):
             field = None
         if field is None:
             continue
-        code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', line)           # strings out: names in them are data
-        calls = set(re.findall(r":([A-Za-z_][A-Za-z0-9_]*)\s*\(", code))
-        calls |= {n for n in re.findall(r"(?<![:.\w])([A-Za-z_][A-Za-z0-9_]*)\s*\(", code) if n not in LUA_BUILTINS}
-        # locals the translator binds (function(s) ...) are not calls of the game
-        cur[field] |= calls
+        cur[field] |= calls_in(line)
     return out
 
 
@@ -75,9 +109,16 @@ def main():
     ap.add_argument("--list", action="store_true", help="every focus that doesn't run, with its missing calls")
     a = ap.parse_args()
     have = implemented()
+    inner = scripted(have)
     trees = {}
     for name in a.files:
         trees.update(focuses((FOCUS_DIR / f"{name}.lua").read_text(encoding="utf-8")))
+    # a call of a scripted effect or trigger is present; the gaps inside it count for the caller
+    for fields in trees.values():
+        for calls in fields.values():
+            for c in [c for c in calls if c in inner]:
+                calls.discard(c)
+                calls |= inner[c]
 
     if a.focus:
         f = trees.get(a.focus)

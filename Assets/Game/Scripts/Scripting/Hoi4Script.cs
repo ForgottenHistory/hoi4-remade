@@ -146,6 +146,7 @@ end
             gameState = null;
             countryType = stateType = null;
             countries.Clear(); countriesByTag.Clear(); states.Clear(); flags.Clear(); globalFlags.Clear();
+            variables.Clear(); tempVariables.Clear();
             homeArea.Clear(); homeAreaAt = -1;
             demilitarized.Clear(); demilitarizedLoaded = false;
             noCountry = null;
@@ -236,8 +237,12 @@ end
             DiplomacyBindings(countryType);
             DynamicModifierBindings(countryType);
             StateBindings(stateType);
+            variables.Clear(); tempVariables.Clear();
+            VariableBindings(countryType);
+            VariableBindings(stateType);
             if (!Engine.Run(Prelude, "prelude.lua"))
                 ArchonLogger.LogError($"Hoi4Script: the prelude failed: {Engine.LastError}", Channel);
+            LoadScripted();     // after the built-ins: a scripted effect or trigger never hides one
             IsReady = true;
             ArchonLogger.Log($"Hoi4Script: {countries.Count} countries, {states.Count} states, "
                              + $"{countryType.MethodNames.Count} country and {stateType.MethodNames.Count} state methods", Channel);
@@ -265,8 +270,12 @@ end
         // ---- calling -------------------------------------------------------------------------------------
 
         /// <summary>A trigger function for a country. A function that isn't there holds; one that fails doesn't.</summary>
-        public static bool Test(ScriptFunctionRef trigger, ushort country) =>
-            !trigger.IsValid || (IsReady && Engine.CallBool(trigger, Country(country), onError: false));
+        public static bool Test(ScriptFunctionRef trigger, ushort country)
+        {
+            if (!trigger.IsValid) return true;
+            FreshTempVariables();
+            return IsReady && Engine.CallBool(trigger, Country(country), onError: false);
+        }
 
         /// <summary>A trigger function that must hold for certain: false when it is not there, when it fails, and
         /// when it called anything the game lacks (a missing trigger answers false, so `not` or none(...) around
@@ -274,13 +283,18 @@ end
         public static bool TestSure(ScriptFunctionRef trigger, ushort country)
         {
             if (!trigger.IsValid || !IsReady) return false;
+            FreshTempVariables();
             long before = Engine.MissingCalls;
             return Engine.CallBool(trigger, Country(country), onError: false) && Engine.MissingCalls == before;
         }
 
         /// <summary>A function returning a number for a country (an AI weight).</summary>
-        public static double Number(ScriptFunctionRef function, ushort country, double onError = 0) =>
-            IsReady && function.IsValid ? Engine.CallNumber(function, Country(country), onError) : onError;
+        public static double Number(ScriptFunctionRef function, ushort country, double onError = 0)
+        {
+            if (!IsReady || !function.IsValid) return onError;
+            FreshTempVariables();
+            return Engine.CallNumber(function, Country(country), onError);
+        }
 
         /// <summary>Run an effect function for a country. From the simulation only (a command, the daily tick):
         /// it changes game state. seed makes its random picks the same on every machine (and different between
@@ -295,6 +309,7 @@ end
             if (!IsReady) return false;
             randomSeed = (uint)(gameState.Time.CurrentTick * 2654435761UL) ^ (uint)(country * 7919 + seed * 31 + 1);
             randomCalls = 0;
+            FreshTempVariables();
             ushort keepRoot = EffectRoot;
             EffectRoot = country;
             try { return Engine.Call(effect, Country(country), Country(from), out _); }
@@ -306,8 +321,12 @@ end
         public static ushort EffectRoot { get; private set; }
 
         /// <summary>Test for a script of two scopes (an event's trigger: function(c, from)).</summary>
-        public static bool Test(ScriptFunctionRef trigger, ushort country, ushort from) =>
-            !trigger.IsValid || (IsReady && Engine.Call(trigger, Country(country), Country(from), out var r) && r.Truthy);
+        public static bool Test(ScriptFunctionRef trigger, ushort country, ushort from)
+        {
+            if (!trigger.IsValid) return true;
+            FreshTempVariables();
+            return IsReady && Engine.Call(trigger, Country(country), Country(from), out var r) && r.Truthy;
+        }
 
         /// <summary>TestSure for a script of two scopes (a decision's cancel trigger: function(c, from)).</summary>
         public static bool TestSure(ScriptFunctionRef trigger, ushort country, ushort from)
@@ -324,9 +343,12 @@ end
         }
 
         /// <summary>Number for a script of two scopes (an event option's AI weight).</summary>
-        public static double Number(ScriptFunctionRef function, ushort country, ushort from, double onError) =>
-            IsReady && function.IsValid && Engine.Call(function, Country(country), Country(from), out var r)
-            && r.TryNumber(out double n) ? n : onError;
+        public static double Number(ScriptFunctionRef function, ushort country, ushort from, double onError)
+        {
+            if (!IsReady || !function.IsValid) return onError;
+            FreshTempVariables();
+            return Engine.Call(function, Country(country), Country(from), out var r) && r.TryNumber(out double n) ? n : onError;
+        }
 
         /// <summary>A deterministic random number in [0, n) for the simulation, from a seed that names the use.</summary>
         public static int Random(uint seed, int n) => n <= 1 ? 0 : new DeterministicRandom(seed * 2654435761u + 1u).NextInt(n);

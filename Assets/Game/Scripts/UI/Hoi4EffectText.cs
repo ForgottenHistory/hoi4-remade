@@ -130,6 +130,15 @@ namespace Hoi4.UI
             {
                 case "tooltip":
                     return Hoi4Text.Tooltip((string)a[0], root) ?? "";
+                case "unlock_decision":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_UNLOCK_DECISION"),
+                        ("NAME", Hoi4EventText.Decision((string)a[0], root, 0) ?? (string)a[0]), ("EFFECT", ""));
+                case "unlock_decision_category":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_UNLOCK_DECISION_CATEGORY"),
+                        ("NAME", Hoi4EventText.Decision((string)a[0], root, 0) ?? (string)a[0]));
+                case "variable_tooltip":
+                    // a variable change with its tooltip: HOI4's text, the amount as RIGHT ($RIGHT|+=%1$)
+                    return Hoi4Text.Format(Hoi4Text.Tooltip((string)a[0], root) ?? "", ("RIGHT", (double)a[1]));
                 case "add_political_power":
                     return Hoi4Text.Format(Hoi4Text.Get("POLITICS_ADD_POLITICAL_POWER"), ("VAL", Num(a[0])));
                 case "add_stability":

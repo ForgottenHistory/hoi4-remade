@@ -202,10 +202,12 @@ namespace Hoi4.Scripts
                 if (DescribedOnCountry(ref call, "add_political_power", call.Number(1))) return;
                 Hoi4PoliticalPower.Add(call.Self<CountryScope>().Id, FP.FromDouble(call.Number(1)));
             });
+            // add_popularity(ideology, amount); the ideology may be a country (HOI4's ideology = ROOT: its ruling one)
             t.SetMethod("add_popularity", (ref ScriptCall call) =>
             {
-                if (DescribedOnCountry(ref call, "add_popularity", call.String(1), call.Number(2))) return;
-                Hoi4Politics.AddPopularity(call.Self<CountryScope>().Id, call.String(1), FP.FromDouble(call.Number(2)));
+                string ideology = call[1].Kind == ScriptValueKind.Object ? Hoi4Politics.Ruling(CountryArg(ref call, 1).Id) : call.String(1);
+                if (DescribedOnCountry(ref call, "add_popularity", ideology, call.Number(2))) return;
+                Hoi4Politics.AddPopularity(call.Self<CountryScope>().Id, ideology, FP.FromDouble(call.Number(2)));
             });
             t.SetMethod("set_politics", (ref ScriptCall call) =>
             {
@@ -262,6 +264,27 @@ namespace Hoi4.Scripts
                 Hoi4Modifiers.RemoveIdea(id, call.String(1));
                 Hoi4Modifiers.AddIdea(id, call.String(2));
             });
+            // tooltip only (HOI4 lists them, nothing happens): the decision or category a script unlocks by other means,
+            // a mission it activates; the others are only shown in HOI4 and list nothing here yet
+            t.SetMethod("unlock_decision_tooltip", (ref ScriptCall call) =>
+            {
+                string id = call[1].Kind == ScriptValueKind.Table ? call.Table(1).String("decision") : call.String(1);
+                DescribedOnCountry(ref call, "unlock_decision", id);
+                call.Return(true);
+            });
+            t.SetMethod("activate_mission_tooltip", (ref ScriptCall call) =>
+            {
+                DescribedOnCountry(ref call, "unlock_decision", call.String(1));
+                call.Return(true);
+            });
+            t.SetMethod("unlock_decision_category_tooltip", (ref ScriptCall call) =>
+            {
+                DescribedOnCountry(ref call, "unlock_decision_category", call.String(1));
+                call.Return(true);
+            });
+            t.SetMethod("show_unit_leaders_tooltip", (ref ScriptCall call) => call.Return(true));
+            t.SetMethod("event_option_tooltip", (ref ScriptCall call) => call.Return(true));
+            t.SetMethod("mark_focus_tree_layout_dirty", (ref ScriptCall call) => call.Return(true));
             // tooltip only: lists an idea in a description, does nothing
             t.SetMethod("show_ideas_tooltip", (ref ScriptCall call) => DescribedOnCountry(ref call, "show_idea", call.String(1)));
             t.SetMethod("add_research_slot", (ref ScriptCall call) =>
