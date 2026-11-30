@@ -191,6 +191,7 @@ namespace Hoi4.Decisions
                 if (Core.Common.FrameBudget.Spent) yield return null;
             }
             CountryProgress = 1;
+            Hoi4.UI.Hoi4Loc.Preload();       // the scripted texts (common/scripted_loc.lua), behind the loading screen
             IsLoaded = true;
             ArchonLogger.Log($"Hoi4Decisions: {categories.Count} categories, {decisions.Count} decisions from {files.Length} files"
                              + (failed > 0 ? $" ({failed} failed)" : "") + (orphans > 0 ? $", {orphans} in no category" : "")

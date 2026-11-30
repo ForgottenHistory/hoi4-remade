@@ -210,6 +210,7 @@ namespace Hoi4.UI
         void ShowNextPicture()
         {
             nextPicture = Time.unscaledTime + PictureSeconds;
+            if (pictureFiles.Count == 0) return;                  // no pictures converted (or mid-conversion): black
             if (pictureFiles.Count == 1 && pictureIndex > 0) return;
             var tex = LoadPicture(pictureFiles[pictureIndex++ % pictureFiles.Count]);
             if (tex == null) return;

@@ -12,7 +12,7 @@ namespace Hoi4.UI
     /// hoi4_decision_texts.json5: decision and category names and descriptions, custom cost texts), by key, with
     /// HOI4's markup. A text that differs by ideology is kept per ideology (the country's ruling one is shown); the
     /// converter's tokens for the country ({ROOT_NAME}, {ROOT_DEF}, {ROOT_ADJ}, {ROOT_PLAIN}) and for FROM ({FROM_...}:
-    /// an event's sender, a decision's target) are filled here.
+    /// an event's sender, a decision's target) are filled here, with the bracketed code the converter left (Hoi4Loc).
     /// </summary>
     public static class Hoi4EventText
     {
@@ -57,10 +57,7 @@ namespace Hoi4.UI
             if (key == null) return "";
             if (texts == null || !texts.TryGetValue(key, out var v)) return key;
             string s = v is JObject per ? (string)per[Hoi4.Modifiers.Hoi4Politics.Ruling(country)] ?? (string)per.First?.First : (string)v;
-            s = Hoi4.Modifiers.Hoi4Politics.FillCountry(s, country);
-            if (s != null && s.IndexOf("{FROM_", System.StringComparison.Ordinal) >= 0)
-                s = Hoi4.Modifiers.Hoi4Politics.FillCountry(s.Replace("{FROM_", "{ROOT_"), from);
-            return s ?? key;
+            return s != null ? Hoi4Loc.Fill(s, country, from) : key;
         }
     }
 }

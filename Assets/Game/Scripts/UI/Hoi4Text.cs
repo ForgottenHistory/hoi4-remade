@@ -70,13 +70,13 @@ namespace Hoi4.UI
         }
 
         /// <summary>A script's tooltip text for a country (its ruling ideology's version where it differs, the
-        /// country's own names filled in); null when there is none.</summary>
+        /// country's own names and the bracketed code filled in: Hoi4Loc); null when there is none.</summary>
         public static string Tooltip(string key, ushort country)
         {
             Load();
             if (tooltips == null || key == null || !tooltips.TryGetValue(key, out var v)) return null;
             string s = v is JObject per ? (string)per[Hoi4.Modifiers.Hoi4Politics.Ruling(country)] : (string)v;
-            return Hoi4.Modifiers.Hoi4Politics.FillCountry(s, country);
+            return Hoi4Loc.Fill(s, country);
         }
 
         /// <summary>Fill a template's $FIELD|format$ fields (the result keeps HOI4's markup: pass it to Rich).

@@ -326,7 +326,7 @@ namespace Hoi4.UI
             if (namesByIdeology.TryGetValue(id, out var per))
                 n = (string)per[Hoi4.Modifiers.Hoi4Politics.Ruling(country)] ?? id;
             else if (!names.TryGetValue(id, out n)) return id;
-            return Hoi4.Modifiers.Hoi4Politics.FillCountry(n, country);
+            return Hoi4Loc.Fill(n, country);
         }
 
         /// <summary>A focus's description for a country, the same way as its name (empty when it has none).</summary>
@@ -335,7 +335,7 @@ namespace Hoi4.UI
             string n;
             if (descsByIdeology.TryGetValue(id, out var per)) n = (string)per[Hoi4.Modifiers.Hoi4Politics.Ruling(country)];
             else descs.TryGetValue(id, out n);
-            return n == null ? "" : Hoi4.Modifiers.Hoi4Politics.FillCountry(n, country);
+            return n == null ? "" : Hoi4Loc.Fill(n, country);
         }
 
         /// <summary>A focus's icon: its own, else the one the converter chose for a trigger-picked icon, else the

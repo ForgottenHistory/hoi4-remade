@@ -575,6 +575,9 @@ def convert(hoi4: Path, out: Path):
     convert_scrollbar_gfx(hoi4, out)
     convert_loading_gfx(hoi4, out, loc)
     convert_topbar(hoi4, out, {t: ruling_party.get(t) or "neutrality" for t in tags})
+    import hoi4_scripted_loc               # after every text file: the defined_texts they call, as Lua
+    used, total = hoi4_scripted_loc.write(hoi4, out, loc)
+    print(f"Scripted localisation: {used} of {total} defined texts")
 
     # HOI4 visual style data for the GAME terrain shader
     shutil.copy2(Path(__file__).with_name("hoi4_visual_style.json5"), out / "map" / "visual_style.json5")
@@ -4245,6 +4248,20 @@ def load_scripted_loc(hoi4: Path):
     return out
 
 
+def _decidable(trigger):
+    """Whether _holds_for can settle the trigger alone: only has_government, has_dlc and and/or/not of them."""
+    if trigger is None:
+        return True
+    for k, _, v in trigger if isinstance(trigger, list) else []:
+        key = k.lower() if isinstance(k, str) else ""
+        if key in ("has_government", "has_dlc"):
+            continue
+        if key in ("not", "or", "and") and isinstance(v, list) and _decidable(v):
+            continue
+        return False
+    return True
+
+
 def _holds_for(trigger, ideology):
     """A scripted localisation trigger for a country of `ideology`: has_government and has_dlc are known; any other
     trigger counts as not holding (the text that has no trigger, or the last, is then used)."""
@@ -4279,7 +4296,8 @@ def resolve_loc(text, loc, scripted, ideology, depth=0):
     [123.GetName] are filled from the localisation (TAG, TAG_DEF, TAG_ADJ, STATE_123). The focus tree's own
     country ([ROOT.GetName], Root., THIS.) becomes a token the game fills: {ROOT_NAME} (its name under its ideology),
     {ROOT_PLAIN} (GetNonIdeologyName), {ROOT_DEF}, {ROOT_ADJ}; an event's sender (FROM.) the same as {FROM_NAME}...
-    Other bracketed code (leaders, capitals) is left."""
+    A defined_text whose triggers ask about more than the country's ideology and DLC (_decidable), and other
+    bracketed code (leaders, capitals, variables), is left for the game (Hoi4Loc, scripted_loc.lua)."""
     if depth > 4 or not text:
         return text
 
@@ -4289,8 +4307,8 @@ def resolve_loc(text, loc, scripted, ideology, depth=0):
 
     def bracket(m):
         texts = scripted.get(m.group(1))
-        if not texts:
-            return m.group(0)
+        if not texts or not all(_decidable(t) for t, _ in texts):
+            return m.group(0)       # asks about the game (flags, other countries): Hoi4Loc runs it (scripted_loc.lua)
         key = next((k for t, k in texts if _holds_for(t, ideology)), texts[-1][1])
         return resolve_loc(loc.get(key, key), loc, scripted, ideology, depth + 1)
     root_tokens = {"GetName": "{ROOT_NAME}", "GetNonIdeologyName": "{ROOT_PLAIN}", "GetNameDef": "{ROOT_DEF}",

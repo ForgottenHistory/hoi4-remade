@@ -256,11 +256,8 @@ namespace Hoi4.UI
             nextRefresh = 0f; // repaint the map for the new building now
         }
 
-        static string BuildingName(string building)
-        {
-            string name = LocalizationManager.Get(building);
-            return string.IsNullOrEmpty(name) || name == building ? building : name;
-        }
+        /// <summary>A building's HOI4 name (common/hoi4_texts.json5, where the converter writes the building names).</summary>
+        static string BuildingName(string building) => Hoi4Text.Has(building) ? Hoi4Text.Get(building) : building;
 
         /// <summary>From Hoi4UnitSelection's click interceptor. With a building selected the screen owns map clicks:
         /// left queues a level of it in the clicked state, right takes one off the order for it there (Shift: 5).
