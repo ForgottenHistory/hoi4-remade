@@ -464,6 +464,34 @@ namespace Hoi4.Units
         }
     }
 
+    /// <summary>Strategic redeployment (B): flag the divisions to move by rail, or take them off it (Hoi4Redeployment).</summary>
+    public sealed class SetRedeploymentCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public List<ushort> UnitIds;
+        public bool On;
+
+        public override bool Validate(GameState gameState) => Hoi4CommandIo.Owned(gameState, CountryId, UnitIds);
+
+        public override void Execute(GameState gameState) => Hoi4Redeployment.Set(gameState, UnitIds, On);
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId);
+            Hoi4CommandIo.WriteIds(w, UnitIds);
+            w.Write(On);
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16();
+            UnitIds = Hoi4CommandIo.ReadIds(r);
+            On = r.ReadBoolean();
+        }
+    }
+
     /// <summary>The player's fallback line through these provinces (land the army can stand on, in the order they
     /// were dragged over), held by these divisions of the army (those already on another plan stay there).</summary>
     public sealed class PlaceFallbackLineCommand : BaseCommand

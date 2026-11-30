@@ -62,6 +62,10 @@ namespace Hoi4.Units
                 return System.Math.Max(1, FP.Ceiling(seaKm / SeaSpeedKmh).ToInt());
             }
             if (!TryDistanceKm(from, to, out FP km)) return 0;
+            // by rail (strategic redeployment): its own speed, not into contested land (it walks that step)
+            if (Hoi4Redeployment.IsFlagged(unitId) && gameState.Units.HasUnit(unitId)
+                && !Hoi4Redeployment.Contested(gameState, gameState.Units.GetUnit(unitId).countryID, to))
+                return Hoi4Redeployment.LegHours(from, to);
             string terrain = Hoi4CombatTerrain.TerrainKey(gameState, to);
             FP speed = division.SpeedKmh > FP.Zero ? division.SpeedKmh : FP.FromInt(4);
             FP factor = FP.Max(MinFactor, FP.One + division.TerrainModifier(terrain).Movement);

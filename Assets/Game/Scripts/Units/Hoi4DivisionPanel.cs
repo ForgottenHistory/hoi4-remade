@@ -26,6 +26,7 @@ namespace Hoi4.Units
         readonly object badgeHover = new object(), pickerHover = new object();
         bool dirty;
         int trainingVersion = -1, attritionVersion = -1; // the cards show exercises' and supply's attrition: redrawn when either changes
+        int redeployVersion = -1, movementSignature;     // the rows' movement icons and the rail button follow these
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
@@ -85,6 +86,7 @@ namespace Hoi4.Units
             });
             panel.Q("select-half").RegisterCallback<ClickEvent>(_ => Hoi4DivisionPresenter.SelectHalf(selection));
             panel.Q("hold").RegisterCallback<ClickEvent>(_ => selection.HaltSelected());
+            panel.Q("redeploy").RegisterCallback<ClickEvent>(_ => selection.ToggleRedeploySelected());
             root.Add(panel);
             hover = new Label { pickingMode = PickingMode.Ignore, enableRichText = true };
             hover.AddToClassList("dv-hover");
@@ -111,6 +113,23 @@ namespace Hoi4.Units
         }
 
         void OnChanged() => dirty = true;
+
+        /// <summary>The listed divisions' movement icons (marching, attacking, by rail), folded into one number: the
+        /// rows are redrawn when a division starts or stops moving. At most the list's 60 rows a frame.</summary>
+        int MovementSignature()
+        {
+            var selection = Hoi4UnitSelection.Instance;
+            var gs = Engine.ArchonEngine.Instance != null ? Engine.ArchonEngine.Instance.GameState : null;
+            if (selection == null || gs == null || panel.style.display == DisplayStyle.None) return 0;
+            int sig = 17, n = 0;
+            foreach (ushort id in selection.Context)
+            {
+                if (++n > 60) break;
+                int m = gs.Units.HasUnit(id) ? Hoi4DivisionPresenter.Movement(id, gs.Units.GetUnit(id), gs) : -2;
+                sig = sig * 31 + m + 3;
+            }
+            return sig;
+        }
 
         // ---- disbanding ---------------------------------------------------------------------------------
 
@@ -199,18 +218,23 @@ namespace Hoi4.Units
             Hoi4UiHover.Report(this, panel); // the wheel scrolls the list, not the map zoom
             Hoi4UiHover.Report(badgeHover, badge);
             Hoi4UiHover.Report(pickerHover, Hoi4CommanderPicker.Window);
-            if (trainingVersion != Hoi4Training.Version || attritionVersion != Hoi4.Supply.Hoi4Supply.AttritionVersion)
+            if (trainingVersion != Hoi4Training.Version || attritionVersion != Hoi4.Supply.Hoi4Supply.AttritionVersion
+                || redeployVersion != Hoi4Redeployment.Version)
             {
                 trainingVersion = Hoi4Training.Version;
                 attritionVersion = Hoi4.Supply.Hoi4Supply.AttritionVersion;
+                redeployVersion = Hoi4Redeployment.Version;
                 dirty = true;
             }
+            int signature = MovementSignature();
+            if (signature != movementSignature) { movementSignature = signature; dirty = true; }
             if (!dirty) return;
             dirty = false;
             hover.style.display = DisplayStyle.None;   // the list is rebuilt: the hovered row is gone
             var gameState = Engine.ArchonEngine.Instance != null ? Engine.ArchonEngine.Instance.GameState : null;
             var selection = Hoi4UnitSelection.Instance;
             bool shown = Hoi4DivisionPresenter.Show(panel, gameState, selection, Hoi4Divisions.Instance);
+            if (shown) Hoi4DivisionPresenter.ShowRedeploy(panel, selection);
             panel.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
             Hoi4Army army = null;
             Hoi4ArmyGroup group = null;

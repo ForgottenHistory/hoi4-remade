@@ -122,7 +122,8 @@ namespace Hoi4.Units
             EnsureStatic();
             if (to >= cost.Length) return FixedPoint64.One;
             bool seaFrom = from < water.Length && water[from], seaTo = water[to];
-            if (!seaFrom && !seaTo) return cost[to];
+            if (!seaFrom && !seaTo)
+                return (context.Flags & PathContextFlags.PreferRoads) != 0 ? Hoi4Redeployment.PathCost(from, to) : cost[to]; // by rail: the train's hours
             if (seaFrom && seaTo) return SeaCost;
             // between land and sea: only through a port of the division's side, to or from the port's own sea province
             ushort port = seaFrom ? to : from, sea = seaFrom ? from : to;

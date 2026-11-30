@@ -2368,8 +2368,21 @@ namespace Hoi4.Units
         {
             var pathfinding = gameState.Pathfinding;
             if (pathfinding == null || !pathfinding.IsInitialized) return false;
-            var result = FriendlyPath(unit.provinceID, target, unit.countryID);
+            // Strategic redeployment: a division flagged for rail (the player's B), or a march of AutoMinPath provinces
+            // or more (FRONT_MIN_PATH_TO_REDEPLOY; all of it through friendly land), goes by rail
+            bool rail = Hoi4Redeployment.IsFlagged(unitId);
+            var result = FriendlyPath(unit.provinceID, target, unit.countryID, rail);
             var path = result.Path;
+            if (!rail && !dryRun && path != null && path.Count - 1 >= Hoi4Redeployment.AutoMinPath && !Hoi4Redeployment.CrossesSea(path))
+            {
+                var byRail = FriendlyPath(unit.provinceID, target, unit.countryID, true);
+                if (byRail.Path != null && byRail.Path.Count >= 2)
+                {
+                    result = byRail;
+                    path = byRail.Path;
+                    Hoi4Redeployment.Flag(unitId);
+                }
+            }
             if (path == null || path.Count < 2)
             {
                 if (!dryRun) Core.Recording.SessionRecorder.Note("plans", "no_path", unit.countryID, unitId, unit.provinceID, target, $"{result.Status}, {result.NodesExplored} explored");
@@ -2404,10 +2417,9 @@ namespace Hoi4.Units
         /// start (a unit may always leave where it stands), so only a forbidden target needs a copy of the set
         /// without it (a copy of the whole enemy land per order was made for every division standing on it).
         /// </summary>
-        Core.Systems.PathResult FriendlyPath(ushort from, ushort to, ushort country)
+        Core.Systems.PathResult FriendlyPath(ushort from, ushort to, ushort country, bool rail = false)
         {
-            var options = Core.Systems.PathOptions.Default;
-            options.Context = Core.Systems.PathContext.Create(country, 0);
+            var options = Hoi4Redeployment.Options(country, rail);
             var forbidden = EnemyLand(country);
             if (forbidden.Contains(to))
             {

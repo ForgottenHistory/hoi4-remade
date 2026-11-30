@@ -83,6 +83,7 @@ namespace Hoi4.Units
             public int Battle; // battle bubble: 0 not the player's fight, 1 the player is losing, 2 winning
             public int ArmyId; // the army of its first division, 0 when unassigned: colours the strip behind the action icon
             public int Action; // 0 idle, 1 moving, 2 defending a battle, 3 attacking
+            public bool Rail; // a division in it moves by rail (strategic redeployment): the rail icon instead of the arrow
             public bool NoOrders; // a division of an army that follows no battle plan and no order: red exclamation mark
             public bool Attrition; // one of the player's divisions in it suffers attrition (Hoi4Supply): the red skull
             public Color32 Color; // the country's map colour, the counter's background
@@ -138,7 +139,7 @@ namespace Hoi4.Units
                                  org, str, supply, tag, type);
         }
 
-        Sprite actionMove, actionDefend, actionAttack; // optional: the arrow, shield and double chevron on a counter's right edge
+        Sprite actionMove, actionDefend, actionAttack, actionRail; // optional: the arrow, shield and double chevron on a counter's right edge
         Sprite noOrders; // optional: GFX_mapicon_unit_no_orders
         Sprite attritionIcon; // optional: GFX_unit_attrition, the skull
         Sprite trainingIcon; // optional: GFX_onmap_training_icon, the yellow cog of a division on exercise
@@ -388,6 +389,7 @@ namespace Hoi4.Units
             barStr = LoadSprite("gfx/counters/bar_str.png");
             digits = LoadSprite("gfx/counters/digits.png");
             actionMove = LoadSprite("gfx/counters/action_move.png");
+            actionRail = LoadSprite("gfx/counters/action_rail.png"); // onmap_action_icon frame 6: strategic redeployment
             actionDefend = LoadSprite("gfx/counters/action_defend.png");
             actionAttack = LoadSprite("gfx/counters/action_attack.png");
             noOrders = LoadSprite("gfx/counters/no_orders.png");
@@ -504,6 +506,7 @@ namespace Hoi4.Units
                     : queue != null && queue.IsUnitMoving(id) ? 1 : 0;
                 if (action < 3 && Hoi4Training.IsTraining(id)) action = 4; // on exercise: the cog
                 if (action > s.Action) s.Action = action;
+                if (action == 1 && Hoi4Redeployment.IsFlagged(id)) s.Rail = true;
                 var armyOf = Hoi4Armies.Instance?.ArmyOf(id);
                 if (armyOf != null && armyOf.Owner != Hoi4Armies.Player && !Hoi4BattlePlans.ShowAIPlans) armyOf = null; // the AI's armies: not shown
                 if (s.ArmyId == 0) s.ArmyId = armyOf?.Id ?? 0;
@@ -663,7 +666,7 @@ namespace Hoi4.Units
             // without the organisation and strength bars: they change by the hour in a war, so with them in the key
             // nearly every counter was composed anew on every rebuild (10 ms for a thousand). The bars are drawn
             // onto the cached counter instead (ComposeCached)
-            return new CounterKey(false, s.Tag, s.Color.r << 16 | s.Color.g << 8 | s.Color.b, type, s.Action, s.ArmyId,
+            return new CounterKey(false, s.Tag, s.Color.r << 16 | s.Color.g << 8 | s.Color.b, type, s.Action | (s.Rail ? 1 << 4 : 0), s.ArmyId,
                                   s.Count, 0, 0, s.Selected, s.NoOrders, s.Supply | (s.Attrition ? 1 << 8 : 0)); // the skull rides in the supply key
         }
 
@@ -734,7 +737,8 @@ namespace Hoi4.Units
                             : new Color32((byte)(fill.r * shade), (byte)(fill.g * shade), (byte)(fill.b * shade), 255));
                     }
             }
-            var action = s.Action == 3 ? actionAttack : s.Action == 2 ? actionDefend : s.Action == 1 ? actionMove : null;
+            var action = s.Action == 3 ? actionAttack : s.Action == 2 ? actionDefend
+                : s.Action == 1 ? (s.Rail && actionRail != null ? actionRail : actionMove) : null;
             if (action != null) BlitScaled(action, 9, ox + 57, oy + 9); // fits the strip right of the count box
             // mapicons.gui onmap_training_icon (x 54, y 8): the cog, where the action icon goes
             if (s.Action == 4 && trainingIcon != null) Blit(trainingIcon, 0, 0, trainingIcon.Width, trainingIcon.Height, ox + 54, oy + 8);

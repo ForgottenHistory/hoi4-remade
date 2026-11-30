@@ -131,6 +131,7 @@ namespace Hoi4.Units
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.S) && !Input.GetKey(KeyCode.LeftControl) && !Input.GetKey(KeyCode.RightControl))
                 Hoi4DivisionPresenter.SelectHalf(this);
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.H)) HaltSelected();
+            if (global::Utils.KeyboardFocus.KeyDown(KeyCode.B)) ToggleRedeploySelected();
             UpdateBox();
         }
 
@@ -261,6 +262,7 @@ namespace Hoi4.Units
                 return 0;
             }
             var paths = new Dictionary<ushort, List<ushort>>(); // per start province
+            var railPaths = new Dictionary<ushort, List<ushort>>(); // the same by rail (strategic redeployment)
             int issued = 0, noPath = 0;
             // A manual order overrides the battle plan; ordered back to where they are = stop
             var own = new List<ushort>();
@@ -281,8 +283,13 @@ namespace Hoi4.Units
             {
                 var unit = gameState.Units.GetUnit(id);
                 if (unit.provinceID == target) continue;
-                if (!paths.TryGetValue(unit.provinceID, out var path))
-                    paths[unit.provinceID] = path = gameState.Pathfinding.FindPath(unit.provinceID, target, country);
+                bool rail = Hoi4Redeployment.IsFlagged(id); // strategic redeployment (B): by rail
+                var pathKey = (ushort)unit.provinceID;
+                var cache = rail ? railPaths : paths;
+                if (!cache.TryGetValue(pathKey, out var path))
+                    cache[pathKey] = path = rail
+                        ? gameState.Pathfinding.FindPathWithOptions(unit.provinceID, target, Hoi4Redeployment.Options(country, true)).Path
+                        : gameState.Pathfinding.FindPath(unit.provinceID, target, country);
                 if (path == null || path.Count < 2) { noPath++; continue; }
 
                 var type = unitTypes?.GetUnitType(unit.unitTypeID);
@@ -311,6 +318,37 @@ namespace Hoi4.Units
             Hoi4UnitCounters.Instance?.MarkDirty(); // the counters show a move arrow now
             Changed?.Invoke();
             return issued;
+        }
+
+        /// <summary>Strategic redeployment is on for the selection: every selected division of the player's is flagged.</summary>
+        public bool SelectionRedeploys()
+        {
+            var player = StarterKit.Initializer.Instance?.PlayerState;
+            if (player == null || !player.HasPlayerCountry || selection.Count == 0) return false;
+            int own = 0;
+            foreach (ushort id in selection)
+            {
+                if (!gameState.Units.HasUnit(id) || gameState.Units.GetUnit(id).countryID != player.PlayerCountryId) continue;
+                own++;
+                if (!Hoi4Redeployment.IsFlagged(id)) return false;
+            }
+            return own > 0;
+        }
+
+        /// <summary>B, or the header's rail button: the selected divisions move by rail (those marching re-route), or,
+        /// when all of them already do, walk again.</summary>
+        public void ToggleRedeploySelected()
+        {
+            var player = StarterKit.Initializer.Instance?.PlayerState;
+            if (player == null || !player.HasPlayerCountry || selection.Count == 0) return;
+            ushort country = player.PlayerCountryId;
+            var ids = new List<ushort>();
+            foreach (ushort id in selection)
+                if (gameState.Units.HasUnit(id) && gameState.Units.GetUnit(id).countryID == country) ids.Add(id);
+            if (ids.Count == 0) return;
+            ids.Sort();
+            gameState.TryExecuteCommand(new SetRedeploymentCommand { CountryId = country, UnitIds = ids, On = !SelectionRedeploys() }, out _);
+            Changed?.Invoke();
         }
 
         // --- Selection -----------------------------------------------------------------------

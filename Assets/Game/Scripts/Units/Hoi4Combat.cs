@@ -211,6 +211,7 @@ namespace Hoi4.Units
                 if (d.Entrenchment > FP.Zero && units.MovementQueue.IsUnitMoving(d.UnitId))
                     d.Entrenchment = FP.Zero;
                 if (fighting.Contains(d.UnitId)) continue;
+                if (Hoi4Redeployment.HoldsOrganisation(d.UnitId)) continue; // on a train: held where it dropped to
                 bool moving = units.MovementQueue.IsUnitMoving(d.UnitId) && !units.MovementQueue.IsBlocked(d.UnitId);
                 // low supply caps organisation (down to 35% of max) and slows its recovery (Hoi4Supply); above the cap
                 // it drains at the recovery rate. An exercise holds it at 20% (Hoi4Training)

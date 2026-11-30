@@ -8,7 +8,9 @@
 
 .dv-header { --sprite: "gfx/interface/unitpanel/header.png"; left: 7px; top: 8px; width: 392px; height: 35px; }
 .dv-delete { --sprite: "gfx/interface/unitpanel/btn_delete.png"; left: 9px; top: 8px; width: 31px; height: 31px; }
-.dv-title { left: 75px; top: 10px; width: 200px; height: 28px; font-size: 17px; }
+.dv-title { left: 75px; top: 10px; width: 84px; height: 28px; font-size: 17px; }
+/* redeployment_type_button (x 160): strategic redeployment, frame 0 off, 1 on (the presenter swaps it) */
+.dv-redeploy { --sprite: "gfx/interface/unitpanel/redeploy_0.png"; left: 160px; top: 8px; width: 31px; height: 31px; }
 .dv-select-half { --sprite: "gfx/interface/unitpanel/select_half.png"; left: 300px; top: 8px; width: 31px; height: 31px; }
 .dv-hold { --sprite: "gfx/interface/unitpanel/hold.png"; left: 330px; top: 8px; width: 31px; height: 31px; }
 .dv-close { --sprite: "gfx/interface/unitpanel/btn_close.png"; left: 362px; top: 8px; width: 31px; height: 31px; }
@@ -46,6 +48,8 @@
 .dv-bar-plan { left: 130px; }   /* unitview.gui bar_prepare (x=136, rotated), right of the experience bar */
 .dv-bar-plan .dv-bar-fill { background-color: rgb(81, 133, 156); }
 .dv-dig-in { --sprite: "gfx/interface/unitpanel/dig_in.png"; left: 143px; top: 4px; width: 22px; height: 26px; } /* unitlist_dig_in_icon */
+/* unitlist_movement_icon (x 148, one left of the dig-in icon it replaces): moving, attacking, by rail */
+.dv-movement { left: 142px; top: 4px; width: 22px; height: 26px; }
 .dv-bar-dig-in { left: 170px; } /* dig_in_bonus (x=176, rotated): the same bar as planning */
 .dv-bar-dig-in .dv-bar-fill { background-color: rgb(81, 133, 156); }
 .dv-info { --sprite: "gfx/interface/unitpanel/unitinfo.png"; left: 22px; top: 1px; width: 76px; height: 31px; }

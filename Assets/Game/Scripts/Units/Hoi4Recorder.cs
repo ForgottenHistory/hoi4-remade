@@ -241,6 +241,7 @@ namespace Hoi4.Units
                         defending.Contains(id) ? "defend" :
                         plans != null && plans.IsBorrowed(id) ? "ai_attack" :
                         plans != null && plans.HasManualOrder(id) ? (dest != 0 ? "manual_march" : "manual") :
+                        dest != 0 && Hoi4Redeployment.IsRedeploying(id) ? "rail" :
                         dest != 0 ? "march" : "idle";
                     var values = (u.countryID, u.provinceID, dest, plan?.Id ?? 0, slot, army, state);
                     bool changed = !lastValues.TryGetValue(id, out var before) || !before.Equals(values);

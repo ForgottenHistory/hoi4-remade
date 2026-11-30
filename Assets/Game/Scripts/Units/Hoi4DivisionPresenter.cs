@@ -118,7 +118,18 @@ namespace Hoi4.Units
             // unitview.gui bar_prepare: the planning bonus, of its maximum
             card.Add(Bar("dv-bar-plan", d != null ? d.Planning.ToFloat() / Hoi4CommanderEffects.MaxPlanning(d.UnitId).ToFloat() : 0f));
             // unitview.gui unitlist_dig_in_icon and dig_in_bonus: entrenchment, of its maximum
-            card.Add(Hoi4Sprites.Make("dv-dig-in"));
+            // ... or, on the move, unitlist_movement_icon in its place: frame 0 marching, 1 attacking (the next
+            // province is an enemy's), 2 by rail (strategic redeployment)
+            int moving = Movement(id, unit, gameState);
+            if (moving < 0) card.Add(Hoi4Sprites.Make("dv-dig-in"));
+            else
+            {
+                var move = Hoi4Sprites.Make("dv-movement");
+                Hoi4Sprites.Apply(move, Dir + $"movement_{moving}.png");
+                move.pickingMode = PickingMode.Position;
+                move.tooltip = moving == 2 ? "Strategic redeployment: moving by rail" : moving == 1 ? "Attacking" : "Moving";
+                card.Add(move);
+            }
             card.Add(Bar("dv-bar-dig-in", d != null ? d.Entrenchment.ToFloat() / Hoi4CommanderEffects.DigInCap(d.UnitId).ToFloat() : 0f));
 
             card.Add(Text("dv-name", d?.Name ?? $"Unit {id}"));
@@ -261,6 +272,28 @@ namespace Hoi4.Units
             l.AddToClassList("hoi4-label");
             l.AddToClassList(cls);
             return l;
+        }
+
+        /// <summary>The row's movement icon frame: -1 not moving (the dig-in icon), 0 marching, 1 attacking (the next
+        /// province is held by a country at war with it), 2 by rail.</summary>
+        public static int Movement(ushort id, Core.Units.UnitState unit, Core.GameState gameState)
+        {
+            var queue = gameState.Units.MovementQueue;
+            if (queue == null || !queue.TryGetMovementState(id, out var state)) return -1;
+            if (Hoi4Redeployment.IsFlagged(id)) return 2;
+            ushort holder = Hoi4Occupation.ControllerOf(gameState, state.destinationProvinceID);
+            return holder != 0 && holder != unit.countryID && gameState.Diplomacy.IsAtWar(unit.countryID, holder) ? 1 : 0;
+        }
+
+        /// <summary>The header's rail button: on (frame 1) while every selected division of the player's goes by rail.</summary>
+        public static void ShowRedeploy(VisualElement panel, Hoi4UnitSelection selection)
+        {
+            var button = panel.Q("redeploy");
+            if (button == null) return;
+            bool on = selection != null && selection.SelectionRedeploys();
+            Hoi4Sprites.Apply(button, Dir + (on ? "redeploy_1.png" : "redeploy_0.png"));
+            button.tooltip = on ? "Strategic Redeployment is on: the selected divisions move by rail (B)"
+                                : "Strategic Redeployment: move the selected divisions by rail, at 10% organisation (B)";
         }
 
         static string Status(ushort id, Core.Units.UnitState unit, Core.GameState gameState)

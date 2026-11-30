@@ -3309,6 +3309,9 @@ UNITPANEL_SPRITES = {
     "unitinfo": "GFX_unitlist_unitinfo_button", "level": "GFX_unit_level", "sort": "GFX_tiling_sort_button_thin",
     "column": "GFX_division_list_column_button", "close_small": "GFX_NV_btn_close",
     "dig_in": "GFX_unitlist_dig_in_icon",
+    # strategic redeployment: the header's rail button (frame 0 off, 1 on) and the row's movement icon in place of
+    # dig_in (frame 0 moving, 1 attacking, 2 by rail)
+    "redeploy": "GFX_redeployment_type_icon", "movement": "GFX_unitlist_movement_icon",
     # disband confirmation (interface/popupwindow.gui default_confirmation_popup)
     "popup_bg": "GFX_tiled_window_pol_goal", "button_148": "GFX_button_148x34",
 }
@@ -4803,7 +4806,7 @@ def convert_counter_gfx(hoi4: Path, out: Path, tag_ideology, main_types):
     Image.open(gi / "onmap_unit_counter_selected.dds").convert("RGBA").save(dst / "selected.png")
     Image.open(gi / "onmap_unit_counter_ideology.dds").convert("RGBA").save(dst / "ideology.png")  # 4 frames
     act = Image.open(gi / "onmap_action_icon.dds").convert("RGBA")  # 14 frames
-    for name, i in (("defend", 2), ("move", 4), ("attack", 5)):
+    for name, i in (("defend", 2), ("move", 4), ("attack", 5), ("rail", 6)):
         frame(act, i, 14).save(dst / f"action_{name}.png")
     # GFX_mapicon_unit_no_orders: the red exclamation mark left of a division without orders
     Image.open(gi / "mapicons" / "mapicon_unit_no_orders.dds").convert("RGBA").save(dst / "no_orders.png")
