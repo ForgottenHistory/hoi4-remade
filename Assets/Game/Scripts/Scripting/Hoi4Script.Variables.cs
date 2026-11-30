@@ -234,6 +234,8 @@ namespace Hoi4.Scripts
             t.SetMethod("round_temp_variable", (ref ScriptCall call) => { Round(ref call, true); call.Return(true); });
             // every statement above returns true: set_temp_variable and the like also run inside triggers' all(...)
             t.SetMethod("check_variable", (ref ScriptCall call) => call.Return(Check(ref call)));
+            // a variable's value as a number (AI weights: add = var:SOV_paranoia); a number or math table works too
+            t.SetMethod("variable", (ref ScriptCall call) => call.Return(Value(call.Self<ScriptObject>(), call[1]).ToDouble()));
             t.SetMethod("has_variable", (ref ScriptCall call) =>
             {
                 string name = call.String(1);

@@ -612,17 +612,24 @@ def trigger_field(name, items, stats, ind, sender=None, shown=False):
     return function_field(name, [f"{ind}  return {fmt(node, ind + '  ', 7)}"], ind, params)
 
 
+def weight_value(v, ctx):
+    """A weight's number, or the value of the variable it names (add = var:SOV_paranoia) as c:variable(name)."""
+    if NUM_RE.match(v):
+        return lit(v, ctx)
+    return f'c:variable({quote(v[4:] if v.startswith("var:") else v)})'
+
+
 def weight_field(name, items, stats, ind, sender=None):
     """ai_will_do and a tree's country block: base, factor or add first, then each modifier whose trigger holds."""
     base = get(items, "base", get(items, "factor", "1"))
     mods = [m for k, _, m in items if k == "modifier" and isinstance(m, list)]
     adds = [x for k, _, x in items if k == "add" and isinstance(x, str)]
-    if not mods and not adds:
+    if not mods and not adds and NUM_RE.match(base):
         return [f"{ind}{name} = {lit(base, Ctx(stats, sender))},"]
     ctx = Ctx(stats, sender)
-    lines = [f"{ind}  local w = {lit(base, ctx)}"] + [f"{ind}  w = w + {lit(a, ctx)}" for a in adds]
+    lines = [f"{ind}  local w = {weight_value(base, ctx)}"] + [f"{ind}  w = w + {weight_value(a, ctx)}" for a in adds]
     for m in mods:
-        change = " ".join(f"w = w {'*' if k == 'factor' else '+'} {lit(x, ctx)}" for k, _, x in m
+        change = " ".join(f"w = w {'*' if k == 'factor' else '+'} {weight_value(x, ctx)}" for k, _, x in m
                           if k in ("factor", "add") and isinstance(x, str))
         rest = [t for t in m if t[0] not in ("factor", "add")]
         if not change:

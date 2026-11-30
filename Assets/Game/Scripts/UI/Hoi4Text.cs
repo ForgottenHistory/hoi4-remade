@@ -96,15 +96,22 @@ namespace Hoi4.UI
                 if (value is string str) text = str;
                 else
                 {
+                    // HOI4's flags: % times 100 with a % sign, %% only the sign; = a + before positives; + positive
+                    // is good (green, negative red), - positive is bad; a digit the decimals, cut, not rounded
+                    // (HOI4 shows 0.25 with one decimal as 0.2)
                     double n = System.Convert.ToDouble(value, CultureInfo.InvariantCulture);
-                    bool percent = flags.IndexOf('%') >= 0;
-                    if (percent) n *= 100;
+                    bool rawPercent = flags.Contains("%%");
+                    bool percent = rawPercent || flags.IndexOf('%') >= 0;
+                    if (percent && !rawPercent) n *= 100;
                     int decimals = -1;
                     foreach (char ch in flags) if (char.IsDigit(ch)) { decimals = ch - '0'; break; }
                     if (decimals < 0) decimals = System.Math.Abs(n - System.Math.Round(n)) < 1e-9 ? 0 : 1;
+                    double scale = System.Math.Pow(10, decimals);
+                    n = System.Math.Truncate(n * scale + (n >= 0 ? 1e-6 : -1e-6)) / scale;
                     text = n.ToString("F" + decimals, CultureInfo.InvariantCulture) + (percent ? "%" : "");
                     if (flags.IndexOf('=') >= 0 && n > 0) text = "+" + text;
                     if (flags.IndexOf('+') >= 0) colour = n > 0 ? 'G' : n < 0 ? 'R' : colour;
+                    else if (flags.IndexOf('-') >= 0) colour = n > 0 ? 'R' : n < 0 ? 'G' : colour;
                 }
                 return colour != '\0' ? $"§{colour}{text}§!" : text;
             });

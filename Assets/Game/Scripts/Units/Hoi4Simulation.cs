@@ -30,7 +30,7 @@ namespace Hoi4.Units
         // countries' attacks), [3] recorder, [4] combat daily, [5] equipment, [6] manpower, [7] plans daily,
         // [8] war, [9] AI wars, [10] production, [11] AI production, [12] construction, [13] AI construction, [14] deployment, [15] AI deployment, [16] AI army, [17] railways, [18] supply, [19] weather, [20] research, [21] AI research, [22] AI tank designs, [23] focuses, political power, party popularity and world tension, [24] AI focus picks; then the worst single hour of [0], [1], [2], and the plans' daily line refresh
         static readonly string[] PerfNames =
-            { "combat_h", "plans_h", "ai_h", "recorder", "combat_d", "equipment", "manpower", "plans_d", "war", "ai_wars", "production", "ai_production", "construction", "ai_construction", "deployment", "ai_deployment", "ai_army", "railways", "supply", "weather", "research", "ai_research", "ai_tanks", "focus", "ai_focus", "events", "decisions", "ai_decisions" };
+            { "combat_h", "plans_h", "ai_h", "recorder", "combat_d", "equipment", "manpower", "plans_d", "war", "ai_wars", "production", "ai_production", "construction", "ai_construction", "deployment", "ai_deployment", "ai_army", "railways", "supply", "weather", "research", "ai_research", "ai_tanks", "focus", "ai_focus", "events", "decisions", "ai_decisions", "on_actions" };
         static readonly string[] MaxNames = { "combat_h_max", "plans_h_max", "ai_h_max", "plans_refresh", "plans_distribute", "plans_ai" };
         readonly double[] perf = new double[PerfNames.Length];
         // managed memory each step allocated that day, bytes (alloc.tsv): what feeds the garbage collector
@@ -266,6 +266,7 @@ namespace Hoi4.Units
                 Hoi4.Focus.Hoi4Focus.Instance?.SimulateDay(); // a day on each country's focus; finished ones run their reward script
             });
             Measure(26, () => Hoi4.Decisions.Hoi4Decisions.Instance?.SimulateDay(day)); // running decisions and missions end; missions activate
+            Measure(28, () => Hoi4.Events.Hoi4OnActions.SimulateDay(day)); // on_actions: on_startup once, each country's daily, weekly, monthly hooks
             Measure(14, () => Hoi4.Deployment.Hoi4Deployment.Instance?.SimulateDay()); // training lines: men, the equipment the field left, training, deploying
             Measure(6, () => Hoi4Manpower.Instance?.SimulateDay()); // manpower growth, men delivered, strength follows
             Measure(7, () => Hoi4BattlePlans.Instance?.SimulateDay());

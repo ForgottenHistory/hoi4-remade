@@ -59,6 +59,8 @@ namespace Hoi4.Modifiers
         // what the political screen shows of an idea: its category (the slot: mobilization_laws, country...),
         // its name and its picture (a file of gfx/interface/ideas, null: none)
         static readonly List<(string category, string name, string picture)> ideaShown = new List<(string, string, string)>();
+        // each idea's modifiers by key, for its tooltip (all of them: ideaModifiers keeps only the keys the game reads)
+        static readonly List<(string key, double value)[]> ideaListed = new List<(string, double)[]>();
         static readonly Dictionary<ushort, List<int>> countryIdeas = new Dictionary<ushort, List<int>>();
         static readonly Dictionary<ushort, int> version = new Dictionary<ushort, int>();
         static readonly Dictionary<(ushort country, ushort id), (int version, FP value)> products =
@@ -77,6 +79,7 @@ namespace Hoi4.Modifiers
             ideaNames.Clear();
             ideaIndex.Clear();
             ideaModifiers.Clear();
+            ideaListed.Clear();
             ideaShown.Clear();
             countryIdeas.Clear();
             version.Clear();
@@ -121,9 +124,14 @@ namespace Hoi4.Modifiers
                 foreach (var p in ideas.Properties())
                 {
                     var mods = new List<(ushort, FP)>();
+                    var listed = new List<(string, double)>();
                     if (p.Value["modifiers"] is JObject m)
                         foreach (var x in m.Properties())
+                        {
+                            listed.Add((x.Name, (double)x.Value));
                             if (ids.TryGetValue(x.Name, out ushort id)) mods.Add((id, FP.FromDouble((double)x.Value)));
+                        }
+                    ideaListed.Add(listed.ToArray());
                     ideaIndex[p.Name] = ideaNames.Count;
                     ideaNames.Add(p.Name);
                     ideaModifiers.Add(mods);
@@ -169,6 +177,10 @@ namespace Hoi4.Modifiers
         public static string IdeaCategory(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaShown[i].category : null;
 
         /// <summary>An idea's name as HOI4 shows it (the key itself when the ideas file lacks it).</summary>
+        /// <summary>An idea's modifiers by key (HOI4's "which grants"), empty for an unknown one.</summary>
+        public static IReadOnlyList<(string key, double value)> IdeaModifiers(string idea) =>
+            idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaListed[i] : System.Array.Empty<(string, double)>();
+
         public static string IdeaName(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaShown[i].name : idea;
 
         /// <summary>An idea's picture under the data directory, null when it has none.</summary>
@@ -189,6 +201,7 @@ namespace Hoi4.Modifiers
                 ideaIndex[idea] = i = ideaNames.Count;
                 ideaNames.Add(idea);
                 ideaModifiers.Add(new List<(ushort, FP)>());
+                ideaListed.Add(System.Array.Empty<(string, double)>());
                 ideaShown.Add((null, idea, null));
             }
             if (!countryIdeas.TryGetValue(country, out var own)) countryIdeas[country] = own = new List<int>();

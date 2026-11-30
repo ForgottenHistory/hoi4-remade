@@ -64,7 +64,10 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `common/hoi4_texts.json5` | HOI4 texts the game shows that the engine's localisation doesn't hold: screen labels, the effect templates (`EFFECT_*`), technology category and building names, and the tooltip texts focus and event scripts list (`custom_effect_tooltip`). HOI4's markup is kept (`§Y...§!` colours, `$FIELD\|format$` fields); `Hoi4Text` turns it into rich text |
 | `common/scripted_loc.lua` | HOI4's scripted localisation (`defined_text`) the converted texts call, as `defined_text(name, { {trigger, key, text} })` (`Tools/hoi4_scripted_loc.py`). Bracketed code the converter can't settle (texts that depend on the game, leaders, capitals, variables like `[?Root.party_popularity@communism\|%0G]`) is left in the texts and filled by `Hoi4Loc` when shown |
 | `common/scripted.lua` | HOI4's scripted effects and triggers the converted scripts call, as `scripted_effect(name, function(c, from) ... end)` and `scripted_trigger(...)` (`Tools/hoi4_scripted.py`); the game makes each a method of every scope type |
+| `common/on_actions.lua` | HOI4's on_actions as `on_action(hook, { effect = function(c, from), events, random_events })`, one call per block (`Tools/hoi4_on_actions.py`); `Hoi4OnActions` runs on_startup and the periodic hooks and gives the rest to the systems that fire them |
 | `common/hoi4_dynamic_modifiers.json5` | Every dynamic modifier by name: its modifier keys with a number or the name of the variable holding the value (`Hoi4Script.Dynamic` applies a country's with its variables) |
+| `common/hoi4_modifier_text.json5` | How each modifier is shown: its name and its number in HOI4's `$VALUE\|format$` flags (HOI4's own where a `<key>_tt` text writes one, else a guess) (`Hoi4ModifierText`) |
+| `common/hoi4_characters.json5` | Every character's name by id (the game has no characters yet: tooltips name them) |
 | `common/hoi4_equipment.json5`, `hoi4_tank_designs.json5` | Equipment catalogue (with the variant upgrades and the countries' short names) and tank designs (chassis, modules, upgrades, AI designs, and the designer screen's names, experience costs and slot places) |
 | `common/hoi4_dlc.json5` | The DLC counted as not owned (everything after Expansion Pass 1; master list: `Tools/hoi4_dlc.py`), for the game's `has_dlc` |
 | `common/hoi4_static_modifiers.json5`, `hoi4_landmarks.json5` | Stability modifiers, landmark buildings |
@@ -164,6 +167,9 @@ Not input data: what the game writes while it runs, to `Recordings/<stamp>_<TAG>
 | `common/scripted_localisation` (the defined texts the texts call) | `common/scripted_loc.lua` |
 | `common/scripted_effects`, `common/scripted_triggers` (the ones scripts call) | `common/scripted.lua` |
 | `common/dynamic_modifiers` | `common/hoi4_dynamic_modifiers.json5` |
+| `common/on_actions` | `common/on_actions.lua` |
+| `documentation/modifiers_documentation.md`, modifier names and `_tt` texts | `common/hoi4_modifier_text.json5` |
+| `common/characters` (names; advisor roles as ideas in `hoi4_ideas.json5`, with their `common/country_leader` traits' modifiers) | `common/hoi4_characters.json5` |
 | `common/game_rules` | `common/hoi4_game_rules.json5` |
 | `common/characters` (the land commanders `history/countries` recruits) | `common/hoi4_commanders.json5`, `gfx/leaders/army/`, `gfx/interface/traits/` |
 | `common/unit_leader` (skill levels and land traits) | `common/hoi4_leader_traits.json5` |

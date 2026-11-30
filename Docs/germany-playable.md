@@ -44,11 +44,28 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       type without a built-in of that name; only the ones converted content calls (1266 effects, 566 triggers).
 - [x] **Tooltip-only calls**: `unlock_decision_tooltip`, `unlock_decision_category_tooltip`, `activate_mission_tooltip`
       list HOI4's text; `show_unit_leaders_tooltip`, `event_option_tooltip`, `mark_focus_tree_layout_dirty` are quiet.
-- [ ] **on_actions** (`common/on_actions`: on_monthly, on_daily, on_startup...): the hooks that drive a lot of
-      content. MEFO bills grow monthly through one (`GER_industrial_consumer_goods_factor` += the monthly increase).
+- [x] **on_actions, the periodic ones** (`Tools/hoi4_on_actions.py`, `common/on_actions.lua`, `Hoi4OnActions`):
+      `on_startup` once on the first day (for no country, as HOI4 says), `on_daily` / `on_weekly` / `on_monthly` and
+      their `_TAG` forms for every existing country (weekly and monthly on each country's own day, to spread the
+      Lua). Effects, `events` and weighted `random_events`. MEFO bills grow monthly through `on_monthly_GER`.
+      Perf column `on_actions`.
+- [ ] **on_actions, the event hooks**: `Hoi4OnActions.Fire(hook, country, from)` exists; the game's systems must
+      call it. For Germany first: `on_declare_war`, `on_war_relation_added`, `on_capitulation`, `on_annex`,
+      `on_state_control_changed`, `on_peaceconference_ended`, `on_join_faction`, `on_puppet`, `on_ruling_party_change`.
 - [ ] **Move the variable store into Archon** (`Scripting`): scoped named numbers and temp variables are a generic
       mechanism; the HOI4 naming (`GER.x`, `global.x`), tooltips and the dynamic modifier link stay in the game.
 - [ ] `add_ai_strategy` (37 focuses): the AI's weights for countries; quiet until the AI reads strategies.
+
+### 1b. Tooltips like HOI4's (from comparing the MEFO Bills decisions with HOI4)
+- [x] Decision tooltips under HOI4's headings (`DECISION_SELECT_HEADER`, a mission's `TIMED_DECISION_*` by kind),
+      running missions under a category's decisions.
+- [x] Modifiers as HOI4 shows them (`Hoi4ModifierText`, `common/hoi4_modifier_text.json5`): "which grants" for
+      ideas, timed ideas with their days, advisors (as ideas, with their traits' modifiers), national spirit tooltips.
+      `$X|-=%%1$` number formats.
+- [ ] **Trigger text**: "Will fail if: ✓ More Political Power than 0", "Instantly cancelled if: ✗ Does not have
+      Modifier: MEFO Bills", decisions' and focuses' requirements. Triggers are Lua expressions (`and` / `not`),
+      which can't be described after the fact: the converter should write each shown trigger as data beside its Lua
+      (like the gates), and a C# renderer words it with HOI4's trigger texts, a ✓ or ✗ per line.
 
 ### 2. Territory, diplomacy, manpower
 - [ ] Claims and cores: `add_state_claim`, `add_claim_by`, `add_state_core`, `add_core_of`, `remove_state_claim`.

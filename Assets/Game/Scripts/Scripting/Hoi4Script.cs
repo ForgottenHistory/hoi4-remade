@@ -14,6 +14,14 @@ namespace Hoi4.Scripts
         public CountryScope(ScriptType type, ushort id, string tag) : base(type) { Id = id; Tag = tag; }
     }
 
+    /// <summary>A character (common/characters) as scripts hold it: character("GER_erwin_rommel"). The game has no
+    /// characters yet, so the type has no methods: each one a script calls is reported as missing and answers false.</summary>
+    public sealed class CharacterScope : ScriptObject
+    {
+        public readonly string Name;
+        public CharacterScope(ScriptType type, string name) : base(type) { Name = name; }
+    }
+
     /// <summary>A state as scripts hold it. One object per state.</summary>
     public sealed class StateScope : ScriptObject
     {
@@ -105,7 +113,36 @@ end
         public static bool IsReady { get; private set; }
 
         static GameState gameState;
-        static ScriptType countryType, stateType;
+        static ScriptType countryType, stateType, characterType;
+        static readonly Dictionary<string, CharacterScope> characters = new Dictionary<string, CharacterScope>();
+
+        static Dictionary<string, string> characterNames;
+
+        /// <summary>A character's name (common/hoi4_characters.json5), its id when unknown.</summary>
+        public static string CharacterName(string id)
+        {
+            if (id == null) return "";
+            if (characterNames == null)
+            {
+                characterNames = new Dictionary<string, string>();
+                if (Core.Modding.DataFileResolver.IsInitialized)
+                {
+                    string path = Core.Modding.DataFileResolver.Resolve("common/hoi4_characters.json5");
+                    if (System.IO.File.Exists(path))
+                        foreach (var p in Core.Loaders.Json5Loader.LoadJson5File(path).Properties())
+                            characterNames[p.Name] = (string)p.Value;
+                }
+            }
+            return characterNames.TryGetValue(id, out string name) ? name : id;
+        }
+
+        /// <summary>The character with that id (one object each, made when a script first names it).</summary>
+        public static CharacterScope Character(string name)
+        {
+            name ??= "";
+            if (!characters.TryGetValue(name, out var c)) characters[name] = c = new CharacterScope(characterType, name);
+            return c;
+        }
         static readonly Dictionary<ushort, CountryScope> countries = new Dictionary<ushort, CountryScope>();
         static readonly Dictionary<string, CountryScope> countriesByTag = new Dictionary<string, CountryScope>();
         static readonly Dictionary<int, StateScope> states = new Dictionary<int, StateScope>();
@@ -144,7 +181,9 @@ end
             Engine = null;
             IsReady = false;
             gameState = null;
-            countryType = stateType = null;
+            countryType = stateType = characterType = null;
+            characters.Clear();
+            characterNames = null;
             countries.Clear(); countriesByTag.Clear(); states.Clear(); flags.Clear(); globalFlags.Clear();
             variables.Clear(); tempVariables.Clear();
             homeArea.Clear(); homeAreaAt = -1;
@@ -176,6 +215,8 @@ end
                 Core.Recording.SessionRecorder.Note("script", "missing", 0, 0, 0, 0, type == null ? member : $"{type}:{member}");
             countryType = Engine.DefineType("country");
             stateType = Engine.DefineType("state");
+            characterType = Engine.DefineType("character");
+            characters.Clear();
 
             noCountry = new CountryScope(countryType, 0, "");
             noState = new StateScope(stateType, -1);
@@ -193,6 +234,7 @@ end
 
             Engine.SetFunction("country", (ref ScriptCall call) => call.Return(Country(call.String(0))));
             Engine.SetFunction("state", (ref ScriptCall call) => call.Return(StateOrNone((int)call.Number(0, -1))));
+            Engine.SetFunction("character", (ref ScriptCall call) => call.Return(Character(call.String(0))));
             Engine.SetFunction("date", (ref ScriptCall call) =>
             {
                 var now = gameState.Time.GetCurrentGameTime();

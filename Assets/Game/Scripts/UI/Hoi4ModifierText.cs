@@ -1,0 +1,50 @@
+using System.Collections.Generic;
+using Core.Modding;
+
+namespace Hoi4.UI
+{
+    /// <summary>
+    /// GAME: modifiers as HOI4 lists them ("Consumer Goods Factories factor: -10.0%"), from the converter's
+    /// common/hoi4_modifier_text.json5: each key's name and its number format in HOI4's $VALUE|format$ flags (its own
+    /// where a localisation text writes one, else a guess: see write_modifier_text in Tools/hoi4_convert.py).
+    /// Used by idea tooltips (national spirits, advisors, timed ideas) and the effect text's "which grants".
+    /// </summary>
+    public static class Hoi4ModifierText
+    {
+        const string File = "common/hoi4_modifier_text.json5";
+        static Dictionary<string, (string name, string format)> texts;
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() => texts = null;
+
+        /// <summary>One modifier with its value, as markup: "Name: §G+10.0%§!".</summary>
+        public static string Line(string key, double value)
+        {
+            Load();
+            texts.TryGetValue(key, out var t);
+            string name = t.name ?? key.Replace('_', ' ');
+            string format = t.format ?? "+=%1";
+            return name + ": " + Hoi4Text.Format("$V|" + format + "$", ("V", value));
+        }
+
+        /// <summary>Several modifiers, joined with the separator (", " inside a sentence, "\n" for a list).</summary>
+        public static string Lines(IEnumerable<(string key, double value)> modifiers, string separator)
+        {
+            var parts = new List<string>();
+            if (modifiers != null)
+                foreach (var (key, value) in modifiers) parts.Add(Line(key, value));
+            return string.Join(separator, parts);
+        }
+
+        static void Load()
+        {
+            if (texts != null) return;
+            texts = new Dictionary<string, (string, string)>();
+            if (!DataFileResolver.IsInitialized) return;
+            string path = DataFileResolver.Resolve(File);
+            if (!System.IO.File.Exists(path)) return;
+            foreach (var p in Core.Loaders.Json5Loader.LoadJson5File(path).Properties())
+                texts[p.Name] = ((string)p.Value["name"], (string)p.Value["format"]);
+        }
+    }
+}

@@ -156,9 +156,33 @@ namespace Hoi4.UI
                 case "add_research_slot":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_RESEARCH_SLOT"), ("COUNT", Num(a[0])));
                 case "add_idea":
-                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_IDEA"), ("NAME", Hoi4Text.Yellow(Hoi4Modifiers.IdeaName((string)a[0]))));
+                {
+                    string idea = (string)a[0];
+                    string grants = Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(idea), ", ");
+                    if (grants.Length == 0)
+                        return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_IDEA"), ("NAME", Hoi4Text.Yellow(Hoi4Modifiers.IdeaName(idea))));
+                    string key = Hoi4IdeaCategories.IsSpirit(Hoi4Modifiers.IdeaCategory(idea))
+                        ? "EFFECT_ADD_IDEA_NATIONAL_SPIRIT_TOOLTIP_DETAILED" : "EFFECT_ADD_IDEA_DETAILED";
+                    return Hoi4Text.Format(Hoi4Text.Get(key), ("NAME", Hoi4Modifiers.IdeaName(idea)), ("DESC", grants));
+                }
+                case "add_timed_idea":
+                {
+                    string idea = (string)a[0];
+                    string days = Hoi4Text.Yellow(((int)Num(a[1])).ToString()) + " " + Hoi4Text.Get("FREQUENCY_DAY");
+                    string t = Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_TIMED_IDEA"), ("IDEA", Hoi4Modifiers.IdeaName(idea)),
+                        ("DESC", Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(idea), ", ")), ("TIME_DESC", days));
+                    return t.EndsWith("\\n") ? t.Substring(0, t.Length - 2) : t;   // the template ends in a line break
+                }
                 case "show_idea":
-                    return Hoi4Text.Yellow(Hoi4Modifiers.IdeaName((string)a[0]));
+                {
+                    string idea = (string)a[0];
+                    string grants = Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(idea), ", ");
+                    if (grants.Length == 0) return Hoi4Text.Yellow(Hoi4Modifiers.IdeaName(idea));
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SHOW_IDEA_TOOLTIP_DETAILED"), ("NAME", Hoi4Modifiers.IdeaName(idea)), ("DESC", grants));
+                }
+                case "retire_character":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_RETIRE_CHARACTER"),
+                        ("NAME", Hoi4Script.CharacterName((string)a[0])), ("COUNTRY", CountryName(country)));
                 case "remove_idea":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_IDEA"), ("NAME", Hoi4Text.Yellow(Hoi4Modifiers.IdeaName((string)a[0]))));
                 case "swap_idea":

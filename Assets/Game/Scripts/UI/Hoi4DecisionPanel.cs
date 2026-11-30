@@ -219,6 +219,10 @@ namespace Hoi4.UI
                         entries.Add(e);
                     }
                 }
+                // HOI4 lists a category's running missions under its decisions (MEFO Bills: Cancel, then Due)
+                var ordered = entries.FindAll(x => !x.D.IsMission);
+                ordered.AddRange(entries.FindAll(x => x.D.IsMission));
+                entries = ordered;
                 if (entries.Count > 0 || decisions.Category(c).VisibleWhenEmpty) shown.Add((c, entries));
             }
             TimedOut = timedOut;
@@ -477,27 +481,36 @@ namespace Hoi4.UI
             var d = e.D;
             var decisions = Hoi4Decisions.Instance;
             var sb = new StringBuilder();
+            // HOI4's layout: name, description, then each part under its own heading (DECISION_*, and a mission's
+            // TIMED_DECISION_* by kind: is_good "Will fail if / Effects in N days", selectable, or a bad one)
             sb.Append(Hoi4Text.Rich(Hoi4Text.Yellow(Hoi4EventText.Decision(d.Name, country, e.Target) ?? d.Name)));
             string desc = Hoi4EventText.Decision(d.Id + "_desc", country, e.Target);
-            if (!string.IsNullOrEmpty(desc)) sb.Append("\n\n").Append(Hoi4Text.Rich(desc));
+            if (!string.IsNullOrEmpty(desc)) sb.Append('\n').Append(Hoi4Text.Rich(desc));
             var running = decisions.RunningOf(country, d.Index, e.Target);
             ulong now = gameState.Time.CurrentTick;
+            int daysLeft = running != null ? (int)((running.End > now ? running.End - now : 0) / 24) : d.MissionDays;
+            if (d.IsMission)
+            {
+                string kind = d.IsGood ? "GOOD" : d.SelectableMission ? "SELECTABLE" : "BAD";
+                AppendEffects(sb, Hoi4Text.Format(Hoi4Text.Get("TIMED_DECISION_TIMEOUT_EFFECT_HEADER_" + kind), ("TIMEOUT", daysLeft)),
+                    d.Timeout, country, e.Target, d.Index);
+                AppendEffects(sb, Hoi4Text.Get("TIMED_DECISION_COMPLETE_EFFECT_HEADER_" + kind), d.Complete, country, e.Target, d.Index);
+                return sb.ToString();
+            }
             if (running != null)
-                sb.Append("\n\n").Append(d.IsMission ? "Times out in " : "Active for ")
-                  .Append(Days(running.End > now ? running.End - now : 0)).Append('.');
+                sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("DECISION_ACTIVE_FOR_AMOUNT_DAYS"), ("AMOUNT", daysLeft))));
             else
             {
                 if (d.Cost != 0 && !d.CustomCostTrigger.IsValid)
-                    sb.Append("\n\nCost: ").Append(Hoi4Text.Rich(Hoi4Text.Format("$V|Y$ political power", ("V", d.Cost))));
-                if (d.DaysRemove > 0) sb.Append("\nActive for ").Append(d.DaysRemove).Append(" days.");
+                    sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get(
+                        decisions.Affordable(country, d, e.Target) ? "DECISION_COST_DESC" : "DECISION_COST_NOT_ENOUGH"), ("VAL", d.Cost))));
                 if (!Hoi4Script.Test(d.Available, country, e.Target))
                     sb.Append("\n\n").Append(Hoi4Text.Rich("§RThe requirements are not met.§!"));
-                else if (!decisions.Affordable(country, d, e.Target))
-                    sb.Append("\n\n").Append(Hoi4Text.Rich("§RNot enough political power.§!"));
+                if (d.DaysRemove > 0)
+                    sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("DECISION_ACTIVE_FOR_AMOUNT_DAYS"), ("AMOUNT", d.DaysRemove))));
+                AppendEffects(sb, Hoi4Text.Get("DECISION_SELECT_HEADER"), d.Complete, country, e.Target, d.Index);
             }
-            AppendEffects(sb, d.IsMission && running != null ? "On completion:" : "Effects:", d.Complete, country, e.Target, d.Index);
-            if (d.IsMission) AppendEffects(sb, "On timeout:", d.Timeout, country, e.Target, d.Index);
-            else if (d.DaysRemove > 0) AppendEffects(sb, "When it ends:", d.Remove, country, e.Target, d.Index);
+            if (d.DaysRemove > 0) AppendEffects(sb, Hoi4Text.Get("DECISION_REMOVE_HEADER"), d.Remove, country, e.Target, d.Index);
             return sb.ToString();
         }
 
@@ -506,7 +519,7 @@ namespace Hoi4.UI
             if (!effect.IsValid) return;
             string text = Hoi4EffectText.Render(Hoi4Script.Describe(effect, country, target, seed * 8 + 1));
             if (string.IsNullOrEmpty(text)) return;
-            sb.Append("\n\n").Append(heading).Append('\n').Append(text);
+            sb.Append("\n\n").Append(Hoi4Text.Rich(heading)).Append('\n').Append(text);
         }
     }
 }

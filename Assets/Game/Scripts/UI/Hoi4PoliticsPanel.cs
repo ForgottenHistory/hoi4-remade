@@ -354,6 +354,13 @@ namespace Hoi4.UI
 
         readonly List<string> spiritList = new List<string>();
 
+        /// <summary>A national spirit's name and what it grants, one modifier a line (HOI4's spirit tooltip).</summary>
+        static string SpiritTooltip(string idea)
+        {
+            string grants = Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(idea), "\n");
+            return Hoi4Text.Yellow(Hoi4Modifiers.IdeaName(idea)) + (grants.Length > 0 ? "\n" + grants : "");
+        }
+
         void RefreshSpirits(ushort country)
         {
             spiritList.Clear();
@@ -369,7 +376,7 @@ namespace Hoi4.UI
             int max = small ? SmallSpiritsARow * 2 : SpiritsARow;
             for (int i = 0; i < spiritList.Count && i < max; i++)
             {
-                var slot = new VisualElement { pickingMode = PickingMode.Position, tooltip = Hoi4Modifiers.IdeaName(spiritList[i]) };
+                var slot = new VisualElement { pickingMode = PickingMode.Position, tooltip = SpiritTooltip(spiritList[i]) };
                 slot.AddToClassList("pol-spirit");
                 if (small) { slot.style.width = 33; slot.style.height = 34; }
                 var icon = new VisualElement { pickingMode = PickingMode.Ignore };
