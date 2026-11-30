@@ -333,10 +333,23 @@ namespace Hoi4.Units
             FP AxisRank(ushort p) => main != 0 && plansAI.TryRouteCost(main, p, out FP c) ? c : FP.MaxValue;
             var order = new List<ushort>(targets);
             foreach (ushort b in breakouts) if (!order.Contains(b)) order.Add(b);
+            // The country's offensives (Hoi4BattlePlans.OffensiveFront): an active offensive's path first, nearest its
+            // target first; uneven fights only there; the rest of that theatre's front takes good odds only; the
+            // front of a theatre whose offensive waits (worn out, out of position) holds
+            var offFront = new Dictionary<ushort, AIOffensiveFront>();
+            var zoneRank = new Dictionary<ushort, int>();
+            foreach (ushort p in order)
+            {
+                int r = int.MaxValue;
+                var f = plansAI != null ? plansAI.OffensiveFront(country, p, out r) : AIOffensiveFront.None;
+                offFront[p] = f;
+                zoneRank[p] = f == AIOffensiveFront.Zone ? r : int.MaxValue;
+            }
             order.Sort((a, b) =>
             {
                 bool ba = breakouts.Contains(a), bb = breakouts.Contains(b);
                 if (ba != bb) return ba ? -1 : 1; // breakouts first
+                if (zoneRank[a] != zoneRank[b]) return zoneRank[a].CompareTo(zoneRank[b]); // then offensive paths
 
                 bool ma = ctrl[a] == main, mb = ctrl[b] == main;
                 if (ma != mb) return ma ? -1 : 1;
@@ -351,7 +364,10 @@ namespace Hoi4.Units
             {
                 // Attacking only where the country's war AI attacks (the main effort, with the divisions for it);
                 // elsewhere it holds and only flattens bulges at crushing odds (below)
-                bool onMain = plansAI != null && plansAI.IsAttackFront(country, t);
+                var off = offFront[t];
+                bool onMain = off == AIOffensiveFront.Zone || off == AIOffensiveFront.Flank
+                              || off == AIOffensiveFront.None && plansAI != null && plansAI.IsAttackFront(country, t);
+                bool mayBeBold = off == AIOffensiveFront.Zone || off == AIOffensiveFront.None;
                 bool breakout = breakouts.Contains(t);
                 var candidates = Nearby(t, ctrl, enemies, breakout ? pocketFreeAt : freeAt, launched, Reach);
                 if (candidates.Count == 0) continue;
@@ -396,7 +412,7 @@ namespace Hoi4.Units
                 // Uneven fights only on the main effort. A breakout takes any fight that isn't hopeless: holding a
                 // pocket only waits for its end
                 if (bold && (breakout ? odds < BoldOdds
-                                      : !onMain && main != 0 || odds < BoldOdds || Roll(country, t, today) >= BoldChance))
+                                      : !onMain && main != 0 || !mayBeBold || odds < BoldOdds || Roll(country, t, today) >= BoldChance))
                 {
                     turnedDown++;
                     if (odds > bestRejected) bestRejected = odds;

@@ -112,6 +112,11 @@ namespace Hoi4.Units
             public readonly Dictionary<int, int> ArmyTheatre = new Dictionary<int, int>(); // army -> index in Theatres
             public SortedSet<ushort> Enemies = new SortedSet<ushort>();                    // the enemies its front faced
             public int FrontSize;
+            // Offensives (Hoi4BattlePlans.AIOffensives.cs)
+            public List<AIOffensive> Offensives = new List<AIOffensive>();
+            public readonly Dictionary<ushort, int> OffBlocked = new Dictionary<ushort, int>(); // stale target -> day it may be picked again
+            public readonly Dictionary<ushort, int> OffZone = new Dictionary<ushort, int>();    // province -> provinces to go on an active path
+            public readonly Dictionary<int, bool> OffArmies = new Dictionary<int, bool>();      // army running an offensive -> active
         }
 
         readonly Dictionary<ushort, AIState> aiStates = new Dictionary<ushort, AIState>();
@@ -267,6 +272,7 @@ namespace Hoi4.Units
             t = CostStart();
             if (reason != null) { PlanCountry(country, reason); Spent("ai_plan", t); }
             else { FollowCountry(country, st, front, near); Spent("ai_follow", t); }
+            if (aiStates.TryGetValue(country, out st)) UpdateOffensives(country, st);
             t = CostStart();
             RestReserves(country);
             Spent("ai_rest", t);
