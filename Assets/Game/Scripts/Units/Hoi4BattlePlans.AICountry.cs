@@ -75,7 +75,9 @@ namespace Hoi4.Units
         // Feedback upward (step 7): what happened at a theatre's front changes its score and need at the next plan.
         // Momentum: the offensives its armies ran in the last MomentumDays, (MomentumBase + reached) / (MomentumBase +
         // given up), between 1/2 and 2, times its score (the main effort choice). Pressure: the front provinces its
-        // armies lost in the last PressureDays, as a share of its front, times PressureWeight (at most 1) on its need
+        // armies lost in the last PressureDays and the enemy still holds (net: a province lost, retaken and lost again
+        // counted each time, and a large front fighting back and forth read as pushed back: 816 of 871 plans of 31+
+        // province theatres had pressure), as a share of its front, times PressureWeight (at most 1) on its need
         // Breakthrough role (step 7): divisions this fast (motorised, mechanised, armour; infantry 4, cavalry 6) are
         // taken from reserve by the main effort's armies first, the others' slow ones first; on an active offensive's
         // path they exploit (Hoi4EnemyAI)
@@ -83,7 +85,7 @@ namespace Hoi4.Units
         const int MomentumDays = 60;
         static readonly FP MomentumBase = FP.FromInt(2);
         const int PressureDays = 14;
-        static readonly FP PressureWeight = FP.FromInt(2);
+        static readonly FP PressureWeight = FP.One;
         // supply: a theatre takes at most what its front provinces feed (HOI4 AI_FRONT_DIVISIONS_PER_SUPPLY_POINT 1.0,
         // AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS 1), counting each division's own need
         static readonly FP DivisionsPerSupplyPoint = FP.One;
@@ -127,7 +129,7 @@ namespace Hoi4.Units
             public int FrontSize;
             // Feedback (step 7): offensive outcomes (+1 reached, -1 given up) and front provinces lost, per army, by day
             public readonly List<(int day, int army, int outcome)> Outcomes = new List<(int, int, int)>();
-            public readonly List<(int day, int army)> Lost = new List<(int, int)>();
+            public readonly List<(int day, int army, ushort province)> Lost = new List<(int, int, ushort)>();
             // Offensives (Hoi4BattlePlans.AIOffensives.cs)
             public List<AIOffensive> Offensives = new List<AIOffensive>();
             public readonly Dictionary<ushort, int> OffBlocked = new Dictionary<ushort, int>(); // stale target -> day it may be picked again
@@ -571,7 +573,7 @@ namespace Hoi4.Units
                 if (c != 0 && c != country && diplomacy.IsAtWar(country, c)) lost.Add((kv.Key, kv.Value));
             }
             lost.Sort((a, b) => a.p.CompareTo(b.p));
-            foreach (var (p, army) in lost) { st.Lost.Add((today, army)); st.Section.Remove(p); } // counted once
+            foreach (var (p, army) in lost) { st.Lost.Add((today, army, p)); st.Section.Remove(p); } // counted once
             st.Lost.RemoveAll(x => today - x.day > MomentumDays);
             st.Outcomes.RemoveAll(x => today - x.day > MomentumDays);
         }
@@ -581,15 +583,22 @@ namespace Hoi4.Units
         /// commitment, at the usual 1.5x); its pressure (front provinces its armies lost in the last PressureDays, a
         /// share of its front, times PressureWeight, at most 1) raises its need, so a front being pushed back gets
         /// more divisions. Armies to theatres as the plan carried them (mine).</summary>
-        void ApplyFeedback(AIState st, List<Theatre> theatres, Dictionary<int, int> mine, int today)
+        void ApplyFeedback(ushort owner, AIState st, List<Theatre> theatres, Dictionary<int, int> mine, int today)
         {
             var reached = new int[theatres.Count];
             var stale = new int[theatres.Count];
             var lost = new int[theatres.Count];
             foreach (var (day, army, outcome) in st.Outcomes)
                 if (mine.TryGetValue(army, out int i)) { if (outcome > 0) reached[i]++; else stale[i]++; }
-            foreach (var (day, army) in st.Lost)
-                if (today - day <= PressureDays && mine.TryGetValue(army, out int i)) lost[i]++;
+            // net: each province once, and only while an enemy still holds it
+            var counted = new HashSet<ushort>();
+            var diplomacy = gameState.Diplomacy;
+            foreach (var (day, army, p) in st.Lost)
+            {
+                if (today - day > PressureDays || !mine.TryGetValue(army, out int i) || !counted.Add(p)) continue;
+                ushort c = hourCtrl[p];
+                if (c != 0 && c != owner && diplomacy.IsAtWar(owner, c)) lost[i]++;
+            }
             FP half = FP.Half, two = FP.FromInt(2);
             for (int i = 0; i < theatres.Count; i++)
             {
@@ -805,7 +814,7 @@ namespace Hoi4.Units
             var alive = new HashSet<int>();
             foreach (var a in armies.Of(country)) alive.Add(a.Id);
             foreach (int a in new List<int>(mine.Keys)) if (!alive.Contains(a)) mine.Remove(a);
-            ApplyFeedback(st, theatres, mine, today);
+            ApplyFeedback(country, st, theatres, mine, today);
 
             // --- Main effort and budgets, per landmass ----------------------------------------------------
             // Budgets are per landmass: the sea moves only what a landmass has spare (ShipReserves ships idle

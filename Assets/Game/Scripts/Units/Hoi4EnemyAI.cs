@@ -492,6 +492,7 @@ namespace Hoi4.Units
                     run.Add(p);
                 }
                 if (run.Count < 2) continue; // one empty province is the daily attack's (walked into anyway)
+                int fastNear = 0, fastTired = 0;
                 var group = new List<ushort>();
                 if (landNeighbours.TryGetValue(run[0], out var around))
                     foreach (ushort from in around)
@@ -506,6 +507,23 @@ namespace Hoi4.Units
                         }
                         if (group.Count >= ExploitGroup) break;
                     }
+                // diagnostics: a gap nobody takes (no fast division free next to it; free means rested, not marching)
+                if (group.Count == 0 && landNeighbours.TryGetValue(run[0], out var near0))
+                {
+                    foreach (ushort from in near0)
+                    {
+                        if (from >= ctrl.Length || ctrl[from] != country) continue;
+                        foreach (ushort u in gameState.Units.GetUnitsInProvince(from))
+                        {
+                            var d = divisions?.Get(u);
+                            if (d == null || gameState.Units.GetUnit(u).countryID != country || d.SpeedKmh < Hoi4BattlePlans.FastKmh) continue;
+                            fastNear++;
+                            if (d.Organisation < d.MaxOrganisation * MinOrganisation) fastTired++;
+                        }
+                    }
+                    Core.Recording.SessionRecorder.Note("ai", "exploit_none", country, 0, run[0], run[run.Count - 1],
+                        $"{run.Count} empty provinces on an offensive's path; fast divisions next to it {fastNear} ({fastTired} tired), none free");
+                }
                 foreach (ushort u in group)
                 {
                     var unit = gameState.Units.GetUnit(u);
