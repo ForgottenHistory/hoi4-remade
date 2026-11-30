@@ -26,9 +26,10 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 ## Units
 
 - **1936 armies** - HOI4's order of battle with HOI4 division names; the game starts 1 January 1936
-- **Counters** - One per country per province: plate, icon, flag, bars, count, action icons, army colour, battle bubbles, low supply crates, exercise cog, attrition skull
+- **Counters** - One per country per province: plate, icon, flag, bars, count, action icons (rail too), army colour, battle bubbles, low supply crates, exercise cog, attrition skull
 - **Selection and orders** - Click and box select, move (right-click), halt (H), move arrows along the route
 - **Movement** - Hourly, HOI4 speed, terrain, river and infrastructure modifiers; access rules, straits and impassable borders
+- **Strategic redeployment** - By rail (B, or the button by the division count): HOI4's rail and infrastructure speeds, routes along railways, organisation held at 10%, off the train before contested land or the sea; plan marches of 8+ provinces go by rail; HOI4's movement icons in the division list
 - **Naval transfer** - Between friendly ports over any water (no navy yet, so nothing intercepts it)
 - **Impassable land** - Goes to whoever holds most of its border, as in HOI4
 - **Combat** - Province-to-province battles from HOI4 equipment stats, combat width and reserves, terrain, rivers, straits, battalion terrain modifiers, entrenchment, planning
@@ -88,8 +89,9 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 
 ## AI
 
-- **War AI** - Theatres, budgets and 24-division armies holding front sections; reserves shipped by sea; supply caps (see `Docs/ai-layers.md`)
-- **Attacks** - Daily, from the line, odds-based, with reserves; called off when going badly; pockets break out
+- **War AI** - Theatres, budgets and 24-division armies holding front sections; reserves shipped by sea; supply caps; long marches by rail (see `Docs/ai-layers.md`)
+- **AI offensives** - HOI4's force concentration: per attacking theatre a target (supply hub, port, victory points, capital) along the cheapest path by terrain, rivers, forts and rail; freshness, activation, at most 4; drawn with HOI4 > Show AI Plans
+- **Attacks** - Daily, from the line, odds-based, with reserves; along an active offensive's path first (uneven fights only there); called off when going badly; pockets break out
 - **Other AI** - Production, construction, recruitment, army templates and production plan, research (HOI4's weights), tank designs, focuses, decisions, event options
 - **War declarations** - Stress test, off by default, F8 toggles it
 - **Deterministic** - Seeded dice, same commands as the player
@@ -121,7 +123,7 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 ## Known Gaps
 
 - Combat ignores forts, night and stacking; commanders gain no new traits, and recon, speed and capture traits do nothing yet
-- Offensives are broad-front only; the AI draws no offensives, fallback lines or area defence and never exercises
+- Offensives are broad-front only; the AI's offensives are its own (not the player's arrows), and it draws no fallback lines or area defence and never exercises
 - Many triggers and effects the scripts call are still missing (see the `script` / `missing` notes); state-targeted decisions aren't offered
 - Party popularity, war support and experience change little: no elections, no war support effects, no tension limits
 - Laws and advisors can't be changed; decisions are the only thing that spends political power
