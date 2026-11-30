@@ -117,6 +117,7 @@ namespace Hoi4.Units
             public readonly Dictionary<ushort, int> OffBlocked = new Dictionary<ushort, int>(); // stale target -> day it may be picked again
             public readonly Dictionary<ushort, int> OffZone = new Dictionary<ushort, int>();    // province -> provinces to go on an active path
             public readonly Dictionary<int, bool> OffArmies = new Dictionary<int, bool>();      // army running an offensive -> active
+            public long OffDrawKey;                                                             // the drawn offensives (ShowAIPlans)
         }
 
         readonly Dictionary<ushort, AIState> aiStates = new Dictionary<ushort, AIState>();
@@ -209,6 +210,7 @@ namespace Hoi4.Units
         {
             var armies = Hoi4Armies.Instance;
             foreach (var a in armies.Of(country)) DisbandAIArmy(a);
+            if (ShowAIPlans && aiStates.TryGetValue(country, out var gone) && gone.Offensives.Count > 0) simMeshDirty = true; // its drawn offensives go
             aiStates.Remove(country);
             Core.Recording.SessionRecorder.Note("ai_country", "stand_down", country, 0, 0, 0, "at peace: armies disbanded");
         }

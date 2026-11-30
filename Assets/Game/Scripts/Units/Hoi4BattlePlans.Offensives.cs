@@ -995,6 +995,7 @@ namespace Hoi4.Units
             }
             // The arrow being placed (its look is the placed one's)
             if (previewOffensive != null && OffensiveActive) DrawOffensive(previewOffensive, counters, false);
+            if (ShowAIPlans) DrawAIOffensives(counters);
             if (arrowMesh == null) return;
             arrowMesh.Clear();
             if (aVerts.Count == 0) return;

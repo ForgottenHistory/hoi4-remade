@@ -511,6 +511,34 @@ def main():
         plans = ", ".join(f"{k} {n}" for k, n in why.get(c, Counter()).most_common(4))
         print(f"{c:6} plans {sum(why.get(c, Counter()).values())} ({plans}); joined {joined[c]}, to reserve {reserved[c]}, armies disbanded {disbanded[c]}; last {r['date']}: {r['text'][:600]}")
 
+    # --- war AI offensives (Hoi4BattlePlans.AIOffensives, Docs/ai-layers.md step 4) ---------------
+    print("\n## War AI offensives (picked; reached with median days; stale; out of reach; ended by others; picked waiting)")
+    aio = [r for r in notes if r["system"] == "ai_offensive" and (not only or r["country"] == only)]
+    if not aio:
+        print("none")
+    else:
+        kinds, reach_days, waiting = defaultdict(Counter), defaultdict(list), Counter()
+        for r in aio:
+            c = r["country"]
+            kinds[c][r["kind"]] += 1
+            if r["kind"] == "reached":
+                m = re.search(r"after (\d+) days", r["text"])
+                if m:
+                    reach_days[c].append(int(m.group(1)))
+            elif r["kind"] == "pick" and "waiting" in r["text"]:
+                waiting[c] += 1
+        def line(tag, k, days, wait):
+            days = sorted(days)
+            med = days[len(days) // 2] if days else "-"
+            print(f"{tag:6} picked {k['pick']:4}  reached {k['reached']:4} ({med} d)  stale {k['stale']:4}  "
+                  f"out of reach {k['out_of_reach']:4}  ended {k['ended']:3}  waiting {wait:4}")
+        total = Counter()
+        for k in kinds.values():
+            total.update(k)
+        line("all", total, [d for v in reach_days.values() for d in v], sum(waiting.values()))
+        for c, k in sorted(kinds.items(), key=lambda kv: -kv[1]["pick"])[:a.top + 8]:
+            line(c, k, reach_days[c], waiting[c])
+
     # --- timing (Hoi4Simulation perf.tsv, one row per day) -----------------------------------------
     _, perf = rec.load(path, "perf")
     print("\n## Timing (per game day, ms)")

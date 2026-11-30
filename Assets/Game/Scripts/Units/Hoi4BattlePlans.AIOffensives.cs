@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Hoi4.Map;
+using UnityEngine;
 using FP = Core.Data.FixedPoint64;
 
 namespace Hoi4.Units
@@ -69,6 +70,29 @@ namespace Hoi4.Units
             public bool Active;
             public Theatre Runner;              // today's theatre (null: none)
             public List<ushort> Path;           // today's path, from a front province to the target
+        }
+
+        /// <summary>Debug (ShowAIPlans): each AI offensive as an arrow from its path's first province, through the
+        /// middle of the path, to its target, in the colour of the army running it; faded (the unassigned look) while
+        /// it waits or its theatre holds. Reads the AI's state only.</summary>
+        void DrawAIOffensives(Hoi4UnitCounters counters)
+        {
+            if (counters == null || arrowMaterial == null) return;
+            foreach (var kv in aiStates)
+                foreach (var o in kv.Value.Offensives)
+                {
+                    if (o.Path == null || o.Path.Count < 2 || o.Runner == null || o.Runner.Armies.Count == 0) continue;
+                    if (!counters.TryGetProvincePoint(o.Path[0], out var root) || !counters.TryGetProvincePoint(o.Target, out var tip)
+                        || !counters.TryGetProvincePoint(o.Path[o.Path.Count / 2], out var mid)) continue;
+                    root.y = tip.y = mid.y = 0f;
+                    // the quadratic's control point that makes the curve pass through the middle province
+                    var bend = mid * 2f - (root + tip) * 0.5f;
+                    var color = Color.Lerp(Hoi4Armies.ColorOf(o.Runner.Armies[0], 0.95f), Color.white, 0.35f);
+                    bool waiting = !o.Active || !o.Runner.Attacking;
+                    var shadow = new Vector3(offensiveShadowPx.x * worldPerPxX, 0f, -offensiveShadowPx.y * worldPerPxZ);
+                    AddOffensiveArrow(root + shadow, bend + shadow, tip + shadow, color, true, waiting);
+                    AddOffensiveArrow(root, bend, tip, color, false, waiting);
+                }
         }
 
         sealed class OffensiveSearch
@@ -351,6 +375,19 @@ namespace Hoi4.Units
                 Core.Recording.SessionRecorder.Note("ai_offensive", "pick", country, 0, s.Best, hourCtrl[s.Best],
                     $"{s.BestWhat}, score {s.BestScore.ToFloat():0}, path cost {s.BestCost.ToFloat():0.0}, {s.Hops[s.Best]} provinces, " +
                     $"from a {s.Theatre.Provinces.Count}-province front; {(ok ? "active" : "waiting")} (org {s.Org.ToFloat():0.00}, in position {s.InPosition.ToFloat():0.00})");
+            }
+
+            // Debug drawing (ShowAIPlans): redrawn when a target, path or activity changed. Presentation only
+            if (ShowAIPlans)
+            {
+                long key = 17;
+                foreach (var o in st.Offensives)
+                {
+                    key = key * 31 + o.Target;
+                    key = key * 31 + (o.Active && o.Runner != null && o.Runner.Attacking ? 1 : 0);
+                    if (o.Path != null) foreach (ushort p in o.Path) key = key * 31 + p;
+                }
+                if (key != st.OffDrawKey) { st.OffDrawKey = key; simMeshDirty = true; }
             }
 
             // what the tactical layer reads: per province the nearest active path's provinces to go, per army the stance
