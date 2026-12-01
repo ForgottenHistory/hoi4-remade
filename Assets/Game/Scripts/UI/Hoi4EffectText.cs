@@ -180,6 +180,20 @@ namespace Hoi4.UI
                     if (grants.Length == 0) return Hoi4Text.Yellow(Hoi4Modifiers.IdeaName(idea));
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SHOW_IDEA_TOOLTIP_DETAILED"), ("NAME", Hoi4Modifiers.IdeaName(idea)), ("DESC", grants));
                 }
+                case "add_state_claim":
+                case "remove_state_claim":
+                case "add_state_core":
+                case "remove_state_core":
+                case "transfer_state":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_" + x.Effect.ToUpperInvariant()),
+                        ("STATE", Hoi4StatePresenter.StateName((int)Num(a[0]))));
+                case "add_claim_by":
+                case "remove_claim_by":
+                case "add_core_of":
+                case "remove_core_of":
+                case "transfer_state_to":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_" + x.Effect.ToUpperInvariant()).Replace("@$TAG$", ""),
+                        ("COUNTRY", CountryName((ushort)Num(a[0]))));
                 case "retire_character":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_RETIRE_CHARACTER"),
                         ("NAME", Hoi4Script.CharacterName((string)a[0])), ("COUNTRY", CountryName(country)));

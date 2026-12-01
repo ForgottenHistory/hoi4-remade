@@ -4341,6 +4341,9 @@ HOI4_TEXT_KEYS = (
     "TIMED_DECISION_PREREQUISITES_HEADER_SELECTABLE",
     "EFFECT_SHOW_IDEA_TOOLTIP_DETAILED", "EFFECT_ADD_IDEA_DETAILED", "EFFECT_ADD_IDEA_NATIONAL_SPIRIT_TOOLTIP_DETAILED",
     "EFFECT_RETIRE_CHARACTER", "EFFECT_ADD_TIMED_IDEA", "FREQUENCY_DAY",
+    "EFFECT_ADD_STATE_CLAIM", "EFFECT_REMOVE_STATE_CLAIM", "EFFECT_ADD_STATE_CORE", "EFFECT_REMOVE_STATE_CORE",
+    "EFFECT_TRANSFER_STATE", "EFFECT_TRANSFER_STATE_TO", "EFFECT_ADD_CLAIM_BY", "EFFECT_REMOVE_CLAIM_BY",
+    "EFFECT_ADD_CORE_OF", "EFFECT_REMOVE_CORE_OF",
     "START_FOCUS", "FOCUS_REWARD", "FOCUS_MESSAGE_UNLOCKED_TITLE", "BUTTON_DETAILS", "BUTTON_OK",
     "CLICK_TO_ASSIGN", "rank3", "rank4", "ARMY_GROUP_NAME_GENERIC",
     "ARMY_LIST_CLICK_SELECT_DIVISION", "ARMY_LIST_RIGHT_CLICK_PAN", "ARMY_LIST_DOUBLE_CLICK_TEMPLATE",
@@ -4976,10 +4979,15 @@ def convert_state_view(hoi4: Path, out: Path, state_centers=None, tag_ideology=N
 
     # coastal provinces (map/definition.csv: id;r;g;b;type;coastal;terrain;continent), for dockyards and naval bases
     coastal = set()
+    # and each land province's continent (the column is an index into map/continent.txt, from 1)
+    continent_names = values(get(parse_pdx(read_text(hoi4 / "map" / "continent.txt")), "continents", []))
+    continent_of = {}
     for line in read_text(hoi4 / "map" / "definition.csv").splitlines():
         cols = line.split(";")
         if len(cols) > 5 and cols[0].isdigit() and cols[4] == "land" and cols[5] == "true":
             coastal.add(int(cols[0]))
+        if len(cols) > 7 and cols[0].isdigit() and cols[7].strip().isdigit() and 0 < int(cols[7]) <= len(continent_names):
+            continent_of[int(cols[0])] = continent_names[int(cols[7]) - 1]
 
     states = {}
     for f in sorted((hoi4 / "history" / "states").glob("*.txt")):
@@ -4995,6 +5003,11 @@ def convert_state_view(hoi4: Path, out: Path, state_centers=None, tag_ideology=N
         provs = get(st, "provinces", [])
         if any(int(v) in coastal for v in (values(provs) if isinstance(provs, list) else []) if str(v).isdigit()):
             e["coastal"] = True  # a coastal province: dockyards and other only_costal buildings allowed
+        # the state's continent (is_on_continent): its provinces' most common one
+        conts = [continent_of[int(v)] for v in (values(provs) if isinstance(provs, list) else [])
+                 if str(v).isdigit() and int(v) in continent_of]
+        if conts:
+            e["continent"] = max(sorted(set(conts)), key=conts.count)
         res = get(st, "resources", [])
         if isinstance(res, list):
             e["resources"] = {k: int(float(v)) for k, _, v in res if k and isinstance(v, str)}

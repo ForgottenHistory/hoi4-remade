@@ -20,6 +20,7 @@ neither. In play, the newest GER recording's `script` / `missing` notes are the 
 |---|---|---|---|
 | 2026-11-30 (start) | 137 / 439 (31%) | 147 | 252 |
 | 2026-11-30 (phase 1: variables, scripted effects and triggers, tooltip-only calls; the audit now also counts the gaps inside scripted effects) | 162 / 439 (37%) | 89 | 243 |
+| 2026-12-01 (claims, cores, transfer_state, the cheap triggers, quiet add_ai_strategy; translator: else_if chains, ELSE_IF) | 252 / 439 (57%) | 39 | 165 |
 
 ## Plan
 
@@ -54,7 +55,7 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       `on_state_control_changed`, `on_peaceconference_ended`, `on_join_faction`, `on_puppet`, `on_ruling_party_change`.
 - [ ] **Move the variable store into Archon** (`Scripting`): scoped named numbers and temp variables are a generic
       mechanism; the HOI4 naming (`GER.x`, `global.x`), tooltips and the dynamic modifier link stay in the game.
-- [ ] `add_ai_strategy` (37 focuses): the AI's weights for countries; quiet until the AI reads strategies.
+- [x] `add_ai_strategy` (37 focuses): the AI's weights for countries; quiet until the AI reads strategies.
 
 ### 1b. Tooltips like HOI4's (from comparing the MEFO Bills decisions with HOI4)
 - [x] Decision tooltips under HOI4's headings (`DECISION_SELECT_HEADER`, a mission's `TIMED_DECISION_*` by kind),
@@ -71,9 +72,14 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       `*_root_or_subject` scripted triggers, resources). Ticks are √ / × until the UI can draw HOI4's pictures.
 
 ### 2. Territory, diplomacy, manpower
-- [ ] Claims and cores: `add_state_claim`, `add_claim_by`, `add_state_core`, `add_core_of`, `remove_state_claim`.
-- [ ] `transfer_state`, `transfer_state_to` (through the engine's ownership change, as peace deals do).
-- [ ] Triggers: `has_civil_war`, `is_on_continent`, `has_army_manpower`, `strength_ratio`, `ic_ratio`,
+- [x] Claims and cores (`Hoi4Territory`): `add_state_claim`, `add_claim_by`, `add_state_core`, `add_core_of`, and the
+      remove forms; `is_claimed_by`, `is_core_of` read them. Claims change nothing else yet (war goals would read them).
+- [x] `transfer_state`, `transfer_state_to` (`Hoi4Territory.TransferState`: owned and controlled, divisions without
+      access sent home, the same code as the peace conference).
+- [x] Triggers: `has_civil_war` (never: no civil wars yet), `is_on_continent` (each state's continent from
+      `map/definition.csv`), `has_army_manpower` (the men in its divisions), `any_country_with_original_tag` (no
+      country changes tag yet: the country itself).
+- [ ] Triggers: `strength_ratio`, `ic_ratio`,
       `state_is_fully_controlled_by_root_or_subject` (and the faction member one), the original-tag iterators
       (`any_country_with_original_tag`, `original_tag_to_check`, `any_country_with_original_tag_of`).
 - [ ] Effects: `add_manpower`, `add_command_power`, `add_to_tech_sharing_group`, `add_faction_goal`.

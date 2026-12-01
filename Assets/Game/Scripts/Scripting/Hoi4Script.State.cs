@@ -119,7 +119,43 @@ namespace Hoi4.Scripts
                 int id = call.Self<StateScope>().Id;
                 if (call.Bool(1, true)) demilitarized.Add(id); else demilitarized.Remove(id);
             });
-            t.SetMethod("is_claimed_by", (ref ScriptCall call) => call.Return(false));                    // no claims in the game
+            t.SetMethod("is_claimed_by", (ref ScriptCall call) =>
+                call.Return(Hoi4.War.Hoi4Territory.IsClaimedBy(call.Self<StateScope>().Id, CountryArg(ref call, 1).Tag)));
+            t.SetMethod("is_on_continent", (ref ScriptCall call) =>
+            {
+                var info = Hoi4StateData.Get(call.Self<StateScope>().Id);
+                call.Return(info != null && info.Continent == call.String(1));
+            });
+            t.SetMethod("add_claim_by", (ref ScriptCall call) =>
+            {
+                var who = CountryArg(ref call, 1);
+                if (DescribedOnState(ref call, "add_claim_by", (int)who.Id)) return;
+                Hoi4.War.Hoi4Territory.AddClaim(call.Self<StateScope>().Id, who.Tag);
+            });
+            t.SetMethod("remove_claim_by", (ref ScriptCall call) =>
+            {
+                var who = CountryArg(ref call, 1);
+                if (DescribedOnState(ref call, "remove_claim_by", (int)who.Id)) return;
+                Hoi4.War.Hoi4Territory.RemoveClaim(call.Self<StateScope>().Id, who.Tag);
+            });
+            t.SetMethod("add_core_of", (ref ScriptCall call) =>
+            {
+                var who = CountryArg(ref call, 1);
+                if (DescribedOnState(ref call, "add_core_of", (int)who.Id)) return;
+                Hoi4.War.Hoi4Territory.AddCore(call.Self<StateScope>().Id, who.Tag);
+            });
+            t.SetMethod("remove_core_of", (ref ScriptCall call) =>
+            {
+                var who = CountryArg(ref call, 1);
+                if (DescribedOnState(ref call, "remove_core_of", (int)who.Id)) return;
+                Hoi4.War.Hoi4Territory.RemoveCore(call.Self<StateScope>().Id, who.Tag);
+            });
+            t.SetMethod("transfer_state_to", (ref ScriptCall call) =>
+            {
+                var who = CountryArg(ref call, 1);
+                if (DescribedOnState(ref call, "transfer_state_to", (int)who.Id)) return;
+                Hoi4.War.Hoi4Territory.TransferState(gameState, call.Self<StateScope>().Id, who.Id, "script");
+            });
 
             t.SetMethod("owner", (ref ScriptCall call) => call.Return(Country(StateOwner(call.Self<StateScope>().Id))));
             t.SetMethod("controller", (ref ScriptCall call) => call.Return(Country(StateController(call.Self<StateScope>().Id))));

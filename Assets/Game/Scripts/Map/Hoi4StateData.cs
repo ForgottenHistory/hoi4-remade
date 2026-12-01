@@ -33,6 +33,7 @@ namespace Hoi4.Map
             public int Manpower;
             public string Owner = "";
             public List<string> Cores = new List<string>();
+            public string Continent = "";   // map/continent.txt name (is_on_continent)
             public bool Demilitarized;     // a demilitarized zone at the start (set_demilitarized_zone in its history)
             public Dictionary<string, int> Resources = new Dictionary<string, int>();
             public Dictionary<int, int> VictoryPoints = new Dictionary<int, int>();
@@ -127,6 +128,7 @@ namespace Hoi4.Map
                         Value = (double?)j["value"] ?? 0.0,
                         ExtraSlots = (int?)j["extra_slots"] ?? 0,
                         Coastal = (bool?)j["coastal"] ?? false,
+                        Continent = (string)j["continent"] ?? "",
                     };
                     if (j["center"] is JArray centre && centre.Count == 2)
                     {

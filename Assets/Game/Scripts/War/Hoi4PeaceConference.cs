@@ -26,7 +26,7 @@ namespace Hoi4.War
     /// - Conclusion: demanded states go to their takers (owner and controller); the loser keeps the rest and gets its
     ///   occupied land back, the winners get back what it held of theirs; the loser leaves its wars (Hoi4Diplomacy);
     ///   divisions left on land they
-    ///   may not be on go to their capital (SendHome).
+    ///   may not be on go to their capital (Hoi4Territory.SendHome).
     /// Hoi4War hands all of the loser's land to a winner on capitulation (HOI4), so every state counts for the score.
     /// All maths is fixed point, in id order: the same on every machine.
     /// </summary>
@@ -380,53 +380,9 @@ namespace Hoi4.War
                 }
             var changed = new HashSet<ushort>();
             foreach (int s in sorted) foreach (ushort p in Hoi4Regions.ProvincesOf(s)) changed.Add(p);
-            int sent = SendHome(changed);
+            int sent = Hoi4Territory.SendHome(gameState, changed, Loser);
             Core.Recording.SessionRecorder.Note("war", "peace", Loser, 0, 0, 0,
                 $"{takers.Count} of {States.Count} states taken: {string.Join(" ", summary)}; {sent} divisions sent home");
-        }
-
-        /// <summary>
-        /// HOI4 after a peace: a division left on the loser's remaining land, or on land the peace gave to another
-        /// country, that its country may not be on (not its own, an ally's, an enemy's,
-        /// nor with military access; Hoi4MovementRules) can't get out, so it goes to its capital (or, without the
-        /// capital, its lowest-id province). Units in id order.
-        /// </summary>
-        int SendHome(HashSet<ushort> changed)
-        {
-            var units = gameState.Units;
-            var rules = new Hoi4MovementRules(gameState);
-            var all = new List<ushort>();
-            if (Hoi4Divisions.Instance != null) all.AddRange(Hoi4Divisions.Instance.All.Keys);
-            all.Sort();
-            var home = new Dictionary<ushort, ushort>();
-            int sent = 0;
-            foreach (ushort u in all)
-            {
-                if (!units.HasUnit(u)) continue;
-                var unit = units.GetUnit(u);
-                ushort owner = gameState.Provinces.GetProvinceOwner(unit.provinceID);
-                // only the loser's remaining land and the land it lost changed hands: elsewhere divisions stay (e.g.
-                // garrisons stationed abroad at the start, whose access, colonies or puppets, isn't modelled)
-                if ((owner != Loser && !changed.Contains(unit.provinceID)) || unit.countryID == Loser || unit.countryID == owner) continue;
-                if (rules.HasAccess(unit.countryID, owner)) continue;
-                if (!home.TryGetValue(unit.countryID, out ushort to)) home[unit.countryID] = to = HomeOf(unit.countryID);
-                if (to == 0) continue;
-                units.MovementQueue.CancelMovement(u);
-                units.MoveUnit(u, to);
-                sent++;
-                Core.Recording.SessionRecorder.Note("war", "sent_home", unit.countryID, u, to, unit.provinceID, "no access after the peace");
-            }
-            return sent;
-        }
-
-        ushort HomeOf(ushort country)
-        {
-            ushort capital = Hoi4Regions.Capital(Tag(country));
-            if (capital != 0 && gameState.Provinces.GetProvinceOwner(capital) == country) return capital;
-            foreach (int s in Hoi4Regions.States)
-                foreach (ushort p in Hoi4Regions.ProvincesOf(s))
-                    if (gameState.Provinces.GetProvinceOwner(p) == country && !Hoi4Regions.IsWater(p)) return p;
-            return 0;
         }
     }
 }

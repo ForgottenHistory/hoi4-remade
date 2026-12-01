@@ -48,6 +48,58 @@ namespace Hoi4.Scripts
                 ushort id = call.Self<CountryScope>().Id;
                 call.Return(id != 0 && id == CountryArg(ref call, 1).Id);
             });
+            // ---- territory: claims, cores, states changing hands (Hoi4Territory) ----
+            t.SetMethod("add_state_claim", (ref ScriptCall call) =>
+            {
+                int s = StateArg(ref call, 1);
+                if (DescribedOnCountry(ref call, "add_state_claim", s)) return;
+                Hoi4.War.Hoi4Territory.AddClaim(s, call.Self<CountryScope>().Tag);
+            });
+            t.SetMethod("remove_state_claim", (ref ScriptCall call) =>
+            {
+                int s = StateArg(ref call, 1);
+                if (DescribedOnCountry(ref call, "remove_state_claim", s)) return;
+                Hoi4.War.Hoi4Territory.RemoveClaim(s, call.Self<CountryScope>().Tag);
+            });
+            t.SetMethod("add_state_core", (ref ScriptCall call) =>
+            {
+                int s = StateArg(ref call, 1);
+                if (DescribedOnCountry(ref call, "add_state_core", s)) return;
+                Hoi4.War.Hoi4Territory.AddCore(s, call.Self<CountryScope>().Tag);
+            });
+            t.SetMethod("remove_state_core", (ref ScriptCall call) =>
+            {
+                int s = StateArg(ref call, 1);
+                if (DescribedOnCountry(ref call, "remove_state_core", s)) return;
+                Hoi4.War.Hoi4Territory.RemoveCore(s, call.Self<CountryScope>().Tag);
+            });
+            t.SetMethod("transfer_state", (ref ScriptCall call) =>
+            {
+                int s = StateArg(ref call, 1);
+                if (DescribedOnCountry(ref call, "transfer_state", s)) return;
+                Hoi4.War.Hoi4Territory.TransferState(gameState, s, call.Self<CountryScope>().Id, "script");
+            });
+            // the AI's weights for other countries: quiet until the AI reads strategies (Docs/germany-playable.md)
+            t.SetMethod("add_ai_strategy", (ref ScriptCall call) => { });
+            // no civil wars in the game yet: never in one
+            t.SetMethod("has_civil_war", (ref ScriptCall call) => call.Return(false == call.Bool(1)));
+            // the men in the country's divisions (has_army_manpower = { size > 849999 })
+            t.SetMethod("has_army_manpower", (ref ScriptCall call) =>
+            {
+                var size = call.Table(1).Table("size");
+                double men = ArmyManpower(call.Self<CountryScope>().Id);
+                call.Return(size.IsValid ? Compare(size[1].String ?? "=", men, size[2].Number())
+                                         : Compare(">=", men, call.Table(1).Number("size")));
+            });
+            // countries whose original tag is the one given: a country never changes tag here, so that country
+            t.SetMethod("any_country_with_original_tag", (ref ScriptCall call) =>
+            {
+                string tag = call.Table(2).String("original_tag_to_check");
+                var list = new List<CountryScope>();
+                var c = Country(tag);
+                if (c.Id != 0 && Exists(c.Id)) list.Add(c);
+                call.Return(Any(ref call, list, call.Function(1)));
+            });
             t.SetMethod("is_original_tag", (ref ScriptCall call) =>
             {
                 ushort id = call.Self<CountryScope>().Id;
@@ -373,6 +425,16 @@ namespace Hoi4.Scripts
                 if (info != null && info.Cores.Contains(tag)) list.Add(s);
             }
             return list;
+        }
+
+        static double ArmyManpower(ushort country)
+        {
+            var divisions = Hoi4Divisions.Instance;
+            if (divisions == null || country == 0) return 0;
+            double men = 0;
+            foreach (var p in divisions.All)
+                if (gameState.Units.HasUnit(p.Key) && gameState.Units.GetUnit(p.Key).countryID == country) men += p.Value.Men.ToDouble();
+            return men;
         }
 
         static int Civilian(ushort country) => Hoi4Construction.Instance != null ? Hoi4Construction.Instance.Civilian(country) : 0;

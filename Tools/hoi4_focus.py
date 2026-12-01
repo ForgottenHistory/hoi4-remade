@@ -306,22 +306,31 @@ def trig_list(items, ctx, shown):
             continue
         kl = k.lower()
         if kl == "if" and isinstance(v, list):
-            # if (limit) then the rest [else ...]: when(limit, then, otherwise)
-            args = [combine("all", trig_list(get(v, "limit", []), ctx, shown), shown),
-                    combine("all", trig_list([t for t in v if t[0] not in ("limit", "else", "else_if")], ctx, shown), shown)]
-            other = get(v, "else")
-            if other is None and i < len(items) and (items[i][0] or "").lower() == "else":
-                other = items[i][2]
+            # if (limit) then the rest, else_if ..., else ...: nested when(limit, then, otherwise)
+            lifted = _lift_else([items[i - 1]])
+            chain = [lifted[0][2]] + [t[2] for t in lifted[1:] if t[0].lower() == "else_if"]
+            other = next((t[2] for t in lifted[1:] if t[0].lower() == "else"), None)
+            while other is None and i < len(items) and (items[i][0] or "").lower() in ("else_if", "else") \
+                    and isinstance(items[i][2], list):
+                if items[i][0].lower() == "else":
+                    other = items[i][2]
+                else:
+                    chain.append(items[i][2])
                 i += 1
-            if isinstance(other, list):
-                args.append(combine("all", trig_list(other, ctx, shown), shown))
-            ctx.stats["trigger"]["when"] += 1
-            if shown:
-                out.append(Call("when", args))
-            elif len(args) == 2:      # not limit, or then: then is evaluated only when the limit holds
-                out.append(Op("or", [Not(args[0]), args[1]]))
-            else:                     # (limit and then) or (not limit and otherwise)
-                out.append(Op("or", [Op("and", [args[0], args[1]]), Op("and", [Not(args[0]), args[2]])]))
+            node = combine("all", trig_list(other, ctx, shown), shown) if isinstance(other, list) else None
+            for branch in reversed(chain):
+                args = [combine("all", trig_list(get(branch, "limit", []), ctx, shown), shown),
+                        combine("all", trig_list([t for t in branch if (t[0] or "").lower() != "limit"], ctx, shown), shown)]
+                if node is not None:
+                    args.append(node)
+                ctx.stats["trigger"]["when"] += 1
+                if shown:
+                    node = Call("when", args)
+                elif len(args) == 2:      # not limit, or then: then is evaluated only when the limit holds
+                    node = Op("or", [Not(args[0]), args[1]])
+                else:                     # (limit and then) or (not limit and otherwise)
+                    node = Op("or", [Op("and", [args[0], args[1]]), Op("and", [Not(args[0]), args[2]])])
+            out.append(node)
             continue
         out.append(trig(k, op, v, ctx, shown))
     return out
@@ -405,8 +414,45 @@ def condition(items, ctx, ind, used):
     return fmt(combine("all", trig_list(items or [], ctx, False), False), ind, used)
 
 
+def _own_else(branch):
+    """The positions of an if block's own else / else_if (HOI4's old form, written inside the if: one or a chain of
+    them): those not continuing the chain of an inner if."""
+    own, chain = set(), None     # chain: whose else / else_if the next one continues ("inner", "own" or none)
+    for j, (key, _, _) in enumerate(branch):
+        k = (key or "").lower()      # Paradox keys ignore case (ELSE_IF)
+        if k == "limit":
+            continue
+        if k == "if":
+            chain = "inner"
+        elif k in ("else", "else_if"):
+            if chain != "inner":
+                own.add(j)
+                chain = "own"
+            if k == "else":
+                chain = None
+        else:
+            chain = None
+    return own
+
+
+def _lift_else(items):
+    """The items with each if block's own else / else_if moved out to right after it, where they are written
+    today (if = { limit ... else_if = { ... } } is if = { limit ... } else_if = { ... })."""
+    out = []
+    for k, op, v in items:
+        if (k or "").lower() == "if" and isinstance(v, list):
+            own = _own_else(v)
+            if own:
+                out.append((k, op, [t for n, t in enumerate(v) if n not in own]))
+                out += [v[n] for n in sorted(own)]
+                continue
+        out.append((k, op, v))
+    return out
+
+
 def effects(items, ctx, ind):
     """Lua lines of an effect block."""
+    items = _lift_else(items)
     out, i = [], 0
     while i < len(items):
         k, op, v = items[i]
@@ -417,12 +463,10 @@ def effects(items, ctx, ind):
         if kl == "if" and isinstance(v, list):
             branch, word = v, "if"
             while True:
+                branch = [t for t in _lift_else([("if", "=", branch)])[0][2]]
                 out.append(f"{ind}{word} {condition(get(branch, 'limit', []), ctx, ind, len(word) + 6)} then")
-                out += effects([t for t in branch if t[0] not in ("limit", "else", "else_if")], ctx, ind + "  ")
-                nested = next(((key, b) for key, _, b in branch if key in ("else_if", "else") and isinstance(b, list)), None)
-                if nested:      # the old form: else inside the if
-                    key, branch = nested
-                elif i < len(items) and (items[i][0] or "").lower() in ("else_if", "else") and isinstance(items[i][2], list):
+                out += effects([t for t in branch if (t[0] or "").lower() != "limit"], ctx, ind + "  ")
+                if i < len(items) and (items[i][0] or "").lower() in ("else_if", "else") and isinstance(items[i][2], list):
                     key, branch = items[i][0].lower(), items[i][2]
                     i += 1
                 else:
@@ -656,9 +700,11 @@ def tree_lines(items, ctx, ind, checked):
         kl = k.lower()
         if kl == "if" and isinstance(v, list):
             part = [items[i - 1]]
-            if i < len(items) and (items[i][0] or "").lower() == "else":
+            while i < len(items) and (items[i][0] or "").lower() in ("else_if", "else"):
                 part.append(items[i])
                 i += 1
+                if part[-1][0].lower() == "else":
+                    break
             node = combine("all", trig_list(part, ctx, False), False)
             out.append(f"{ind}{{ hidden = true" + (f", f = {_check(node, ctx)}" if checked else "") + " },")
             continue

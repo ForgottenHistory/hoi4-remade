@@ -32,7 +32,7 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 |---|---|
 | `map/default.json5`, `terrain.json5` | Engine map setup and terrain types (with HOI4 combat width and attack penalty) |
 | `map/hoi4_regions.json5` | States, strategic regions, impassable states, capitals |
-| `map/hoi4_state_data.json5` | Building definitions and state categories; per state: category, population, buildings, resources, victory points, cores |
+| `map/hoi4_state_data.json5` | Building definitions and state categories; per state: category, population, buildings, resources, victory points, cores, continent |
 | `map/hoi4_railways.json5`, `hoi4_ports.json5`, `hoi4_river_crossings.json5`, `hoi4_weather.json5` | Supply network, naval bases, river crossings, weather zones |
 | `map/visual_style.json5` | Shader parameters. Master copy: `Tools/hoi4_visual_style.json5`; this copy is hot reloaded in play mode |
 | `common/countries/*.json5`, `history/provinces/*.json5` | Engine country and province files |
