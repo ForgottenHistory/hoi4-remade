@@ -150,6 +150,10 @@ namespace Hoi4.Scripts
 
             // ---- character: triggers ----
             character.SetMethod("is_country_leader", (ref ScriptCall call) => call.Return(Hoi4Characters.IsLeader(Self(ref call)) == call.Bool(1)));
+            // is_air_chief / is_army_chief / is_navy_chief: hired in that advisor slot
+            character.SetMethod("is_air_chief", (ref ScriptCall call) => call.Return(Hoi4Characters.IsHired(Self(ref call), "air_chief") == call.Bool(1)));
+            character.SetMethod("is_army_chief", (ref ScriptCall call) => call.Return(Hoi4Characters.IsHired(Self(ref call), "army_chief") == call.Bool(1)));
+            character.SetMethod("is_navy_chief", (ref ScriptCall call) => call.Return(Hoi4Characters.IsHired(Self(ref call), "navy_chief") == call.Bool(1)));
             character.SetMethod("is_hired_as_advisor", (ref ScriptCall call) => call.Return(Hoi4Characters.IsHired(Self(ref call)) == call.Bool(1)));
             character.SetMethod("has_advisor_role", (ref ScriptCall call) => call.Return(Hoi4Characters.Advisor(Self(ref call), call.String(1)) != null));
             character.SetMethod("is_character", (ref ScriptCall call) => call.Return(Self(ref call) != 0 && Self(ref call) == CharacterArg(call[1])));

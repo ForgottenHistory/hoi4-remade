@@ -164,19 +164,55 @@ namespace Hoi4.Scripts
                 call.Return(r.IsValid && Compare(r[1].String ?? ">", ratio, r[2].Number()));
             });
 
-            // any_country_with_original_tag_of(fn, { target = { "LIT", "LAT" } }): no country changes tag, so the
-            // countries of those tags that exist
-            country.SetMethod("any_country_with_original_tag_of", (ref ScriptCall call) =>
+            // fighting_army_strength_ratio { tag, ratio }: as strength_ratio (HOI4 counts the divisions able to fight:
+            // every division here); the ratio may name a variable (global.deployed_manpower_ratio_needed_for_anschluss)
+            country.SetMethod("fighting_army_strength_ratio", (ref ScriptCall call) =>
             {
-                var list = new List<CountryScope>();
+                var t = call.Table(1);
+                ushort us = call.Self<CountryScope>().Id, them = TableCountry(t, "tag").Id;
+                var r = t.Table("ratio");
+                double ours = ArmyStrength(us), theirs = ArmyStrength(them);
+                double ratio = theirs > 0 ? ours / theirs : ours > 0 ? double.MaxValue : 0;
+                call.Return(r.IsValid && Compare(r[1].String ?? ">", ratio, Value(call.Self<CountryScope>(), r[2]).ToDouble()));
+            });
+            // is_special_project_completed("sp:sp_nuclear_reactor"): there are no special projects yet, so none is
+            // completed (its tooltip says which one)
+            country.SetMethod("is_special_project_completed", (ref ScriptCall call) => call.Return(false));
+            // has_volunteers_amount_from { tag, count = { ">", 1 } }: no volunteers can be sent yet, so none
+            country.SetMethod("has_volunteers_amount_from", (ref ScriptCall call) =>
+            {
+                var count = call.Table(1).Table("count");
+                call.Return(count.IsValid ? Compare(count[1].String ?? ">", 0, count[2].Number())
+                                          : Compare(">=", 0, call.Table(1).Number("count")));
+            });
+
+            // any_country_with_original_tag_of(fn, { target = { "LIT", "LAT" } }): no country changes tag, so the
+            // countries of those tags that exist; the any_other_ form leaves this country out
+            country.SetMethod("any_country_with_original_tag_of", (ref ScriptCall call) =>
+                call.Return(Any(ref call, OriginalTagsOf(call.Table(2).Table("target"), 0), call.Function(1))));
+            country.SetMethod("any_other_country_with_original_tag_of", (ref ScriptCall call) =>
+                call.Return(Any(ref call, OriginalTagsOf(call.Table(2).Table("target"), call.Self<CountryScope>().Id), call.Function(1))));
+
+            // any_state_of(fn, { target = { 777, 773 } }): the states listed
+            country.SetMethod("any_state_of", (ref ScriptCall call) =>
+            {
+                var list = new List<StateScope>();
                 var targets = call.Table(2).Table("target");
                 for (int i = 1; i <= targets.Length; i++)
-                {
-                    var c = Country(targets[i].String);
-                    if (c.Id != 0 && Exists(c.Id)) list.Add(c);
-                }
+                    if (State((int)targets[i].Number(-1)) is StateScope s) list.Add(s);
                 call.Return(Any(ref call, list, call.Function(1)));
             });
+        }
+
+        static List<CountryScope> OriginalTagsOf(ScriptTable targets, ushort except)
+        {
+            var list = new List<CountryScope>();
+            for (int i = 1; i <= targets.Length; i++)
+            {
+                var c = Country(targets[i].String);
+                if (c.Id != 0 && c.Id != except && Exists(c.Id)) list.Add(c);
+            }
+            return list;
         }
 
         static void AddToArray(ref ScriptCall call, long scope)

@@ -233,6 +233,49 @@ namespace Hoi4.UI
                     return Hoi4Text.Format(Get(below ? "TRIGGER_STRENGTH_RATIO_LESS_THAN" : "TRIGGER_STRENGTH_RATIO_MORE_THAN"),
                         ("VALUE", r[2].Number()), ("COUNTRY2", Name(tv["tag"])));
                 }
+                case "fighting_army_strength_ratio":
+                case "ic_ratio":
+                {
+                    var tv = v.Table;
+                    var r = tv.IsValid ? tv.Table("ratio") : default;
+                    if (!r.IsValid) break;
+                    bool below = (r[1].String == "<" || r[1].String == "<=") != negated;
+                    string key = t == "ic_ratio" ? "TRIGGER_IC_RATIO" : "TRIGGER_FIGHTING_ARMY_STRENGTH_RATIO";
+                    return Hoi4Text.Format(Get(key + (below ? "_LESS_THAN" : "_MORE_THAN")),
+                        ("VALUE", Hoi4Script.ValueFor(country, r[2])), ("COUNTRY", Name(tv["tag"])), ("COUNTRY2", Name(tv["tag"])));
+                }
+                case "is_special_project_completed":
+                {
+                    // sp:sp_nuclear_reactor: the project's own name is not converted yet, so its id in words
+                    string id = v.String ?? "";
+                    id = id.StartsWith("sp:") ? id.Substring(3) : id;
+                    id = id.StartsWith("sp_") ? id.Substring(3) : id;
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_IS_NOT_SPECIAL_PROJECT_COMPLETED" : "TRIGGER_IS_SPECIAL_PROJECT_COMPLETED"),
+                        ("PROJECT", Humanize(id)));
+                }
+                case "has_volunteers_amount_from":
+                {
+                    var tv = v.Table;
+                    var n = tv.IsValid ? tv.Table("count") : default;
+                    if (!n.IsValid) break;
+                    bool below = (n[1].String == "<" || n[1].String == "<=") != negated;
+                    return Hoi4Text.Format(Get(below ? "TRIGGER_HAS_VOLUNTEERS_LESS_THAN" : "TRIGGER_HAS_VOLUNTEERS_MORE_THAN"),
+                        ("VALUE", n[2].Number()), ("COUNTRY2", Name(tv["tag"])));
+                }
+                case "has_resources_in_collection":
+                {
+                    // TRIGGER_HAVE_RESOURCES_IN_COLLECTION: "$SIGN$ $AMOUNT$ $RESOURCE$ in $COLLECTION$"
+                    var tv = v.Table;
+                    var n = tv.IsValid ? tv.Table("amount") : default;
+                    if (!n.IsValid) break;
+                    bool below = (n[1].String == "<" || n[1].String == "<=") != negated;
+                    string collection = (tv.String("collection") ?? "").EndsWith("country_and_all_subjects", System.StringComparison.Ordinal)
+                        ? Hoi4Loc.Fill(Get("COLLECTION_COUNTRY_AND_ALL_SUBJECTS").Replace("[Country.", "[ROOT."), country)
+                        : Hoi4Politics.CountryName(country);
+                    return Hoi4Text.Format(Get("TRIGGER_HAVE_RESOURCES_IN_COLLECTION"),
+                        ("SIGN", Get(below ? "TRIGGER_LESS_THAN" : "TRIGGER_MORE_THAN")), ("AMOUNT", n[2].Number()),
+                        ("RESOURCE", ResourceName(tv.String("resource"))), ("COLLECTION", collection));
+                }
                 case "tag":
                 case "original_tag":
                     return Hoi4Text.Format(Get(negated ? "TRIGGER_COUNTRY_IS_NOT" : "TRIGGER_COUNTRY_IS"), ("NAME", Name(v)));
@@ -262,6 +305,18 @@ namespace Hoi4.UI
                     return Get("WORLD_TENSION_NAME") + ": " + Get((more ^ negated) ? "TRIGGER_MORE_THAN" : "TRIGGER_LESS_THAN") + " "
                            + Hoi4Text.Yellow((v.Number() * 100).ToString("0", CultureInfo.InvariantCulture) + "%");
             }
+            // a state's resource (steel > 24) and a country's buildings (industrial_complex > 49): HOI4 words > n as
+            // "more than n" for resources and "at least n + 1" for buildings
+            if (Hoi4Script.IsResource(t) && (more || less))
+                return Hoi4Text.Format(Get((more ^ negated) ? "TRIGGER_MORE_THAN_RESOURCES" : "TRIGGER_LESS_THAN_RESOURCES"),
+                    ("AMOUNT", v.Number()), ("RESOURCE", ResourceName(t))).TrimEnd('.');
+            if (Hoi4Script.IsCountryBuilding(t) && (more || less))
+            {
+                bool atLeast = more ^ negated;
+                double n = v.Number() + (op == ">" ? 1 : op == "<" ? -1 : 0);
+                return Hoi4Text.Format(Get(atLeast ? "TRIGGER_AT_LEAST_X_BUILDINGS" : "TRIGGER_AT_MOST_X_BUILDINGS"),
+                    ("AMOUNT", n), ("BUILDING", Get(t)));
+            }
             if (Aliases.TryGetValue(t, out var alias))
                 return Hoi4Text.Format(Get(negated ? alias.no : alias.yes).Replace("@$TAG$", ""), Fields(v));
             // a party's popularity (fascism > 0.3)
@@ -285,6 +340,10 @@ namespace Hoi4.UI
             string value = v.Kind == ScriptValueKind.Boolean && v.Truthy ? "" : " " + (op != null ? op + " " : "") + Hoi4Text.Yellow(Name(v));
             return (negated ? Get("TRIGGER_COUNTRY_FLAG_NOT_SET") + " " : "") + Humanize(t) + value;
         }
+
+        static string ResourceName(string resource) =>
+            resource == null ? "" : Has("PRODUCTION_MATERIALS_" + resource.ToUpperInvariant())
+                ? Get("PRODUCTION_MATERIALS_" + resource.ToUpperInvariant()) : resource;
 
         // the negative form of TRIGGER_X: TRIGGER_HAS_NOT_X for HAS_X, TRIGGER_IS_NOT_X for IS_X, or TRIGGER_NOT_X
         static string Negative(string T)

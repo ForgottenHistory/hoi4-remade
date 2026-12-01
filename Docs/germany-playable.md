@@ -25,6 +25,7 @@ neither. In play, the newest GER recording's `script` / `missing` notes are the 
 | 2026-12-01 (promote_leader, templates and units, tank designs from script, command power) | 286 / 439 (65%) | 26 | 136 |
 | 2026-12-01 (manpower, stockpile, technologies, party names, railways, resources, buildings, strength ratio) | 320 / 439 (73%) | 21 | 104 |
 | 2026-12-01 (doctrines) | 333 / 439 (76%) | 21 | 90 |
+| 2026-12-01 (triggers: resources, factories, ratios, subjects, chiefs, the rest of the iterators) | 352 / 439 (80%) | 0 | 87 |
 
 ## Plan
 
@@ -97,7 +98,15 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       country changes tag yet: the country itself).
 - [x] Triggers: `strength_ratio` (the divisions' summed strength), the original-tag iterators
       (`any_country_with_original_tag`, `any_country_with_original_tag_of`: no country changes tag yet).
-- [ ] Triggers: `ic_ratio`, `state_is_fully_controlled_by_root_or_subject` (and the faction member one).
+- [x] Triggers: `ic_ratio` (factories against factories), `state_is_fully_controlled_by_root_or_subject` (a scripted
+      trigger, runs through `common/scripted.lua`), `fighting_army_strength_ratio` (as `strength_ratio`; its ratio
+      may name a variable), `any_subject_country`, `all_country_with_original_tag`,
+      `any_other_country_with_original_tag_of`, `any_state_of`, `count_at_least` (prelude), `is_air_chief` /
+      `is_army_chief` / `is_navy_chief` (hired in that slot), `has_volunteers_amount_from` (no volunteers yet: none).
+- [x] Resource and factory triggers (`Hoi4Script.Resources.cs`): a state's resources (`s:steel(">", 24)`, coal
+      too), `has_resources_in_collection` (country and its subjects' controlled states, `extracted` after each
+      controller's `local_resources_factor`), a country's building counts (`industrial_complex > 49`). No trade
+      yet. The audit reads method families made in a loop from `string[] XMethods` lists.
 - [x] Command power (`Hoi4CommandPower`: HOI4's daily gain and cap with their modifiers; promotions cost 40):
       `add_command_power`, the `command_power` trigger.
 - [x] Effects on systems the game has (`Hoi4Script.Economy.cs`): `add_manpower`, `add_equipment_to_stockpile`
@@ -138,7 +147,8 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       against real games (`Tools/reference/hoi4_experience.py`); top bar boxes with HOI4's tooltips. Navy and air
       only from modifiers until there is a navy and an air force.
 - [ ] `add_equipment_production`.
-- [ ] Special projects (`is_special_project_completed`): false until the system exists, but say so in the tooltip.
+- [x] `is_special_project_completed`: false (no special projects yet), its tooltip naming the project.
+- [ ] Special projects themselves (`add_breakthrough_progress`, 12 focuses).
 
 ### 5. Checking it plays
 - [ ] The historical path: the AI's Germany takes its focuses for three game years with no `script` / `missing`

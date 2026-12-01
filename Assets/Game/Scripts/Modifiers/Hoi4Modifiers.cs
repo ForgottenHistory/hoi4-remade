@@ -54,7 +54,9 @@ namespace Hoi4.Modifiers
                                           "democratic_drift", "communism_drift", "fascism_drift", "neutrality_drift",
                                           // diplomacy's tension thresholds and justification time (Hoi4Diplomacy)
                                           "generate_wargoal_tension", "join_faction_tension", "guarantee_tension",
-                                          "justify_war_goal_time" };
+                                          "justify_war_goal_time",
+                                          // resource yield (has_resources_in_collection's extracted resources)
+                                          "local_resources_factor" };
 
         static readonly Dictionary<string, ushort> ids = new Dictionary<string, ushort>();
         static readonly List<string> ideaNames = new List<string>();

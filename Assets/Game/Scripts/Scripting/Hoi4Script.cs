@@ -73,6 +73,12 @@ function any(...)
   for i = 1, select('#', ...) do if select(i, ...) then return true end end
   return false
 end
+-- count_at_least(n, a, b, c...): at least n of the conditions hold
+function count_at_least(n, ...)
+  local have = 0
+  for i = 1, select('#', ...) do if select(i, ...) then have = have + 1 end end
+  return have >= n
+end
 function none(...)
   for i = 1, select('#', ...) do if select(i, ...) then return false end end
   return true
@@ -273,6 +279,7 @@ end
             CharacterBindings(countryType, characterType);
             UnitBindings(countryType, stateType);
             EconomyBindings(countryType, stateType);
+            ResourceBindings(countryType, stateType);
             DoctrineBindings(countryType);
             StateBindings(stateType);
             variables.Clear(); tempVariables.Clear();

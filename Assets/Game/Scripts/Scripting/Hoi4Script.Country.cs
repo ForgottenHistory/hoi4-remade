@@ -92,14 +92,11 @@ namespace Hoi4.Scripts
                                          : Compare(">=", men, call.Table(1).Number("size")));
             });
             // countries whose original tag is the one given: a country never changes tag here, so that country
+            // (all_: true when it doesn't exist)
             t.SetMethod("any_country_with_original_tag", (ref ScriptCall call) =>
-            {
-                string tag = call.Table(2).String("original_tag_to_check");
-                var list = new List<CountryScope>();
-                var c = Country(tag);
-                if (c.Id != 0 && Exists(c.Id)) list.Add(c);
-                call.Return(Any(ref call, list, call.Function(1)));
-            });
+                call.Return(Any(ref call, WithOriginalTag(call.Table(2).String("original_tag_to_check")), call.Function(1))));
+            t.SetMethod("all_country_with_original_tag", (ref ScriptCall call) =>
+                call.Return(Any(ref call, WithOriginalTag(call.Table(2).String("original_tag_to_check")), call.Function(1), all: true)));
             t.SetMethod("is_original_tag", (ref ScriptCall call) =>
             {
                 ushort id = call.Self<CountryScope>().Id;
@@ -246,6 +243,12 @@ namespace Hoi4.Scripts
             Iterators(t, "other_country", Others);
             Iterators(t, "enemy_country", id => Related(id, enemies: true));
             Iterators(t, "allied_country", id => Related(id, enemies: false));
+            Iterators(t, "subject_country", id =>
+            {
+                var list = new List<CountryScope>();
+                foreach (ushort s in Hoi4.Diplomacy.Hoi4Diplomacy.SubjectsOf(id)) if (Exists(s)) list.Add(Country(s));
+                return list;
+            });
 
             // ---- effects
             // each starts with its describe-mode check (Hoi4Script.Describe.cs): in a description it only records itself
@@ -368,6 +371,15 @@ namespace Hoi4.Scripts
                 Hoi4Experience.Add(call.Self<CountryScope>().Id, kind, FP.FromDouble(call.Number(1))));
             t.SetMethod($"has_{name}_experience", (ref ScriptCall call) =>
                 call.Return(Compare(ref call, 1, Hoi4Experience.Of(call.Self<CountryScope>().Id, kind).ToDouble())));
+        }
+
+        /// <summary>The existing country of an original tag (no country changes tag here): it, or none.</summary>
+        static List<CountryScope> WithOriginalTag(string tag)
+        {
+            var list = new List<CountryScope>();
+            var c = Country(tag);
+            if (c.Id != 0 && Exists(c.Id)) list.Add(c);
+            return list;
         }
 
         /// <summary>A Lua list of strings.</summary>

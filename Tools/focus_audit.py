@@ -3,7 +3,8 @@
     python Tools/focus_audit.py [germany] [--focus ID] [--top N] [--list]
 
 Reads the converted Lua (Hoi4Data/common/focus/<file>.lua) and the methods and functions the game registers
-(Assets/Game/Scripts: SetMethod / SetFunction, the iterator and experience families, the Lua prelude). A call the
+(Assets/Game/Scripts: SetMethod / SetFunction, the iterator and experience families, string[] XMethods lists of
+methods made in a loop, the Lua prelude). A call the
 game lacks is reported by the game once and returns false (Hoi4Script), so:
 - in a trigger (available, bypass, allow_branch, cancel, weight...) it can lock or unlock a focus wrongly;
 - in an effect (reward, on_select...) the focus completes but that part of its reward does nothing.
@@ -30,6 +31,9 @@ def implemented():
     for f in SCRIPTS.rglob("*.cs"):
         s = f.read_text(encoding="utf-8", errors="replace")
         names.update(re.findall(r'Set(?:Method|Function)\(\s*"([A-Za-z_0-9]+)"', s))
+        # a family of methods made in a loop over a list: string[] XMethods = { "steel", "oil" }
+        for body in re.findall(r'string\[\]\s+\w+Methods\s*=\s*\{([^}]*)\}', s):
+            names.update(re.findall(r'"([A-Za-z_0-9]+)"', body))
         for what in re.findall(r'Iterators(?:<\w+>)?\(\s*\w+\s*,\s*"([a-z_]+)"', s):
             plural = what[:-1] + "ies" if what.endswith("y") else what + "s"
             names.update({"any_" + what, "all_" + what, "random_" + what, plural})
