@@ -16,7 +16,7 @@ namespace Hoi4.Scripts
     ///   path of provinces, raised to the level);
     /// - states: add_resource (the state's resource production), remove_building (state buildings; a province's
     ///   building, a landmark, has no levels here yet: a recording note);
-    /// - add_to_array (kept, read by nothing yet: create_wargoal takes its states from a generator list only);
+    /// - arrays: Hoi4Script.Arrays.cs;
     /// - research sharing groups: add_to_tech_sharing_group, remove_from_tech_sharing_group,
     ///   is_in_tech_sharing_group (Hoi4TechSharing);
     /// - triggers: strength_ratio (the sum of the divisions' strength against the other country's),
@@ -24,9 +24,6 @@ namespace Hoi4.Scripts
     /// </summary>
     public static partial class Hoi4Script
     {
-        // add_to_array: per scope key (as the variables), per array name, the values in order
-        static readonly Dictionary<(long, string), List<double>> arrays = new Dictionary<(long, string), List<double>>();
-
         static void EconomyBindings(ScriptType country, ScriptType state)
         {
             country.SetMethod("add_manpower", (ref ScriptCall call) =>
@@ -137,8 +134,6 @@ namespace Hoi4.Scripts
             country.SetMethod("is_in_tech_sharing_group", (ref ScriptCall call) =>
                 call.Return(Hoi4.Research.Hoi4TechSharing.IsMember(call.Self<CountryScope>().Id, call.String(1))));
 
-            country.SetMethod("add_to_array", (ref ScriptCall call) => AddToArray(ref call, KeyOf(call.Self<CountryScope>())));
-            state.SetMethod("add_to_array", (ref ScriptCall call) => AddToArray(ref call, KeyOf(call.Self<StateScope>())));
 
             state.SetMethod("add_resource", (ref ScriptCall call) =>
             {
@@ -231,20 +226,6 @@ namespace Hoi4.Scripts
                 if (c.Id != 0 && c.Id != except && Exists(c.Id)) list.Add(c);
             }
             return list;
-        }
-
-        static void AddToArray(ref ScriptCall call, long scope)
-        {
-            if (Silent) return;
-            var t = call.Table(1);
-            string name = t.String("array");
-            if (name == null) return;
-            int dot = name.LastIndexOf('.');
-            if (dot >= 0) name = name.Substring(dot + 1);   // PREV.x, ROOT.x: kept on this scope (nothing reads them yet)
-            var v = t["value"];
-            double value = v.Object<StateScope>() is StateScope s ? s.Id : v.Object<CountryScope>() is CountryScope c ? c.Id : v.Number();
-            if (!arrays.TryGetValue((scope, name), out var list)) arrays[(scope, name)] = list = new List<double>();
-            list.Add(value);
         }
 
         /// <summary>A country's army strength for strength_ratio: the sum of its divisions' strength.</summary>

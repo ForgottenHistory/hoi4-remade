@@ -22,9 +22,12 @@ namespace Hoi4.UI
 
         /// <summary>The description as rich text (empty when nothing is listed). focusName names a focus by id
         /// (complete_national_focus).</summary>
-        public static string Render(EffectDescription d, System.Func<string, string> focusName = null)
+        public static string Render(EffectDescription d, System.Func<string, string> focusName = null) =>
+            d == null ? "" : Hoi4Text.Rich(Markup(d, focusName));
+
+        /// <summary>Render's text with HOI4's markup kept (a random effect's branches nest their own).</summary>
+        static string Markup(EffectDescription d, System.Func<string, string> focusName)
         {
-            if (d == null) return "";
             var lines = new List<string>();
             var e = d.Entries;
             for (int i = 0; i < e.Count;)
@@ -97,7 +100,17 @@ namespace Hoi4.UI
                 sb.Append(line);
                 blank = false;
             }
-            return Hoi4Text.Rich(sb.ToString());
+            return sb.ToString();
+        }
+
+        /// <summary>"60% chance of" and the branch's effects indented under it (nothing: no effects listed).</summary>
+        static string RandomBranchText(Hoi4Script.RandomBranch b, System.Func<string, string> focusName)
+        {
+            string head = Hoi4Text.Format(Hoi4Text.Get("RANDOM_EFFECT"), ("CHANCE", b.Chance)).Trim();
+            var sb = new StringBuilder(head);
+            foreach (string l in Markup(b.Effects, focusName).Split('\n'))
+                if (l.Trim().Length > 0) sb.Append("\\n").Append(Indent).Append(l);
+            return sb.ToString();
         }
 
         static void AddIndented(List<string> lines, string text)
@@ -187,6 +200,17 @@ namespace Hoi4.UI
             {
                 case "tooltip":
                     return Hoi4Text.Tooltip((string)a[0], root) ?? "";
+                // random effects: RANDOM_LIST_EFFECT ("One of 2 options will happen."), then each branch under
+                // RANDOM_EFFECT ("60% chance of"), its effects indented
+                case "random_effect":
+                    return RandomBranchText((Hoi4Script.RandomBranch)a[0], focusName);
+                case "random_list":
+                {
+                    var branches = (List<Hoi4Script.RandomBranch>)a[0];
+                    var sb = new StringBuilder(Hoi4Text.Format(Hoi4Text.Get("RANDOM_LIST_EFFECT"), ("SIZE", branches.Count)).TrimEnd('n', '\\'));
+                    foreach (var b in branches) sb.Append("\\n").Append(RandomBranchText(b, focusName));
+                    return sb.ToString();
+                }
                 case "unlock_decision":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_UNLOCK_DECISION"),
                         ("NAME", Hoi4EventText.Decision((string)a[0], root, 0) ?? (string)a[0]), ("EFFECT", ""));

@@ -4505,6 +4505,7 @@ HOI4_TEXT_KEYS = (
     "MODIFIER_XP_GAIN_NAVY", "MODIFIER_XP_GAIN_AIR", "ARMY_EXPERIENCE_GAIN_TRAINING", "ARMY_EXPERIENCE_GAIN_COMBAT",
     "EFFECT_MANPOWER_ADD_COUNTRY", "EFFECT_MANPOWER_ADD_STATE", "EFFECT_ADD_EQUIPMENT_TO_STOCKPILE", "POLITICS_PARTY_NAME_CHANGE",
     "EFFECT_BUILD_RAILWAY", "EFFECT_ADD_RESOURCE", "EFFECT_REMOVE_BUILDING", "TRIGGER_STRENGTH_RATIO_MORE_THAN",
+    "RANDOM_LIST_EFFECT", "RANDOM_EFFECT",
     "TRIGGER_STRENGTH_RATIO_LESS_THAN", "state_resource_oil", "state_resource_aluminium", "state_resource_rubber",
     "state_resource_tungsten", "state_resource_steel", "state_resource_chromium", "state_resource_coal",
     "EFFECT_ADD_DOCTRINE_COST_REDUCTION", "land_doctrine", "naval_doctrine", "air_doctrine", "special_forces_doctrine", "EFFECT_ADD_UNIT_LEADER_TRAIT_WITH_DURATION",

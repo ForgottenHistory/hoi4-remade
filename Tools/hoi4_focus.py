@@ -61,7 +61,7 @@ GLOBAL_EFFECTS = {"set_global_flag", "clr_global_flag"}
 GLOBAL_ITERATORS = {"country", "state", "possible_country"}     # every_country, any_state...
 # an iterator's own parameters, not triggers or effects of its scope: passed to it as an options table
 ITERATOR_PARAMS = {"target", "original_tag_to_check", "tooltip", "array", "display_individual_scopes",
-                   "include_invisible"}
+                   "include_invisible", "collection"}
 CHARACTERS = set()   # character ids (common/characters), lower case: a block keyed by one is that character's scope
 RENAME_TRIGGER = {"tag": "is_tag", "original_tag": "is_original_tag", "impassable": "is_impassable",
                   "has_country_flag": "has_flag", "has_state_flag": "has_flag", "state": "is_state"}
@@ -146,6 +146,8 @@ def lit(v, ctx):
         return "false"
     if NUM_RE.match(v):
         return v if not v.startswith(".") else "0" + v
+    if v.lower().startswith("event_target:") and "." not in v:
+        return f"event_target({quote(v[13:])})"
     chain = scope_chain(v, ctx) if "." in v and not v.startswith("var:") else None
     return ctx.scope_word(v) or (chain[0] if chain else quote(v))
 
@@ -315,6 +317,9 @@ def scope_of(key, ctx):
     if "." in key:
         return scope_chain(key, ctx)
     kl = key.lower()
+    if kl.startswith("event_target:"):
+        # a saved scope (save_event_target_as); a country unless its name says state
+        return f"event_target({quote(key[13:])})", "state" if "state" in kl else "country"
     word = ctx.scope_word(key) if key.upper() in ("ROOT", "THIS", "PREV", "FROM") else None
     if word:
         u = key.upper()
@@ -531,6 +536,11 @@ def scoped(expr, kind, body_items, ctx, ind, name=None):
         ctx.stack.pop()
         return lines
 
+    if expr.startswith("event_target("):
+        # a saved scope may not be set (nil): its effects only when it is
+        var = ctx.fresh(kind)
+        return ([f"{ind}do", f"{ind}  local {var} = {expr}", f"{ind}  if {var} then"] + body(var, ind + "    ")
+                + [f"{ind}  end", f"{ind}end"])
     direct = body(expr, ind)
     if len(direct) <= 1 or IDENT_RE.match(expr):
         return direct
@@ -563,8 +573,36 @@ def effect(k, op, v, ctx, ind):
         return [f"{ind}tooltip({quote(tooltip_key(v))})", f"{ind}hidden(function()"] + effects(rest, ctx, inner) \
             + [f"{ind}end)"]
     if block and kl == "random":
+        # random = { chance = 50 ... }: random_effect(50, function() ... end) (described as "50% chance of")
+        stats["random_effect"] += 1
         rest = [t for t in v if t[0] != "chance"]
-        return [f"{ind}if random_chance({lit(get(v, 'chance', '0'), ctx)}) then"] + effects(rest, ctx, inner) + [f"{ind}end"]
+        return ([f"{ind}random_effect({lit(get(v, 'chance', '0'), ctx)}, function()"] + effects(rest, ctx, inner)
+                + [f"{ind}end)"])
+    if block and kl == "random_list":
+        # random_list = { 10 = { modifier = { factor = 0 ... } effects } 25 = { ... } }: one branch, picked by weight;
+        # random_list { { weight, function() effects end }, ... }, a weight with modifiers being a function
+        stats["random_list"] += 1
+        lines = [f"{ind}random_list {{"]
+        for wk, _, branch in v:
+            if not isinstance(wk, str) or not NUM_RE.match(wk) or not isinstance(branch, list):
+                continue      # seed, log
+            mods = [m for k2, _, m in branch if k2 == "modifier" and isinstance(m, list)]
+            body = [t for t in branch if t[0] != "modifier"]
+            if mods:
+                wl = [f"{inner}{{ function()", f"{inner}  local w = {lit(wk, ctx)}"]
+                for m in mods:
+                    change = " ".join(f"w = w {'*' if k3 == 'factor' else '+'} {random_weight(x, ctx)}"
+                                      for k3, _, x in m if k3 in ("factor", "add") and isinstance(x, str))
+                    cond = [t for t in m if t[0] not in ("factor", "add")]
+                    if change:
+                        wl.append(f"{inner}  if {condition(cond, ctx, inner + '  ', 8)} then {change} end"
+                                  if cond else f"{inner}  {change}")
+                lines += wl + [f"{inner}  return w", f"{inner}end, function()"]
+            else:
+                lines.append(f"{inner}{{ {lit(wk, ctx)}, function()")
+            lines += effects(body, ctx, inner + "  ")
+            lines.append(f"{inner}end }},")
+        return lines + [f"{ind}}}"]
     if block and kl.startswith("every_"):
         what = kl[6:]
         kind = iterator_kind(what)
@@ -782,6 +820,13 @@ def node_lines(k, op, v, ctx, ind, checked):
     value = table(v, _DataCtx()) if block else lit(v, _DataCtx())
     opfield = f", op = {quote(op)}" if op in OPS else ""
     return [f"{ind}{{ t = {quote(kl)}{opfield}, v = {value}{f()} }},"]
+
+
+def random_weight(v, ctx):
+    """A random_list modifier's factor or add: a number, or the variable it names, read on the scope it runs in."""
+    if NUM_RE.match(v):
+        return lit(v, ctx)
+    return f'{ctx.recv}:variable({quote(v[4:] if v.startswith("var:") else v)})'
 
 
 def weight_value(v, ctx):

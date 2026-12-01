@@ -276,6 +276,58 @@ namespace Hoi4.UI
                         ("SIGN", Get(below ? "TRIGGER_LESS_THAN" : "TRIGGER_MORE_THAN")), ("AMOUNT", n[2].Number()),
                         ("RESOURCE", ResourceName(tv.String("resource"))), ("COLLECTION", collection));
                 }
+                case "num_of_civilian_factories_available_for_projects":
+                    return Hoi4Text.Format(Get((more ^ negated) ? "TRIGGER_NUM_OF_AVAILABLE_CIVILIAN_FACTORIES_MORE_THAN"
+                        : "TRIGGER_NUM_OF_AVAILABLE_CIVILIAN_FACTORIES_LESS_THAN"), ("NUMBER", v.Number()));
+                case "has_equipment":
+                {
+                    // { infantry_equipment = { ">", 500 } }: one line per type ("At least 501 of Infantry Equipment
+                    // stored in stockpile"), > n being at least n + 1 as HOI4 words it
+                    var tv = v.Table;
+                    if (!tv.IsValid) break;
+                    var names = new List<string>();
+                    tv.FieldNames(names);
+                    var lines = new List<string>();
+                    foreach (string type in names)
+                    {
+                        var (atLeast, n) = Bound(tv.Table(type), negated);
+                        lines.Add(Hoi4Text.Format(Get(atLeast ? "TRIGGER_AT_LEAST_HAS_EQUIPMENT" : "TRIGGER_AT_MOST_HAS_EQUIPMENT"),
+                            ("AMOUNT", n), ("TYPE", EquipmentName(country, type))));
+                    }
+                    return string.Join("\n", lines);
+                }
+                case "divisions_in_state":
+                {
+                    var tv = v.Table;
+                    if (!tv.IsValid) break;
+                    var (atLeast, n) = Bound(tv.Table("size"), negated);
+                    return Hoi4Text.Format(Get(atLeast ? "TRIGGER_AT_LEAST_DIVISIONS_IN_STATE" : "TRIGGER_AT_MOST_DIVISIONS_IN_STATE"),
+                        ("AMOUNT", n), ("STATE", Name(tv["state"])));
+                }
+                case "has_army_size":
+                case "has_navy_size":
+                case "has_deployed_air_force_size":
+                {
+                    // TRIGGER_HAS_NAVY_SIZE_AT_LEAST, ..._OF_TYPE_AT_MOST with the unit or type named
+                    var tv = v.Table;
+                    if (!tv.IsValid) break;
+                    var (atLeast, n) = Bound(tv.Table("size"), negated);
+                    string type = tv.String("unit") ?? tv.String("type") ?? tv.String("archetype");
+                    string key = "TRIGGER_" + t.ToUpperInvariant() + (type != null ? "_OF_TYPE" : "") + (atLeast ? "_AT_LEAST" : "_AT_MOST");
+                    return Hoi4Text.Format(Get(key), ("AMOUNT", n), ("TYPE", type != null ? (Has(type) ? Get(type) : Humanize(type)) : ""));
+                }
+                case "has_resources_amount":
+                {
+                    var tv = v.Table;
+                    var r = tv.IsValid ? tv.Table("amount") : default;
+                    if (!r.IsValid) break;
+                    bool above = (r[1].String == ">" || r[1].String == ">=") != negated;
+                    return Hoi4Text.Format(Get(above ? "TRIGGER_MORE_THAN_RESOURCES" : "TRIGGER_LESS_THAN_RESOURCES"),
+                        ("AMOUNT", r[2].Number()), ("RESOURCE", ResourceName(tv.String("resource")))).TrimEnd('.');
+                }
+                case "has_focus_tree":
+                    return (negated ? Get("TRIGGER_COUNTRY_FLAG_NOT_SET") + " " : "")
+                           + Hoi4Text.Format(Get("TRIGGER_HAS_FOCUS_TREE"), ("TREE", Has(v.String ?? "") ? Get(v.String) : Humanize(v.String ?? "")));
                 case "tag":
                 case "original_tag":
                     return Hoi4Text.Format(Get(negated ? "TRIGGER_COUNTRY_IS_NOT" : "TRIGGER_COUNTRY_IS"), ("NAME", Name(v)));
@@ -339,6 +391,25 @@ namespace Hoi4.UI
             // the trigger's own name and value
             string value = v.Kind == ScriptValueKind.Boolean && v.Truthy ? "" : " " + (op != null ? op + " " : "") + Hoi4Text.Yellow(Name(v));
             return (negated ? Get("TRIGGER_COUNTRY_FLAG_NOT_SET") + " " : "") + Humanize(t) + value;
+        }
+
+        /// <summary>A size comparison ({ ">", 5 }) as HOI4 words it: whether "at least", and the number (> 5: at least 6).</summary>
+        static (bool atLeast, double n) Bound(ScriptTable cmp, bool negated)
+        {
+            if (!cmp.IsValid) return (true, 0);
+            string op = cmp[1].String ?? ">=";
+            double n = cmp[2].Number();
+            bool atLeast = (op == ">" || op == ">=") != negated;
+            if (op == ">") n += negated ? 0 : 1;          // not > 5: at most 5
+            else if (op == "<") n -= negated ? 0 : 1;     // not < 5: at least 5
+            return (atLeast, n);
+        }
+
+        static string EquipmentName(ushort country, string type)
+        {
+            if (Hoi4.Production.Hoi4EquipmentCatalog.Get(type) != null)
+                return Hoi4.Production.Hoi4EquipmentCatalog.Name(Hoi4Script.Country(country).Tag, type);
+            return Has(type) ? Get(type) : Humanize(type);
         }
 
         static string ResourceName(string resource) =>

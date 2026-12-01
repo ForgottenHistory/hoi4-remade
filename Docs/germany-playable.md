@@ -10,7 +10,14 @@ Anschluss, Sudetenland, MEFO bills) come after, with the same tools.
 python Tools/focus_audit.py                  # germany: focuses that run, and the missing calls by focuses affected
 python Tools/focus_audit.py --focus GER_rhineland
 python Tools/focus_audit.py --list           # every focus that doesn't run, with its trigger and effect gaps
+python Tools/content_audit.py                # GER: the events and decisions Germany uses, the same way
+python Tools/content_audit.py --list         # every event and decision that doesn't run
+python Tools/content_audit.py --item germany.28
 ```
+
+`content_audit.py` takes what Germany uses as its decisions (`GER.lua`, and any decision whose allowed or visible
+names GER), its event files (`*Germany*.lua`), and everything reached from those and the focus tree: the events they
+fire and the missions and decisions they activate, followed to the end (news events reach other countries' files).
 
 A call the game lacks returns false and is noted once (`script` / `missing` in the recording). In a trigger that can
 lock (or unlock) a focus wrongly; in a reward it silently skips part of the effect. A focus "runs" when it has
@@ -164,5 +171,12 @@ The order follows what unblocks the most focuses: the shared machinery first, th
 ### 5. Checking it plays
 - [ ] The historical path: the AI's Germany takes its focuses for three game years with no `script` / `missing`
       notes for GER.
-- [ ] Events and decisions the tree leads into: the same audit over `common/events` and `common/decisions` files
-      Germany uses.
+- [x] The audit over the events and decisions Germany uses (`Tools/content_audit.py`).
+- [ ] Events and decisions that run: progress in the table at the end.
+
+### Events and decisions Germany uses
+
+| Date | Events that run | Decisions that run | Trigger gaps (events / decisions) | Effect gaps (events / decisions) |
+|---|---|---|---|---|
+| 2026-12-01 (first audit) | 452 / 606 (75%) | 121 / 205 (59%) | 19 / 28 | 141 / 66 |
+| 2026-12-01 (trigger gaps, random_list, event targets, arrays, collections) | 489 / 608 (80%) | 141 / 205 (69%) | 0 / 1 | 119 / 64 |

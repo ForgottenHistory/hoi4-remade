@@ -174,6 +174,7 @@ end
             characters.Clear();
             countries.Clear(); countriesByTag.Clear(); states.Clear(); flags.Clear(); globalFlags.Clear();
             variables.Clear(); tempVariables.Clear();
+            arrays.Clear(); startStates = null; stateNeighbours = null;
             homeArea.Clear(); homeAreaAt = -1;
             demilitarized.Clear(); demilitarizedLoaded = false;
             noCountry = null;
@@ -273,6 +274,7 @@ end
             });
             Engine.SetFunction("clear_global_flag", (ref ScriptCall call) => { if (!Silent && call.String(0) != null) globalFlags.Remove(call.String(0)); });
             DescribeBindings();
+            RandomBindings();   // random_effect, random_list
             CountryBindings(countryType);
             DiplomacyBindings(countryType);
             DynamicModifierBindings(countryType);
@@ -280,10 +282,12 @@ end
             UnitBindings(countryType, stateType);
             EconomyBindings(countryType, stateType);
             ResourceBindings(countryType, stateType);
+            WorldBindings(countryType, stateType);   // armies, the map, the triggers the events and decisions ask
+            ArrayBindings(countryType, stateType);
             NameBindings(countryType, stateType);
             DoctrineBindings(countryType);
             StateBindings(stateType);
-            variables.Clear(); tempVariables.Clear();
+            variables.Clear(); tempVariables.Clear(); arrays.Clear();
             VariableBindings(countryType);
             VariableBindings(stateType);
             if (!Engine.Run(Prelude, "prelude.lua"))
@@ -291,6 +295,7 @@ end
             LoadScripted();     // after the built-ins: a scripted effect or trigger never hides one
             LoadIdeaScripts();  // the ideas' on_add and on_remove
             IsReady = true;
+            CaptureStartStates();   // owned_states_at_game_start
             ArchonLogger.Log($"Hoi4Script: {countries.Count} countries, {states.Count} states, "
                              + $"{countryType.MethodNames.Count} country and {stateType.MethodNames.Count} state methods", Channel);
             return true;
