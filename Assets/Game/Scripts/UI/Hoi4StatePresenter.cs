@@ -207,9 +207,7 @@ namespace Hoi4.UI
 
         public static string StateName(int stateId)
         {
-            string key = $"STATE_{stateId}";
-            string name = LocalizationManager.Get(key);
-            return string.IsNullOrEmpty(name) || name == key ? $"State {stateId}" : name;
+            return Hoi4.Map.Hoi4Names.State(stateId) ?? $"State {stateId}";
         }
 
         static string Compact(int n)

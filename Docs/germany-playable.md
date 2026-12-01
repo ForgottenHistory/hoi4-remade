@@ -113,7 +113,11 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       (land equipment; planes, ships, convoys and trains wait for their systems), `set_technology`, `set_party_name`,
       `build_railway`, `add_resource`, `remove_building` (state buildings; a province's landmark isn't yet),
       `add_to_array` (kept, read by nothing yet).
-- [ ] Effects: `add_to_tech_sharing_group`, `add_faction_goal`.
+- [x] Renames (`Hoi4Names`, `Hoi4Script.Names.cs`): `set_state_name`, `reset_state_name`, `set_province_name`,
+      `reset_province_name`, with HOI4's effect texts. Every screen asks `Hoi4Names` for a state's or province's
+      name; a renamed state's map label is placed again (Archon `MapLabelText.InvalidateRegion`). The localisation
+      keys scripts rename to go to `localisation/english/names_l_english.yml`. Not saved yet, like the flags.
+- [ ] Effects: `add_to_tech_sharing_group`, `add_faction_goal` (faction goals need a DLC the user doesn't own).
 
 ### 3. Characters
 - [x] A character system: the engine's `CharacterSystem` (Archon `Docs/Engine/character-system.md`) with HOI4's

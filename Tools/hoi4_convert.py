@@ -589,6 +589,7 @@ def convert(hoi4: Path, out: Path):
     import hoi4_scripted                  # after every script: the scripted effects and triggers they call
     n_eff, n_trig = hoi4_scripted.write(hoi4, out)
     print(f"Scripted effects and triggers: {n_eff} effects, {n_trig} triggers")
+    write_rename_texts(out, loc)          # after every script: the names set_state_name and set_province_name give
 
     # HOI4 visual style data for the GAME terrain shader
     shutil.copy2(Path(__file__).with_name("hoi4_visual_style.json5"), out / "map" / "visual_style.json5")
@@ -3233,6 +3234,21 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
     print(f"Country economy: {len(lines) - 3} countries, {len(kept) - advisors} ideas and laws, {advisors} advisors")
 
 
+def write_rename_texts(out: Path, loc):
+    """localisation/english/names_l_english.yml: the localisation keys the converted scripts rename states and
+    provinces to (set_state_name("8_lux_name"), set_province_name { name = "6583_german_unification_lux_name" }), so
+    the game's localisation has them (Hoi4Names). A name that is no key is the name itself and needs nothing."""
+    keys = set()
+    for f in sorted((out / "common").rglob("*.lua")):
+        text = f.read_text(encoding="utf-8")
+        keys.update(re.findall(r'set_state_name\(\s*"([^"]+)"', text))
+        keys.update(re.findall(r'set_province_name\s*\{[^}]*?name\s*=\s*"([^"]+)"', text))
+    found = sorted(k for k in keys if k in loc)
+    lines = ["\ufeffl_english:"] + [f' {k}:0 "{yml_escape(loc_refs(loc[k], loc))}"' for k in found]
+    (out / "localisation" / "english" / "names_l_english.yml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"Rename texts: {len(found)} of {len(keys)} names are localisation keys")
+
+
 def write_idea_scripts(out: Path, ideas):
     """common/ideas.lua: the ideas' on_add and on_remove effect blocks, one idea_scripts call per idea that has one
     (GER_mefo_bills_ended's on_remove crashes consumer goods when the payments end). Hoi4Script runs on_add when a
@@ -4406,6 +4422,7 @@ def gamma_alpha(img, power=2.2):
 HOI4_TEXT_KEYS = (
     "EFFECT_UNLOCK_DECISION", "EFFECT_UNLOCK_DECISION_CATEGORY",
     "TIMED_IDEA_DATE", "SEPARATION_LINE",
+    "EFFECT_SET_STATE_NAME", "EFFECT_RESET_STATE_NAME", "EFFECT_SET_PROVINCE_NAME", "EFFECT_RESET_PROVINCE_NAME",
     # resource names and the collection resource triggers count over (Hoi4TriggerText)
     "PRODUCTION_MATERIALS_OIL", "PRODUCTION_MATERIALS_ALUMINIUM", "PRODUCTION_MATERIALS_RUBBER",
     "PRODUCTION_MATERIALS_CHROMIUM", "PRODUCTION_MATERIALS_STEEL", "PRODUCTION_MATERIALS_TUNGSTEN",

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using Core;
-using Core.Localization;
 using Core.Modding;
 using Hoi4.Modifiers;
 using Hoi4.Map;
@@ -185,19 +184,9 @@ namespace Hoi4.UI
 
         static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
 
-        static string StateName(int state)
-        {
-            string key = $"STATE_{state}";
-            string name = LocalizationManager.IsInitialized ? LocalizationManager.Get(key) : null;
-            return string.IsNullOrEmpty(name) || name == key ? null : name;
-        }
+        static string StateName(int state) => Hoi4.Map.Hoi4Names.State(state);
 
-        static string ProvinceName(ushort province)
-        {
-            string key = $"PROV{province}";
-            string name = LocalizationManager.IsInitialized ? LocalizationManager.Get(key) : null;
-            return string.IsNullOrEmpty(name) || name == key || name.StartsWith("Province ", StringComparison.Ordinal) ? null : name;
-        }
+        static string ProvinceName(ushort province) => Hoi4.Map.Hoi4Names.Province(province);
 
         // ---- variables ----------------------------------------------------------------------------------------
 

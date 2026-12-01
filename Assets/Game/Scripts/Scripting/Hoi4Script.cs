@@ -280,6 +280,7 @@ end
             UnitBindings(countryType, stateType);
             EconomyBindings(countryType, stateType);
             ResourceBindings(countryType, stateType);
+            NameBindings(countryType, stateType);
             DoctrineBindings(countryType);
             StateBindings(stateType);
             variables.Clear(); tempVariables.Clear();

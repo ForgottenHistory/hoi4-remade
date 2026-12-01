@@ -1,4 +1,3 @@
-using Core.Localization;
 using Map.Rendering;
 using Map.Rendering.Labels;
 using UnityEngine;
@@ -7,7 +6,7 @@ namespace Hoi4.Map
 {
     /// <summary>
     /// GAME: HOI4 states as the engine's region labels (state names on the map, like HOI4's construction map mode).
-    /// Region = state id (Hoi4Regions, from map/hoi4_regions.json5), text = the localised STATE_n name. Shown while
+    /// Region = state id (Hoi4Regions, from map/hoi4_regions.json5), text = the state's name (Hoi4Names). Shown while
     /// the construction screen places a building (MapRegionLabels.Shown); they fade in at the zoom where unit
     /// counters appear (regionLabels in the visual style).
     /// </summary>
@@ -27,11 +26,6 @@ namespace Hoi4.Map
             return state > 0 && state <= ushort.MaxValue ? (ushort)state : (ushort)0;
         }
 
-        public string GetRegionText(ushort region)
-        {
-            string key = $"STATE_{region}";
-            string name = LocalizationManager.IsInitialized ? LocalizationManager.Get(key) : null;
-            return string.IsNullOrEmpty(name) || name == key ? null : name;
-        }
+        public string GetRegionText(ushort region) => Hoi4Names.State(region);   // a script's name if it gave one
     }
 }

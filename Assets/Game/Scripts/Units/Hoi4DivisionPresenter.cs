@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Core.Localization;
 using Hoi4.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -305,9 +304,7 @@ namespace Hoi4.Units
 
         static string ProvinceName(ushort province)
         {
-            string key = $"PROV{province}";
-            string name = LocalizationManager.Get(key);
-            return string.IsNullOrEmpty(name) || name == key ? $"province {province}" : name;
+            return Hoi4.Map.Hoi4Names.Province(province) ?? $"province {province}";
         }
     }
 }

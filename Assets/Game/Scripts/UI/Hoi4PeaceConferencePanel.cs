@@ -150,17 +150,10 @@ namespace Hoi4.UI
         static string CapitalName(string tag)
         {
             ushort capital = Hoi4Regions.Capital(tag);
-            string key = $"PROV{capital}";
-            string name = LocalizationManager.Get(key);
-            return string.IsNullOrEmpty(name) || name == key ? StateName(Hoi4Regions.State(capital)) : name;
+            return Hoi4Names.Province(capital) ?? StateName(Hoi4Regions.State(capital));
         }
 
-        static string StateName(int state)
-        {
-            string key = $"STATE_{state}";
-            string name = LocalizationManager.Get(key);
-            return string.IsNullOrEmpty(name) || name == key ? $"State {state}" : name;
-        }
+        static string StateName(int state) => Hoi4Names.State(state) ?? $"State {state}";
 
         void Open(Hoi4PeaceConference c)
         {

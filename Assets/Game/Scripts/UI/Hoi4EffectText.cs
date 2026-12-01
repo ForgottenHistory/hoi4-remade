@@ -329,6 +329,22 @@ namespace Hoi4.UI
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_BUILD_RAILWAY"), ("LEVEL", Num(a[0])),
                         ("FROM", Hoi4StatePresenter.StateName(from)), ("TO", Hoi4StatePresenter.StateName(to)));
                 }
+                // renames: the new name is a localisation key or the name itself (Hoi4Names); the old one as it is now
+                case "set_state_name":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_STATE_NAME"), ("NAME", Hoi4.Map.Hoi4Names.Text((string)a[0])));
+                case "reset_state_name":
+                    return Hoi4Text.Get("EFFECT_RESET_STATE_NAME");
+                case "set_province_name":
+                {
+                    ushort p = (ushort)(int)a[0];
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_PROVINCE_NAME"),
+                        ("OLDNAME", Hoi4.Map.Hoi4Names.Province(p) ?? $"Province {p}"), ("NAME", Hoi4.Map.Hoi4Names.Text((string)a[1])));
+                }
+                case "reset_province_name":
+                {
+                    ushort p = (ushort)(int)a[0];
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_RESET_PROVINCE_NAME"), ("NAME", Hoi4.Map.Hoi4Names.Province(p) ?? $"Province {p}"));
+                }
                 case "add_resource":
                 {
                     string r = (string)a[0];
