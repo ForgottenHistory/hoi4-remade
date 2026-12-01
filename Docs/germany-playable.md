@@ -96,8 +96,9 @@ The order follows what unblocks the most focuses: the shared machinery first, th
 - [x] Effects: `add_country_leader_trait`, `retire_character`, `promote_character`, `kill_country_leader`,
       `create_country_leader`, `add_country_leader_role`, `add_advisor_role`, `activate_advisor`, `add_trait`,
       `swap_country_leader_traits`, `set_nationality`, with HOI4's effect texts.
-- [ ] `random_character`, `promote_leader` (a general to field marshal), scientists (`random_scientist`,
-      `has_scientist_level`).
+- [x] `promote_leader` (a general to field marshal: the commander picker's promotion), `is_field_marshal` seeing
+      promotions.
+- [ ] `random_character`, scientists (`random_scientist`, `has_scientist_level`).
 - [ ] The political screen: hiring and firing advisors (cost, `allowed`, `visible`, `available`), the leader's
       portrait and traits from the character.
 

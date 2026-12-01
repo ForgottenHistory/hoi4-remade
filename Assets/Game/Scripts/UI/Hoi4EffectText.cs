@@ -301,6 +301,8 @@ namespace Hoi4.UI
                 case "remove_advisor_role":
                     return TrimBreak(Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_ADVISOR_ROLE"),
                         ("NAME", Hoi4Script.CharacterName((string)a[0])), ("TYPE", Hoi4Characters.SlotName((string)a[1]))));
+                case "promote_leader":
+                    return Hoi4Text.Yellow(Hoi4Script.CharacterName((string)a[0])) + ": " + Hoi4Text.Get("EFFECT_PROMOTE_LEADER");
                 case "set_nationality":
                     return Hoi4Text.Yellow(Hoi4Script.CharacterName((string)a[0])) + ": "
                            + Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_LEADER_NATIONALITY"), ("COUNTRYDEF", CountryName((ushort)(int)a[1])));

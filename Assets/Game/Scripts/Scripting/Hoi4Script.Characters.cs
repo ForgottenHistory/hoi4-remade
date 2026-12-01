@@ -3,6 +3,7 @@ using Core.Characters;
 using Hoi4.Characters;
 using Hoi4.Modifiers;
 using Hoi4.UI;
+using Hoi4.Units;
 using Scripting;
 
 namespace Hoi4.Scripts
@@ -154,7 +155,16 @@ namespace Hoi4.Scripts
             character.SetMethod("is_character", (ref ScriptCall call) => call.Return(Self(ref call) != 0 && Self(ref call) == CharacterArg(call[1])));
             character.SetMethod("has_trait", (ref ScriptCall call) => call.Return(Hoi4Characters.HasTrait(Self(ref call), call.String(1))));
             character.SetMethod("has_id", (ref ScriptCall call) => call.Return(Hoi4Characters.HasLeaderId(Self(ref call), (int)call.Number(1, -2))));
-            character.SetMethod("is_field_marshal", (ref ScriptCall call) => call.Return(Hoi4Characters.HasRole(Self(ref call), "field_marshal") == call.Bool(1)));
+            character.SetMethod("is_field_marshal", (ref ScriptCall call) => call.Return(IsFieldMarshal(Self(ref call)) == call.Bool(1)));
+            // a general to field marshal: the commander picker's promotion (Hoi4Armies.Promote, Recently Promoted)
+            character.SetMethod("promote_leader", (ref ScriptCall call) =>
+            {
+                int id = Self(ref call);
+                if (DescribedOnCharacter(ref call, id, "promote_leader", Hoi4Characters.Key(id) ?? "")) return;
+                ushort owner = Hoi4Characters.CountryOf(id);
+                if (owner == 0 || IsFieldMarshal(id) || Hoi4Commanders.Get(owner, Hoi4Characters.Key(id)) == null) return;
+                Hoi4Armies.Instance?.Promote(owner, Hoi4Characters.Key(id), gameState.Time.CurrentTick);
+            });
             character.SetMethod("is_corps_commander", (ref ScriptCall call) => call.Return(Hoi4Characters.HasRole(Self(ref call), "corps_commander") == call.Bool(1)));
             character.SetMethod("has_character_flag", (ref ScriptCall call) =>
             {
@@ -284,6 +294,15 @@ namespace Hoi4.Scripts
             if (v.Kind == ScriptValueKind.Object && v.Object<CharacterScope>() is CharacterScope ch) return Hoi4Characters.Find(ch.Name);
             if (v.Kind == ScriptValueKind.Table) return CharacterArg(v.Table["character"]);
             return Hoi4Characters.Find(v.String);
+        }
+
+        // a field marshal from the start, or promoted since (Hoi4Armies)
+        static bool IsFieldMarshal(int id)
+        {
+            ushort owner = Hoi4Characters.CountryOf(id);
+            var c = owner == 0 ? null : Hoi4Commanders.Get(owner, Hoi4Characters.Key(id));
+            if (c == null) return Hoi4Characters.HasRole(id, "field_marshal");
+            return Hoi4Armies.Instance != null ? Hoi4Armies.Instance.IsFieldMarshal(owner, c) : c.FieldMarshal;
         }
 
         static int Self(ref ScriptCall call) => call.Self<CharacterScope>() is CharacterScope ch ? Hoi4Characters.Find(ch.Name) : 0;
