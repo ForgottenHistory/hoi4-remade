@@ -341,14 +341,6 @@ namespace Hoi4.Scripts
             t.SetMethod("event_option_tooltip", (ref ScriptCall call) => call.Return(true));
             t.SetMethod("mark_focus_tree_layout_dirty", (ref ScriptCall call) => call.Return(true));
             // tooltip only: lists an idea in a description, does nothing
-            // characters are not in the game yet: retiring one is listed (HOI4's tooltip) and reported, nothing happens
-            t.SetMethod("retire_character", (ref ScriptCall call) =>
-            {
-                string who = call[1].Kind == ScriptValueKind.Object && call[1].Object<CharacterScope>() is CharacterScope ch ? ch.Name
-                    : call[1].Kind == ScriptValueKind.Table ? call.Table(1).String("character") : call.String(1);
-                if (DescribedOnCountry(ref call, "retire_character", who)) return;
-                if (!Silent) call.Engine.ReportUnsupported("country", "retire_character");
-            });
             t.SetMethod("show_ideas_tooltip", (ref ScriptCall call) => DescribedOnCountry(ref call, "show_idea", call.String(1)));
             t.SetMethod("add_research_slot", (ref ScriptCall call) =>
             {

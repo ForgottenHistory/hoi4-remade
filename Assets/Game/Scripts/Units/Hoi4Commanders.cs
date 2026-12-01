@@ -52,7 +52,12 @@ namespace Hoi4.Units
         /// characters, e.g. August von Mackensen only while Germany is neutral). True while the scripts aren't loaded.</summary>
         public static bool Visible(ushort country, Hoi4Commander c)
         {
-            if (c == null || !c.HasVisible) return true;
+            if (c == null) return true;
+            // a character retired, killed or gone to another country (Hoi4Characters) is not there
+            int ch = Hoi4.Characters.Hoi4Characters.Find(c.Id);
+            if (ch != 0 && (!Hoi4.Characters.Hoi4Characters.System.IsAlive(ch) || Hoi4.Characters.Hoi4Characters.CountryOf(ch) != country))
+                return false;
+            if (!c.HasVisible) return true;
             LoadScripts();
             if (visible == null) return true;
             var gs = Engine.ArchonEngine.Instance?.GameState;

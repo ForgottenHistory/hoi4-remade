@@ -182,6 +182,8 @@ namespace Hoi4.Modifiers
         /// <summary>The country's leader: the one it has under the ruling ideology (null: none known).</summary>
         public static string Leader(ushort country)
         {
+            int leader = Hoi4.Characters.Hoi4Characters.Leader(country);
+            if (leader != 0) return Hoi4.Characters.Hoi4Characters.Name(leader);
             var c = Of(country);
             return c.Leader[c.Ruling];
         }
@@ -234,6 +236,7 @@ namespace Hoi4.Modifiers
             if (c.Ruling == i) return;
             c.Ruling = i;
             Core.Recording.SessionRecorder.Note("politics", "government", country, 0, 0, 0, ideology);
+            Hoi4.Characters.Hoi4Characters.RulingChanged(country);    // the new party's leader takes over
         }
 
         /// <summary>Move an ideology's popularity by amount (a share: 0.1 = ten points), within 0..1. The others

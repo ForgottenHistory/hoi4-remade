@@ -203,6 +203,23 @@ namespace Hoi4.UI
                     string key = $"TRIGGER_{not}_IDEA_{(Hoi4Modifiers.IdeaCategory(idea) ?? "").ToUpperInvariant()}";
                     return Hoi4Text.Format(Get(Has(key) ? key : $"TRIGGER_{not}_IDEA_FALLBACK"), ("IDEA", Hoi4Modifiers.IdeaName(idea)));
                 }
+                case "has_country_leader":
+                {
+                    var tv = v.Table;
+                    if (!tv.IsValid) break;
+                    string who = tv.Has("character") ? Hoi4Script.CharacterName(tv.String("character")) : tv.String("name") ?? "";
+                    if (tv.Bool("ruling_only", true))
+                        return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_RULING_COUNTRY_LEADER" : "TRIGGER_HAS_RULING_COUNTRY_LEADER"), ("NAME", who));
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_COUNTRY_LEADER" : "TRIGGER_HAS_COUNTRY_LEADER"),
+                        ("NAME", who), ("COUNTRY", Hoi4Politics.CountryName(country)));
+                }
+                case "has_country_leader_with_trait":
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_COUNTRY_LEADER_WITH_TRAIT" : "TRIGGER_HAS_COUNTRY_LEADER_WITH_TRAIT"),
+                        ("NAME", Hoi4.Characters.Hoi4Characters.Name(Hoi4.Characters.Hoi4Characters.Leader(country))),
+                        ("TRAIT", Hoi4.Characters.Hoi4Characters.TraitName(v.String)));
+                case "has_trait":
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_TRAIT" : "TRIGGER_HAS_TRAIT"),
+                        ("NAME", Hoi4.Characters.Hoi4Characters.TraitName(v.String)));
                 case "has_completed_focus":
                     return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_COMPLETED_FOCUS" : "TRIGGER_HAS_COMPLETED_FOCUS"),
                         ("FOCUS", Hoi4FocusPanel.Instance?.FocusName(country, v.String) ?? v.String));

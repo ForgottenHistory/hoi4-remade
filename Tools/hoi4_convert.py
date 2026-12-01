@@ -565,6 +565,8 @@ def convert(hoi4: Path, out: Path):
     write_dynamic_modifiers(hoi4, out)
     write_modifier_text(hoi4, out, loc)
     write_politics(hoi4, out, tags, loc)
+    from hoi4_characters import write_characters
+    write_characters(hoi4, out, tags, loc)  # every character, roles, leader traits, who each country starts with
     from hoi4_diplomacy import write_diplomacy
     write_diplomacy(hoi4, out, tags, loc)   # factions, subjects, pacts and the rules (Docs/diplomacy.md)
     write_cosmetic(hoi4, out, loc)          # cosmetic tags: names, colours (Hoi4Cosmetic)
@@ -2294,14 +2296,23 @@ def write_modifier_text(hoi4: Path, out: Path, loc):
     # documented keys with their decimals; a templated one (production_speed_<Building>_factor) stands for every
     # key of its shape that the localisation names
     names = {k.lower()[len("modifier_"):]: k for k in loc if k.lower().startswith("modifier_")}
-    keys = []
-    for m in re.finditer(r"^## ([\w<>]+)\s*\n\s*\n\* Number with (\d+) decimal", doc, re.M):
-        head, decimals = m.group(1), m.group(2)
-        if "<" in head:
+    keys, templated = [], []
+    # the old heading form (## production_speed_<Building>_factor), and the anchored one with a description
+    # (##  <span id="_acceptance"></span><Ideology>_acceptance): of the anchored, only <Ideology> templates (the
+    # four ideologies); the others (<ModifierStat>_factor) would claim every key of their shape
+    for m in re.finditer(r"^##\s+(<span[^>]*></span>)?([\w<>]+)\s*\n\s*\n(?:\* \*\*Description\*\*:[^\n]*\n)?"
+                         r"\* Number with (\d+) decimal", doc, re.M):
+        anchored, head, decimals = m.group(1), m.group(2), m.group(3)
+        if anchored:
+            if head.startswith("<Ideology>"):
+                templated += [(i + head[len("<Ideology>"):], decimals) for i in IDEOLOGIES]
+        elif "<" in head:
             shape = re.compile(re.sub(r"<\w+>", r"\\w+", head) + "$")
-            keys += [(k, decimals) for k in sorted(set(names) | {k[:-3] for k in loc if k.endswith("_tt")}) if shape.match(k)]
+            templated += [(k, decimals) for k in sorted(set(names) | {k[:-3] for k in loc if k.endswith("_tt")})
+                          if shape.match(k)]
         else:
             keys.append((head, decimals))
+    keys += templated     # a key documented on its own keeps its own decimals
     # and the ones only the localisation names (production_speed_arms_factory_factor is not documented)
     documented = {k for k, _ in keys}
     keys += [(k, "1") for k in sorted(names) if k not in documented and re.fullmatch(r"[a-z0-9_]+", k)]
@@ -2311,7 +2322,7 @@ def write_modifier_text(hoi4: Path, out: Path, loc):
         tt_text = loc.get(key + "_tt", "")
         ref = re.search(r"\$(MODIFIER_\w+|modifier_\w+)\$", tt_text)
         name = (loc.get("MODIFIER_" + key.upper()) or loc.get("modifier_" + key) or (loc.get(ref.group(1)) if ref else None)
-                or (loc[names[key]] if key in names else None))
+                or (loc[names[key]] if key in names else None) or loc.get(key))
         tt = re.search(r"\$RIGHT\|([^$]*)\$", tt_text)
         if tt:
             fmt = tt.group(1)
@@ -3146,25 +3157,8 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
     # advisors: HOI4 hires a character's advisor role as an idea (its idea_token, in the advisor's slot), named after
     # the character; scripts name them (show_ideas_tooltip = hjalmar_schacht). Their traits come with the characters.
     advisors = 0
-    character_names = {}   # every character's id -> name (common/hoi4_characters.json5)
-    trait_mods = {}     # common/country_leader: each trait's numeric keys (an advisor's idea grants its traits')
-    for f in sorted((hoi4 / "common" / "country_leader").glob("*.txt")):
-        for k, _, block in parse_pdx(read_text(f)):
-            if k != "leader_traits" or not isinstance(block, list):
-                continue
-            for tname, _, t in block:
-                if not isinstance(t, list):
-                    continue
-                mods = {}
-                for mk, _, mv in t:
-                    body = mv if mk == "modifier" and isinstance(mv, list) else [(mk, None, mv)]
-                    for bk, _, bv in body:
-                        if isinstance(bk, str) and bk not in ("sprite", "random", "cost", "type") and isinstance(bv, str):
-                            try:
-                                mods[bk] = mods.get(bk, 0.0) + float(bv)
-                            except ValueError:
-                                pass
-                trait_mods[tname] = mods
+    from hoi4_characters import load_traits    # common/country_leader, its @variables filled in
+    trait_mods = {n: t["modifiers"] for n, t in load_traits(hoi4).items()}   # an advisor's idea grants its traits'
     for f in sorted((hoi4 / "common" / "characters").glob("*.txt")):
         for k, _, block in parse_pdx(read_text(f)):
             if k != "characters" or not isinstance(block, list):
@@ -3173,7 +3167,6 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
                 if not isinstance(ch, list):
                     continue
                 name = get(ch, "name") or cid
-                character_names[cid] = loc_refs(loc.get(name, name), loc)
                 for rk, _, role in ch:
                     token = get(role, "idea_token") if rk == "advisor" and isinstance(role, list) else None
                     if isinstance(token, str) and token not in kept:
@@ -3190,11 +3183,7 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
     (out / "common" / "hoi4_ideas.json5").write_text(
         "// Generated by hoi4_convert.py from common/ideas: the ideas countries start with, every law, and the ideas focus scripts name\n"
         + json.dumps(kept, indent=1) + "\n", encoding="utf-8")
-    (out / "common" / "hoi4_characters.json5").write_text(
-        "// Generated by hoi4_convert.py from common/characters: each character's name (the game has no characters yet)\n"
-        + json.dumps(dict(sorted(character_names.items())), indent=0, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Country economy: {len(lines) - 3} countries, {len(kept) - advisors} ideas and laws, {advisors} advisors, "
-          f"{len(character_names)} characters")
+    print(f"Country economy: {len(lines) - 3} countries, {len(kept) - advisors} ideas and laws, {advisors} advisors")
 
 
 # Keys of a technology block that are not modifiers (scalars) or unit bonuses (blocks)
@@ -4344,6 +4333,11 @@ HOI4_TEXT_KEYS = (
     "EFFECT_ADD_STATE_CLAIM", "EFFECT_REMOVE_STATE_CLAIM", "EFFECT_ADD_STATE_CORE", "EFFECT_REMOVE_STATE_CORE",
     "EFFECT_TRANSFER_STATE", "EFFECT_TRANSFER_STATE_TO", "EFFECT_ADD_CLAIM_BY", "EFFECT_REMOVE_CLAIM_BY",
     "EFFECT_ADD_CORE_OF", "EFFECT_REMOVE_CORE_OF",
+    "EFFECT_RECRUIT_CHARACTER", "EFFECT_PROMOTE_CHARACTER", "EFFECT_KILL_COUNTRY_LEADER", "EFFECT_RETIRE_COUNTRY_LEADER",
+    "EFFECT_ADD_COUNTRY_LEADER_ROLE", "EFFECT_ADD_COUNTRY_LEADER_ROLE_PROMOTE", "EFFECT_REMOVE_COUNTRY_LEADER_ROLE",
+    "EFFECT_ADD_COUNTRY_LEADER_TRAIT", "EFFECT_REMOVE_COUNTRY_LEADER_TRAIT", "EFFECT_ADD_TRAIT", "EFFECT_REMOVE_TRAIT",
+    "EFFECT_SWAP_RULER_TRAITS_REPLACE", "EFFECT_ASSIGN_ADVISOR", "EFFECT_DEACTIVATE_ADVISOR", "EFFECT_ADD_ADVISOR_ROLE",
+    "EFFECT_ADD_ADVISOR_ROLE_APPOINT", "EFFECT_REMOVE_ADVISOR_ROLE", "EFFECT_SET_LEADER_NATIONALITY",
     "START_FOCUS", "FOCUS_REWARD", "FOCUS_MESSAGE_UNLOCKED_TITLE", "BUTTON_DETAILS", "BUTTON_OK",
     "CLICK_TO_ASSIGN", "rank3", "rank4", "ARMY_GROUP_NAME_GENERIC",
     "ARMY_LIST_CLICK_SELECT_DIVISION", "ARMY_LIST_RIGHT_CLICK_PAN", "ARMY_LIST_DOUBLE_CLICK_TEMPLATE",

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using Hoi4.Characters;
 using Hoi4.Modifiers;
 using Hoi4.Scripts;
 
@@ -121,6 +122,54 @@ namespace Hoi4.UI
 
         static double Num(object o) => o is double d ? d : o is int i ? i : 0;
 
+        // a trait's modifiers (common/country_leader) for modifier lines
+        static List<(string key, double value)> TraitModifierList(string trait)
+        {
+            var list = new List<(string, double)>();
+            foreach (var kv in Hoi4Characters.TraitModifiers(trait)) list.Add((kv.Key, kv.Value));
+            list.Sort((p, q) => string.CompareOrdinal(p.Item1, q.Item1));
+            return list;
+        }
+
+        // a trait's modifiers under the line that names it, one a line
+        static string TraitLines(string trait)
+        {
+            string lines = Hoi4ModifierText.Lines(TraitModifierList(trait), "\\n");
+            return lines.Length == 0 ? "" : "\\n" + lines;
+        }
+
+        // what swapping one trait for another changes: the difference of their modifiers
+        static string SwapLines(string remove, string add)
+        {
+            var sum = new SortedDictionary<string, double>(System.StringComparer.Ordinal);
+            foreach (var kv in Hoi4Characters.TraitModifiers(add)) sum[kv.Key] = kv.Value;
+            foreach (var kv in Hoi4Characters.TraitModifiers(remove)) sum[kv.Key] = (sum.TryGetValue(kv.Key, out double v) ? v : 0) - kv.Value;
+            var list = new List<(string, double)>();
+            foreach (var kv in sum) if (System.Math.Abs(kv.Value) > 1e-9) list.Add((kv.Key, kv.Value));
+            string lines = Hoi4ModifierText.Lines(list, "\\n");
+            return lines.Length == 0 ? "" : "\\n" + lines;
+        }
+
+        // what an advisor grants: their idea's modifiers, else (a role a script made, its idea unknown) their traits'
+        static string AdvisorLines(string idea, string[] traits)
+        {
+            var mods = Hoi4Modifiers.IdeaModifiers(idea);
+            if (mods.Count > 0) return Hoi4ModifierText.Lines(mods, "\\n");
+            var sum = new SortedDictionary<string, double>(System.StringComparer.Ordinal);
+            foreach (string t in traits ?? System.Array.Empty<string>())
+                foreach (var kv in Hoi4Characters.TraitModifiers(t)) sum[kv.Key] = (sum.TryGetValue(kv.Key, out double v) ? v : 0) + kv.Value;
+            var list = new List<(string, double)>();
+            foreach (var kv in sum) list.Add((kv.Key, kv.Value));
+            return Hoi4ModifierText.Lines(list, "\\n");
+        }
+
+        // a template's closing line break (HOI4's character texts end in one)
+        static string TrimBreak(string t)
+        {
+            while (t.EndsWith("\\n")) t = t.Substring(0, t.Length - 2);
+            return t;
+        }
+
         /// <summary>One effect as HOI4's template words it (markup kept); null for one not listed.</summary>
         static string Line(EffectDescription.Entry x, ushort root, System.Func<string, string> focusName)
         {
@@ -197,6 +246,64 @@ namespace Hoi4.UI
                 case "retire_character":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_RETIRE_CHARACTER"),
                         ("NAME", Hoi4Script.CharacterName((string)a[0])), ("COUNTRY", CountryName(country)));
+                case "recruit_character":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_RECRUIT_CHARACTER"), ("NAME", Hoi4Script.CharacterName((string)a[0])));
+                case "promote_character":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_PROMOTE_CHARACTER"), ("NAME", Hoi4Text.Yellow(Hoi4Script.CharacterName((string)a[0]))));
+                case "kill_country_leader":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_KILL_COUNTRY_LEADER"), ("NAME", Hoi4Script.CharacterName((string)a[0])));
+                case "retire_country_leader":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_RETIRE_COUNTRY_LEADER"), ("NAME", Hoi4Script.CharacterName((string)a[0])));
+                case "create_country_leader":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_COUNTRY_LEADER_ROLE_PROMOTE"),
+                        ("NAME", (string)a[0]), ("IDEOLOGY", Hoi4Characters.IdeologyName((string)a[1])));
+                case "add_country_leader_role":
+                    return Hoi4Text.Format(Hoi4Text.Get((bool)a[2] ? "EFFECT_ADD_COUNTRY_LEADER_ROLE_PROMOTE" : "EFFECT_ADD_COUNTRY_LEADER_ROLE"),
+                        ("NAME", Hoi4Script.CharacterName((string)a[0])), ("IDEOLOGY", Hoi4Characters.IdeologyName((string)a[1])));
+                case "remove_country_leader_role":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_COUNTRY_LEADER_ROLE"),
+                        ("NAME", Hoi4Script.CharacterName((string)a[0])), ("IDEOLOGY", Hoi4Characters.IdeologyName((string)a[1])));
+                case "add_country_leader_trait":
+                case "remove_country_leader_trait":
+                {
+                    string key = x.Effect == "add_country_leader_trait" ? "EFFECT_ADD_COUNTRY_LEADER_TRAIT" : "EFFECT_REMOVE_COUNTRY_LEADER_TRAIT";
+                    return Hoi4Text.Format(Hoi4Text.Get(key), ("LEADER", Hoi4Script.CharacterName((string)a[0])),
+                        ("TRAIT", Hoi4Text.Yellow(Hoi4Characters.TraitName((string)a[1])))) + TraitLines((string)a[1]);
+                }
+                case "add_trait":
+                case "remove_trait":
+                {
+                    string key = x.Effect == "add_trait" ? "EFFECT_ADD_TRAIT" : "EFFECT_REMOVE_TRAIT";
+                    string mods = Hoi4ModifierText.Lines(TraitModifierList((string)a[1]), "\\n");
+                    return TrimBreak(Hoi4Text.Format(Hoi4Text.Get(key), ("NAME", Hoi4Script.CharacterName((string)a[0])),
+                        ("TRAITNAME", Hoi4Characters.TraitName((string)a[1])), ("TRAITMODIFIER", mods)));
+                }
+                case "swap_country_leader_traits":
+                    return TrimBreak(Hoi4Text.Format(Hoi4Text.Get("EFFECT_SWAP_RULER_TRAITS_REPLACE"),
+                        ("LEADER", Hoi4Script.CharacterName((string)a[0])), ("REMOVE", Hoi4Characters.TraitName((string)a[1])),
+                        ("ADD", Hoi4Characters.TraitName((string)a[2])))) + SwapLines((string)a[1], (string)a[2]);
+                case "activate_advisor":
+                case "deactivate_advisor":
+                {
+                    int id = Hoi4Characters.Find((string)a[0]);
+                    string idea = null;
+                    foreach (var role in Hoi4Characters.Advisors(id)) { idea = role.Token; break; }
+                    string key = x.Effect == "activate_advisor" ? "EFFECT_ASSIGN_ADVISOR" : "EFFECT_DEACTIVATE_ADVISOR";
+                    return TrimBreak(Hoi4Text.Format(Hoi4Text.Get(key), ("NAME", Hoi4Script.CharacterName((string)a[0])),
+                        ("DESC", Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(idea), "\\n"))));
+                }
+                case "add_advisor_role":
+                {
+                    string key = (bool)a[2] ? "EFFECT_ADD_ADVISOR_ROLE_APPOINT" : "EFFECT_ADD_ADVISOR_ROLE";
+                    return TrimBreak(Hoi4Text.Format(Hoi4Text.Get(key), ("NAME", Hoi4Script.CharacterName((string)a[0])),
+                        ("TYPE", Hoi4Characters.SlotName((string)a[1])), ("DESC", AdvisorLines((string)a[3], (string[])a[4]))));
+                }
+                case "remove_advisor_role":
+                    return TrimBreak(Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_ADVISOR_ROLE"),
+                        ("NAME", Hoi4Script.CharacterName((string)a[0])), ("TYPE", Hoi4Characters.SlotName((string)a[1]))));
+                case "set_nationality":
+                    return Hoi4Text.Yellow(Hoi4Script.CharacterName((string)a[0])) + ": "
+                           + Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_LEADER_NATIONALITY"), ("COUNTRYDEF", CountryName((ushort)(int)a[1])));
                 case "remove_idea":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_IDEA"), ("NAME", Hoi4Text.Yellow(Hoi4Modifiers.IdeaName((string)a[0]))));
                 case "swap_idea":

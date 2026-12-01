@@ -116,25 +116,8 @@ end
         static ScriptType countryType, stateType, characterType;
         static readonly Dictionary<string, CharacterScope> characters = new Dictionary<string, CharacterScope>();
 
-        static Dictionary<string, string> characterNames;
-
-        /// <summary>A character's name (common/hoi4_characters.json5), its id when unknown.</summary>
-        public static string CharacterName(string id)
-        {
-            if (id == null) return "";
-            if (characterNames == null)
-            {
-                characterNames = new Dictionary<string, string>();
-                if (Core.Modding.DataFileResolver.IsInitialized)
-                {
-                    string path = Core.Modding.DataFileResolver.Resolve("common/hoi4_characters.json5");
-                    if (System.IO.File.Exists(path))
-                        foreach (var p in Core.Loaders.Json5Loader.LoadJson5File(path).Properties())
-                            characterNames[p.Name] = (string)p.Value;
-                }
-            }
-            return characterNames.TryGetValue(id, out string name) ? name : id;
-        }
+        /// <summary>A character's name (Hoi4Characters), its id when unknown.</summary>
+        public static string CharacterName(string id) => Hoi4.Characters.Hoi4Characters.NameOf(id);
 
         /// <summary>The character with that id (one object each, made when a script first names it).</summary>
         public static CharacterScope Character(string name)
@@ -183,7 +166,6 @@ end
             gameState = null;
             countryType = stateType = characterType = null;
             characters.Clear();
-            characterNames = null;
             countries.Clear(); countriesByTag.Clear(); states.Clear(); flags.Clear(); globalFlags.Clear();
             variables.Clear(); tempVariables.Clear();
             homeArea.Clear(); homeAreaAt = -1;
@@ -278,6 +260,7 @@ end
             CountryBindings(countryType);
             DiplomacyBindings(countryType);
             DynamicModifierBindings(countryType);
+            CharacterBindings(countryType, characterType);
             StateBindings(stateType);
             variables.Clear(); tempVariables.Clear();
             VariableBindings(countryType);

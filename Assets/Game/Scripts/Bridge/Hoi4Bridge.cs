@@ -59,6 +59,7 @@ namespace Hoi4.Bridge
                 if (w.Length == 0) { r.Fail("modifier [@TAG] KEY"); return; }
                 r.Reply($"{Tag(c)} {w[0]} = {Hoi4Modifiers.Sum(c, w[0]).ToDouble().ToString("0.####", CultureInfo.InvariantCulture)}");
             });
+            DebugBridge.Register("character", "KEY | @TAG: a character (country, status, roles, traits, flags), or a country's leader and hired advisors", Character);
             DebugBridge.Register("missing", "[N]: script calls the game lacks, as reported so far", r =>
             {
                 int n = r.Words.Length > 0 && int.TryParse(r.Words[0], out int k) ? k : 50;
@@ -227,6 +228,52 @@ namespace Hoi4.Bridge
                     + $"owner: {string.Join(", ", owners)}; controller: {string.Join(", ", controllers)}\n"
                     + $"cores: {(info.Cores.Count == 0 ? "-" : string.Join(", ", info.Cores))}; claims: {(claims.Count == 0 ? "-" : string.Join(", ", claims))}\n"
                     + $"continent: {info.Continent}; category: {info.Category}");
+        }
+
+        static void Character(DebugBridge.Request r)
+        {
+            var cs = Hoi4.Characters.Hoi4Characters.System;
+            if (cs == null) { r.Fail("no characters loaded"); return; }
+            if (r.Words.Length == 0 || r.Words[0].StartsWith("@"))
+            {
+                ushort c = Who(r, out _);
+                var sb = new StringBuilder();
+                int leader = Hoi4.Characters.Hoi4Characters.Leader(c);
+                sb.Append(Tag(c)).Append(" leader: ").Append(leader == 0 ? "-" : Describe(cs, leader)).Append('\n');
+                int recruited = 0;
+                foreach (int id in cs.Of(c))
+                {
+                    if (!cs.IsAlive(id)) continue;
+                    recruited++;
+                    if (Hoi4.Characters.Hoi4Characters.IsHired(id)) sb.Append("advisor: ").Append(Describe(cs, id)).Append('\n');
+                }
+                sb.Append(recruited).Append(" characters in play");
+                r.Reply(sb.ToString());
+                return;
+            }
+            int ch = cs.Find(r.Words[0]);
+            if (ch == 0) { r.Fail($"no character {r.Words[0]}"); return; }
+            r.Reply(Describe(cs, ch));
+        }
+
+        static string Describe(Core.Characters.CharacterSystem cs, int id)
+        {
+            var sb = new StringBuilder();
+            sb.Append(Hoi4.Characters.Hoi4Characters.Name(id)).Append(" (").Append(cs.Key(id)).Append("), ")
+              .Append(Tag(cs.Country(id))).Append(", ").Append(cs.Status(id).ToString().ToLowerInvariant());
+            var roles = new List<string>();
+            foreach (var (role, active) in cs.Roles(id))
+            {
+                string name = cs.Name(role);
+                if (role == Hoi4.Characters.Hoi4Characters.LeaderRoleId && Hoi4.Characters.Hoi4Characters.LeaderRoleOf(id) is var lr && lr != null)
+                    name += " (" + lr.Ideology + ")";
+                roles.Add(active ? name + " [active]" : name);
+            }
+            sb.Append("; roles: ").Append(roles.Count == 0 ? "-" : string.Join(", ", roles));
+            var traits = new List<string>();
+            foreach (var (role, trait) in cs.Traits(id)) traits.Add(role == 0 ? cs.Name(trait) : $"{cs.Name(trait)} ({cs.Name(role)})");
+            sb.Append("; traits: ").Append(traits.Count == 0 ? "-" : string.Join(", ", traits));
+            return sb.ToString();
         }
 
         // ---- helpers -----------------------------------------------------------------------------------------

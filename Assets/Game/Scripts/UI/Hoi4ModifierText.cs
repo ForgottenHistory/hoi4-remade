@@ -13,6 +13,8 @@ namespace Hoi4.UI
     {
         const string File = "common/hoi4_modifier_text.json5";
         static Dictionary<string, (string name, string format)> texts;
+        static readonly System.Text.RegularExpressions.Regex PercentKey =
+            new System.Text.RegularExpressions.Regex("_factor|_speed|_chance|_efficiency|_bonus|_mult|_reduction|_modifier$");
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() => texts = null;
@@ -22,8 +24,9 @@ namespace Hoi4.UI
         {
             Load();
             texts.TryGetValue(key, out var t);
-            string name = t.name ?? key.Replace('_', ' ');
-            string format = t.format ?? "+=%1";
+            string name = t.name ?? char.ToUpperInvariant(key[0]) + key.Substring(1).Replace('_', ' ');
+            // a key without a text: a percentage when its name says so (as the converter guesses), else a number
+            string format = t.format ?? (PercentKey.IsMatch(key) ? "+=%1" : "+=1");
             return name + ": " + Hoi4Text.Format("$V|" + format + "$", ("V", value));
         }
 
@@ -32,7 +35,8 @@ namespace Hoi4.UI
         {
             var parts = new List<string>();
             if (modifiers != null)
-                foreach (var (key, value) in modifiers) parts.Add(Line(key, value));
+                foreach (var (key, value) in modifiers)
+                    if (System.Math.Abs(value) > 1e-9) parts.Add(Line(key, value));   // HOI4 doesn't list a zero
             return string.Join(separator, parts);
         }
 

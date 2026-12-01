@@ -21,6 +21,7 @@ neither. In play, the newest GER recording's `script` / `missing` notes are the 
 | 2026-11-30 (start) | 137 / 439 (31%) | 147 | 252 |
 | 2026-11-30 (phase 1: variables, scripted effects and triggers, tooltip-only calls; the audit now also counts the gaps inside scripted effects) | 162 / 439 (37%) | 89 | 243 |
 | 2026-12-01 (claims, cores, transfer_state, the cheap triggers, quiet add_ai_strategy; translator: else_if chains, ELSE_IF) | 252 / 439 (57%) | 39 | 165 |
+| 2026-12-01 (characters: the engine's CharacterSystem, leaders, advisors, traits, roles, character flags) | 275 / 439 (63%) | 26 | 148 |
 
 ## Plan
 
@@ -85,10 +86,20 @@ The order follows what unblocks the most focuses: the shared machinery first, th
 - [ ] Effects: `add_manpower`, `add_command_power`, `add_to_tech_sharing_group`, `add_faction_goal`.
 
 ### 3. Characters
-- [ ] Character scopes and triggers: `has_character`, `is_character`, `has_country_leader`, `is_country_leader`,
-      `has_trait`, `has_country_leader_with_trait`.
-- [ ] Effects: `add_country_leader_trait`, `random_character`, `retire_character`, `promote_leader`, scientists
-      (`random_scientist`, `has_scientist_level`).
+- [x] A character system: the engine's `CharacterSystem` (Archon `Docs/Engine/character-system.md`) with HOI4's
+      roles on it (`Assets/Game/Scripts/Characters/Hoi4Characters.cs`, data from `Tools/hoi4_characters.py`): the
+      country leader (their traits are modifiers), advisors hired as their idea, generals' roles; retired, dead and
+      moved characters leave the commander lists.
+- [x] Character scopes and triggers: `has_character`, `is_character`, `has_country_leader`, `is_country_leader`,
+      `has_trait`, `has_country_leader_with_trait`, `has_country_leader_ideology`, `is_hired_as_advisor`,
+      character flags.
+- [x] Effects: `add_country_leader_trait`, `retire_character`, `promote_character`, `kill_country_leader`,
+      `create_country_leader`, `add_country_leader_role`, `add_advisor_role`, `activate_advisor`, `add_trait`,
+      `swap_country_leader_traits`, `set_nationality`, with HOI4's effect texts.
+- [ ] `random_character`, `promote_leader` (a general to field marshal), scientists (`random_scientist`,
+      `has_scientist_level`).
+- [ ] The political screen: hiring and firing advisors (cost, `allowed`, `visible`, `available`), the leader's
+      portrait and traits from the character.
 
 ### 4. Military content
 - [ ] `create_unit`, `division_template`, `create_equipment_variant`, `add_equipment_production`.

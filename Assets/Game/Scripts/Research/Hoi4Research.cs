@@ -195,6 +195,8 @@ namespace Hoi4.Research
                 }
             else
                 ArchonLogger.LogWarning($"Hoi4Research: no {EconomyFile} (run Tools/hoi4_convert.py); no country researches", "game_research");
+            // the characters: leaders' traits are modifiers too
+            Hoi4.Characters.Hoi4Characters.Initialize(gameState);
             // with ideas and technologies in: stability (from their stability_factor) and landmarks
             Hoi4.Modifiers.Hoi4Stability.Initialize(gameState);
             IsReady = true;
