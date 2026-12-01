@@ -25,8 +25,9 @@ namespace Hoi4.UI
     /// - The composition summary and the three stat sheets follow every change (Hoi4Divisions.Stats).
     /// - Name (typed), reinforcement priority, Reset (back to the saved layout), Duplicate (a saved copy, then edits
     ///   it, unsaved: closing drops it), Save. The experience cost of the changes is shown
-    ///   (BASE_DIVISION_BRIGADE_CHANGE_COST 5 a battalion, BASE_DIVISION_SUPPORT_SLOT_COST 10 a company,
-    ///   BASE_DIVISION_BRIGADE_GROUP_COST 20 a brigade of a new group) but not charged: there is no army experience yet.
+    ///   (Hoi4Divisions.ExperienceCost: BASE_DIVISION_BRIGADE_CHANGE_COST 5 a battalion, BASE_DIVISION_SUPPORT_SLOT_COST
+    ///   10 a company, BASE_DIVISION_BRIGADE_GROUP_COST 20 a brigade of a new group) and charged by the save; Save is
+    ///   greyed out without the army experience.
     /// </summary>
     public sealed class Hoi4DivisionDesigner : MonoBehaviour
     {
@@ -36,8 +37,8 @@ namespace Hoi4.UI
         int closedFrame = -1;
 
         const string Gfx = "gfx/interface/designer/";
-        const int ChangeCost = 5, SupportCost = 10, GroupCost = 20;
-        const int RegimentalCost = SupportCost / 2; // REGIMENTAL_SUPPORT_SLOT_COST_MULTIPLIER 0.5
+        const int ChangeCost = Hoi4Divisions.BattalionChangeCost, SupportCost = Hoi4Divisions.SupportChangeCost;
+        const int GroupCost = Hoi4Divisions.BrigadeGroupCost, RegimentalCost = Hoi4Divisions.RegimentalChangeCost;
 
         UIDocument document;
         VisualElement root, slots, sheets, picker;
@@ -49,6 +50,7 @@ namespace Hoi4.UI
         ushort country;
         string tag;
         string original;                    // template being edited, null for a new one
+        string baseline;                    // the saved template the cost counts from (a duplicate's source), null: none
         Hoi4TemplateDesign saved, design;   // the layout as saved, and the working copy
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -145,6 +147,7 @@ namespace Hoi4.UI
             tag = gameState.Countries.GetCountryTag(country);
             original = template != null && divisions.HasTemplate(tag, template) ? template : null;
             saved = original != null ? divisions.Design(tag, original) : new Hoi4TemplateDesign { Name = UniqueName("Division Template") };
+            baseline = original;
             design = saved.Clone();
             open = true;
             root.style.display = DisplayStyle.Flex;
@@ -175,53 +178,33 @@ namespace Hoi4.UI
             var divisions = Hoi4Divisions.Instance;
             design.Name = (design.Name ?? "").Trim();
             if (!divisions.CanSave(tag, original, design, out _)) { Refresh(); return; }
-            var command = new SaveTemplateCommand { CountryId = country, Original = original ?? "", Design = design.Clone() };
+            var command = new SaveTemplateCommand { CountryId = country, Original = original ?? "", Baseline = baseline ?? "", Design = design.Clone() };
             if (!gameState.TryExecuteCommand(command, out _)) { Refresh(); return; }
             original = design.Name;
+            baseline = original;
             saved = divisions.Design(tag, original) ?? design.Clone();
             design = saved.Clone();
             Refresh();
         }
 
         /// <summary>Duplicate: the designer goes on with an unsaved copy (a new template under a free name); nothing
-        /// exists until Save, so closing drops it. The copy is its own baseline: Reset goes back to it and only changes
-        /// made to it cost experience.</summary>
+        /// exists until Save, so closing drops it. Its cost counts from the saved template it was copied from (unsaved
+        /// edits carried into the copy are charged, as in HOI4), and Reset goes back to that layout.</summary>
         void Duplicate()
         {
             var copy = design.Clone();
             copy.Name = UniqueName(string.IsNullOrWhiteSpace(design.Name) ? "Division Template" : design.Name.Trim());
+            var from = saved.Clone();
+            from.Name = copy.Name;
             original = null;
-            saved = copy;
-            design = copy.Clone();
+            saved = from;
+            design = copy;
             ClosePicker();
             Refresh();
         }
 
-        /// <summary>Army experience the changes would cost (HOI4 defines): 5 per battalion slot changed, 10 per support
-        /// slot changed, 20 per brigade whose group is new to that column.</summary>
-        int ExperienceCost()
-        {
-            var divisions = Hoi4Divisions.Instance;
-            int cost = 0;
-            for (int x = 0; x < Hoi4TemplateDesign.Columns; x++)
-            {
-                for (int y = 0; y < Hoi4TemplateDesign.Rows; y++)
-                    if (design.RegimentAt(x, y) != saved.RegimentAt(x, y)) cost += ChangeCost;
-                string now = GroupOf(design, x), was = GroupOf(saved, x);
-                if (now != null && now != was && !(original == null && x == 0)) cost += GroupCost; // a new template's first brigade is free
-            }
-            for (int y = 0; y < Hoi4TemplateDesign.SupportRows; y++)
-                if (design.SupportAt(y) != saved.SupportAt(y)) cost += SupportCost;
-            for (int x = 0; x < Hoi4TemplateDesign.Columns; x++)
-                if (design.RegimentalAt(x) != saved.RegimentalAt(x)) cost += RegimentalCost;
-            return cost;
-
-            string GroupOf(Hoi4TemplateDesign d, int x)
-            {
-                foreach (var s in d.Regiments) if (s.X == x) return divisions.SubUnitGroup(s.Type);
-                return null;
-            }
-        }
+        /// <summary>Army experience the changes would cost (Hoi4Divisions.ExperienceCost, what the save charges).</summary>
+        int ExperienceCost() => Hoi4Divisions.Instance.ExperienceCost(saved, design);
 
         // ---- slots -----------------------------------------------------------------------------------------------
 
@@ -428,18 +411,12 @@ namespace Hoi4.UI
             if (options.Count == 0) pickerList.Add(MakeLabel("Nothing your country can use fits here.", "ddg-entry-name"));
         }
 
-        /// <summary>The player's army experience, null while the game doesn't model it (then every change counts as
-        /// affordable). The picker's cost lines are green when affordable, red when not.</summary>
-        static float? ArmyExperience(ushort country) => null;
-
-        bool CanAfford(int cost)
-        {
-            float? have = ArmyExperience(country);
-            return !have.HasValue || have.Value >= ExperienceCost() + cost;
-        }
+        /// <summary>Whether the player's army experience covers the changes so far plus this one. The picker's cost
+        /// lines are green when affordable, red when not.</summary>
+        bool CanAfford(int cost) => Hoi4Experience.Of(country, Hoi4Experience.Kind.Army).ToFloat() >= ExperienceCost() + cost;
 
         /// <summary>A new template's first brigade: its group costs nothing extra (only later new groups do).</summary>
-        bool FirstBrigade() => original == null && !design.Regiments.Any(s => s.X != pickX);
+        bool FirstBrigade() => saved.Regiments.Count == 0 && !design.Regiments.Any(s => s.X != pickX);
 
         void AddRemoveEntry()
         {
@@ -597,8 +574,11 @@ namespace Hoi4.UI
             bool changed = !Same(design, saved) || original == null;
             bool canSave = divisions.CanSave(tag, original, design, out string why);
             root.Q<Label>("ddg-status").text = canSave || !changed ? "" : why;
-            root.Q("ddg-save").EnableInClassList("disabled", !canSave || !changed);
-            root.Q("ddg-save").tooltip = !changed ? "No changes" : canSave ? "Save the template: its divisions take the new layout" : why;
+            bool afford = CanAfford(0);
+            root.Q("ddg-save").EnableInClassList("disabled", !canSave || !changed || !afford);
+            root.Q("ddg-save").tooltip = !changed ? "No changes" : !canSave ? why
+                : !afford ? $"Not enough army experience: the changes cost {xp}, you have {Hoi4Experience.Of(country, Hoi4Experience.Kind.Army).ToFloat():0}"
+                : "Save the template: its divisions take the new layout";
             // "Save", the army experience star and the cost in gold; "Save" alone when it costs nothing
             root.Q("ddg-save").Q(className: "ddg-save-row").EnableInClassList("free", xp <= 0);
             root.Q<Label>("ddg-save-cost").text = xp.ToString();

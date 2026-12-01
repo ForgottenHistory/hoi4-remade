@@ -19,8 +19,8 @@ namespace Hoi4.Units
     /// joins an army takes up its exercise, or ends its own when the army has none (Hoi4Armies.Add).
     /// Started with "until trained" (shift + click), a division's exercise ends by itself at the experience cap;
     /// otherwise it goes on until stopped. Orders are SetTrainingCommand; the daily step is simulation
-    /// (id-ordered, fixed point). Not here: the country's army experience from exercises (there is none yet) and
-    /// the equipment an exercise wears out beyond attrition.
+    /// (id-ordered, fixed point). The country's army experience from what its divisions
+    /// gain here is Hoi4Experience's. Not here: the equipment an exercise wears out beyond attrition.
     /// </summary>
     public static class Hoi4Training
     {
@@ -115,7 +115,11 @@ namespace Hoi4.Units
                 }
                 bool marching = gameState.Units.MovementQueue.IsUnitMoving(u); // to its place on a plan: not exercising yet
                 if (!marching && d.FullStrength > FP.Zero && d.Strength >= d.FullStrength * MinStrength && d.Experience < cap)
+                {
+                    FP before = d.Experience;
                     d.Experience = FP.Min(cap, d.Experience + ExperiencePerDay);
+                    Hoi4Experience.Exercised(gameState.Units.GetUnit(u).countryID, d.Experience - before); // the country's army experience
+                }
                 if (d.Experience >= cap && training[u])
                 {
                     training.Remove(u);

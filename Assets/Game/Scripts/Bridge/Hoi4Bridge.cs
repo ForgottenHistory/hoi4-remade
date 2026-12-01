@@ -199,6 +199,13 @@ namespace Hoi4.Bridge
             sb.Append("command power: ").Append(Hoi4CommandPower.Of(c).ToDouble().ToString("0.##", CultureInfo.InvariantCulture))
               .Append(" / ").Append(Hoi4CommandPower.MaxOf(c).ToDouble().ToString("0.##", CultureInfo.InvariantCulture))
               .Append(" (+").Append(Hoi4CommandPower.DailyGain(c).ToDouble().ToString("0.###", CultureInfo.InvariantCulture)).Append(" a day)\n");
+            var gain = Hoi4.Units.Hoi4Experience.LastArmyGain(c);
+            sb.Append("experience: army ").Append(Hoi4.Units.Hoi4Experience.Of(c, Hoi4.Units.Hoi4Experience.Kind.Army).ToDouble().ToString("0.###", CultureInfo.InvariantCulture))
+              .Append(" (last day: modifiers +").Append(gain.flat.ToDouble().ToString("0.###", CultureInfo.InvariantCulture))
+              .Append(", exercises +").Append(gain.training.ToDouble().ToString("0.####", CultureInfo.InvariantCulture))
+              .Append(", combat +").Append(gain.combat.ToDouble().ToString("0.###", CultureInfo.InvariantCulture))
+              .Append("), navy ").Append(Hoi4.Units.Hoi4Experience.Of(c, Hoi4.Units.Hoi4Experience.Kind.Navy).ToDouble().ToString("0.###", CultureInfo.InvariantCulture))
+              .Append(", air ").Append(Hoi4.Units.Hoi4Experience.Of(c, Hoi4.Units.Hoi4Experience.Kind.Air).ToDouble().ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
             var ideas = new List<string>(Hoi4Modifiers.Ideas(c));
             sb.Append("ideas: ").Append(ideas.Count == 0 ? "-" : string.Join(", ", ideas)).Append('\n');
             var focus = Hoi4Focus.Instance;

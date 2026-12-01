@@ -47,6 +47,9 @@ namespace Hoi4.Modifiers
                                           FactoryOutput, MaxEfficiency, StartEfficiency, EfficiencyGain, StabilityFactor,
                                           LineChange, PoliticalPowerGain, PoliticalPowerFactor,
                                           Hoi4CommandPower.Gain, Hoi4CommandPower.GainMult, Hoi4CommandPower.Cap, Hoi4CommandPower.CapMult,
+                                          // daily experience and its factors (Hoi4Experience)
+                                          "experience_gain_army", "experience_gain_navy", "experience_gain_air",
+                                          "experience_gain_army_factor", "experience_gain_navy_factor", "experience_gain_air_factor",
                                           // daily party popularity drift (Hoi4Politics)
                                           "democratic_drift", "communism_drift", "fascism_drift", "neutrality_drift",
                                           // diplomacy's tension thresholds and justification time (Hoi4Diplomacy)

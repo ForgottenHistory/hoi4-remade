@@ -112,6 +112,10 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       division cap, names group.
 - [ ] Doctrines: `add_doctrine_cost_reduction`, `add_mastery_bonus`, `add_mastery` (a doctrine system first,
       prototyped).
+- [x] Experience earned in play (`Hoi4Experience`): army experience from exercises and combat, the daily
+      `experience_gain_*` modifiers (army chiefs and other advisors, ideas, traits) and their factors, measured
+      against real games (`Tools/reference/hoi4_experience.py`); top bar boxes with HOI4's tooltips. Navy and air
+      only from modifiers until there is a navy and an air force.
 - [ ] `add_equipment_production`.
 - [ ] Special projects (`is_special_project_completed`): false until the system exists, but say so in the tooltip.
 

@@ -460,7 +460,12 @@ namespace Hoi4.Deployment
                 {
                     int priority = d.Template != null ? divisions.TemplatePriority(tag, d.Template) : Hoi4Divisions.Normal;
                     var design = d.Layout.ToDesign(name, priority);
-                    if (divisions.CanSave(tag, d.Template, design, out string why)
+                    // a design costs army experience like the player's (HOI4's AI pays too): without it, wait
+                    int xp = divisions.ExperienceCost(d.Template != null ? divisions.Design(tag, d.Template) : null, design);
+                    int have = Hoi4Experience.Of(country, Hoi4Experience.Kind.Army).ToInt();
+                    bool canSave = divisions.CanSave(tag, d.Template, design, out string why);
+                    if (canSave && xp > have) why = $"needs {xp} army experience, has {have}";
+                    if (canSave && xp <= have
                         && gameState.TryExecuteCommand(new SaveTemplateCommand { CountryId = country, Original = d.Template ?? "", Design = design }, out _))
                         Core.Recording.SessionRecorder.Note("army", "design", country, 0, 0, 0,
                             $"{RoleNames[r]} {name}: {Text(d.Layout)} (score {d.CurrentScore:0.00} -> {d.Score:0.00})");
@@ -471,6 +476,8 @@ namespace Hoi4.Deployment
                         plan.Shares[r] = 0;
                         continue;
                     }
+                    else if (canSave && xp > have) // the better design waits for the experience; the old one goes on
+                        Core.Recording.SessionRecorder.Note("army", "design_waits", country, 0, 0, 0, $"{RoleNames[r]} {name}: {why}");
                 }
                 plan.Templates[r] = divisions.HasTemplate(tag, name) ? name : d.Template;
             }

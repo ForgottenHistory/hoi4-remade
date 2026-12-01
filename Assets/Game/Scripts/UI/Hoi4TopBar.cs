@@ -356,13 +356,27 @@ namespace Hoi4.UI
             return text.Replace("\\n", "\n");
         }
 
-        /// <summary>An experience box's tooltip (KEY: ARMY, NAVY, AIR): the amount, its cap, what earns it.</summary>
+        /// <summary>An experience box's tooltip (KEY: ARMY, NAVY, AIR): the amount, the day's gain by source (the
+        /// modifiers, and for the army yesterday's exercises and combat), its cap, what earns it.</summary>
         string ExperienceTooltip(Hoi4.Units.Hoi4Experience.Kind kind, string key)
         {
-            var xp = Hoi4.Units.Hoi4Experience.Of(shownCountry, kind).ToDouble();
+            ushort c = shownCountry;
+            var xp = Hoi4.Units.Hoi4Experience.Of(c, kind).ToDouble();
+            double flat = Hoi4.Units.Hoi4Experience.FlatGain(c, kind).ToDouble(), training = 0, combat = 0;
+            if (kind == Hoi4.Units.Hoi4Experience.Kind.Army)
+            {
+                var g = Hoi4.Units.Hoi4Experience.LastArmyGain(c);
+                training = g.training.ToDouble();
+                combat = g.combat.ToDouble();
+            }
             string text = "§H" + Hoi4Text.Get(key + "_EXPERIENCE") + "§!\n"
                 + Hoi4Text.Format(Hoi4Text.Get("CURRENT_EXPERIENCE_TOPBAR"), ("VALUE", xp))
-                + Hoi4Text.Format(Hoi4Text.Get("MAX_EXPERIENCE_TEXT"), ("VAL", Hoi4.Units.Hoi4Experience.Max.ToDouble())) + "\n\n"
+                + Hoi4Text.Format(Hoi4Text.Get("EXPERIENCE_DAILY_GAIN_TOPBAR"), ("VALUE", flat + training + combat));
+            string xpKey = key == "NAVY" ? "MODIFIER_XP_GAIN_NAVY" : key == "AIR" ? "MODIFIER_XP_GAIN_AIR" : "MODIFIER_XP_GAIN_ARMY";
+            if (flat > 0) text += "    " + Hoi4Text.Get(xpKey) + ": " + Hoi4Text.Format("$VALUE|=+3$", ("VALUE", flat)) + "\n";
+            if (training > 0) text += "    " + Hoi4Text.Format(Hoi4Text.Get(key + "_EXPERIENCE_GAIN_TRAINING"), ("VALUE", training)) + "\n";
+            if (combat > 0) text += "    " + Hoi4Text.Format(Hoi4Text.Get(key + "_EXPERIENCE_GAIN_COMBAT"), ("VALUE", combat)) + "\n";
+            text += Hoi4Text.Format(Hoi4Text.Get("MAX_EXPERIENCE_TEXT"), ("VAL", Hoi4.Units.Hoi4Experience.Max.ToDouble())) + "\n\n"
                 + Hoi4Text.Get(key + "_EXPERIENCE_DESC");
             return text.Replace("\\n", "\n");
         }

@@ -271,6 +271,41 @@ namespace Hoi4.Units
             return design;
         }
 
+        // HOI4 NDefines.NMilitary: the army experience a template change costs
+        public const int BattalionChangeCost = 5;                                // BASE_DIVISION_BRIGADE_CHANGE_COST
+        public const int BrigadeGroupCost = 20;                                  // BASE_DIVISION_BRIGADE_GROUP_COST
+        public const int SupportChangeCost = 10;                                 // BASE_DIVISION_SUPPORT_SLOT_COST
+        public const int RegimentalChangeCost = SupportChangeCost / 2;           // REGIMENTAL_SUPPORT_SLOT_COST_MULTIPLIER 0.5
+
+        /// <summary>The army experience HOI4 charges for turning one layout into another: 5 per battalion slot added,
+        /// removed or replaced, 20 per brigade whose group is new to that column (a new template's first brigade is
+        /// free: `was` null or empty), 10 per support company slot changed, 5 per regimental company. Renaming and
+        /// the reinforcement priority cost nothing.</summary>
+        public int ExperienceCost(Hoi4TemplateDesign was, Hoi4TemplateDesign now)
+        {
+            if (now == null) return 0;
+            was ??= new Hoi4TemplateDesign();
+            bool fresh = was.Regiments.Count == 0;
+            int cost = 0;
+            for (int x = 0; x < Hoi4TemplateDesign.Columns; x++)
+            {
+                for (int y = 0; y < Hoi4TemplateDesign.Rows; y++)
+                    if (now.RegimentAt(x, y) != was.RegimentAt(x, y)) cost += BattalionChangeCost;
+                string group = GroupOf(now, x), before = GroupOf(was, x);
+                if (group != null && group != before && !(fresh && x == 0)) cost += BrigadeGroupCost;
+                if (now.RegimentalAt(x) != was.RegimentalAt(x)) cost += RegimentalChangeCost;
+            }
+            for (int y = 0; y < Hoi4TemplateDesign.SupportRows; y++)
+                if (now.SupportAt(y) != was.SupportAt(y)) cost += SupportChangeCost;
+            return cost;
+
+            string GroupOf(Hoi4TemplateDesign d, int x)
+            {
+                foreach (var s in d.Regiments) if (s.X == x) return SubUnitGroup(s.Type);
+                return null;
+            }
+        }
+
         /// <summary>Whether the country may save the design over the template (null: a new template). Sub-units must be
         /// ones it may use or already in the template; one group per brigade, battalions in the open rows (or where the
         /// template already had them), at most 5 support companies, one of each type; a unique name.</summary>

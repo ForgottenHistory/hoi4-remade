@@ -180,31 +180,49 @@ namespace Hoi4.Deployment
     /// <summary>A division template's reinforcement priority: 0 reserve, 1 normal, 2 elite (HOI4 sets it in the division
     /// designer; here the template's chevrons on the recruit screen cycle it).</summary>
     /// <summary>Save a division designer layout: over a template (Original; renaming it when the name changed) or as a
-    /// new one (Original empty). Divisions of the template, in the field and in training, take the new layout.</summary>
+    /// new one (Original empty). Divisions of the template, in the field and in training, take the new layout.
+    /// It costs army experience (Hoi4Divisions.ExperienceCost) for the changes from the baseline: Baseline when given
+    /// (a duplicate: the template it was copied from), else Original, else nothing (all of a new template); without
+    /// the experience it is refused.</summary>
     public sealed class SaveTemplateCommand : BaseCommand
     {
         public ushort CountryId;
         public string Original = "";
+        public string Baseline = "";
         public Hoi4.Units.Hoi4TemplateDesign Design;
 
         string OriginalOrNull => string.IsNullOrEmpty(Original) ? null : Original;
+
+        /// <summary>The army experience this save costs.</summary>
+        public int Cost(GameState gameState)
+        {
+            var divisions = Hoi4.Units.Hoi4Divisions.Instance;
+            if (divisions == null || Design == null) return 0;
+            string tag = gameState.Countries.GetCountryTag(CountryId);
+            string from = !string.IsNullOrEmpty(Baseline) ? Baseline : Original;
+            var was = string.IsNullOrEmpty(from) ? null : divisions.Design(tag, from);
+            return divisions.ExperienceCost(was, Design);
+        }
 
         public override bool Validate(GameState gameState)
         {
             var divisions = Hoi4.Units.Hoi4Divisions.Instance;
             return divisions != null && Hoi4Deployment.Instance != null && Hoi4Deployment.Instance.IsReady && Design != null
-                   && divisions.CanSave(gameState.Countries.GetCountryTag(CountryId), OriginalOrNull, Design, out _);
+                   && divisions.CanSave(gameState.Countries.GetCountryTag(CountryId), OriginalOrNull, Design, out _)
+                   && Hoi4.Units.Hoi4Experience.Of(CountryId, Hoi4.Units.Hoi4Experience.Kind.Army) >= Core.Data.FixedPoint64.FromInt(Cost(gameState));
         }
 
         public override void Execute(GameState gameState)
         {
+            int cost = Cost(gameState);   // before the save: the baseline may be the template being saved over
             Hoi4.Units.Hoi4Divisions.Instance.SaveTemplate(gameState, CountryId, OriginalOrNull, Design);
             Hoi4Deployment.Instance.TemplateSaved(CountryId, OriginalOrNull, Design.Name.Trim());
+            if (cost > 0) Hoi4.Units.Hoi4Experience.Add(CountryId, Hoi4.Units.Hoi4Experience.Kind.Army, -Core.Data.FixedPoint64.FromInt(cost));
         }
 
         public override void Undo(GameState gameState) { }
-        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(Original ?? ""); Design.Write(w); }
-        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); Original = r.ReadString(); Design = Hoi4.Units.Hoi4TemplateDesign.Read(r); }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(Original ?? ""); w.Write(Baseline ?? ""); Design.Write(w); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); Original = r.ReadString(); Baseline = r.ReadString(); Design = Hoi4.Units.Hoi4TemplateDesign.Read(r); }
     }
 
     /// <summary>Delete a division template no division uses, in the field or in training.</summary>
