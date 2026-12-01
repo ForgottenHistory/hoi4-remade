@@ -122,6 +122,14 @@ namespace Hoi4.UI
 
         static double Num(object o) => o is double d ? d : o is int i ? i : 0;
 
+        /// <summary>A doctrine, track or folder by its name ("" or null: every track).</summary>
+        static string DoctrineName(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return "every doctrine track";
+            return Hoi4.Doctrines.Hoi4Doctrines.Sub(id)?.Name ?? Hoi4.Doctrines.Hoi4Doctrines.Grand(id)?.Name
+                ?? Hoi4.Doctrines.Hoi4Doctrines.TrackOf(id)?.Name ?? Hoi4.Doctrines.Hoi4Doctrines.FolderName(id);
+        }
+
         // a trait's modifiers (common/country_leader) for modifier lines
         static List<(string key, double value)> TraitModifierList(string trait)
         {
@@ -301,6 +309,40 @@ namespace Hoi4.UI
                 case "remove_advisor_role":
                     return TrimBreak(Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_ADVISOR_ROLE"),
                         ("NAME", Hoi4Script.CharacterName((string)a[0])), ("TYPE", Hoi4Characters.SlotName((string)a[1]))));
+                case "add_manpower":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_MANPOWER_ADD_COUNTRY"), ("VAL", Num(a[0])));
+                case "add_manpower_state":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_MANPOWER_ADD_STATE"), ("VAL", Num(a[0])));
+                case "add_equipment_to_stockpile":
+                {
+                    string eq = (string)a[0];
+                    string name = Hoi4.Production.Hoi4EquipmentCatalog.Get(eq) != null
+                        ? Hoi4.Production.Hoi4EquipmentCatalog.Name(Hoi4.Scripts.Hoi4Script.Country(country).Tag, eq) : (Hoi4Text.Has(eq) ? Hoi4Text.Get(eq) : eq);
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_EQUIPMENT_TO_STOCKPILE"), ("AMOUNT", Num(a[1])), ("EQUIPMENT", name));
+                }
+                case "set_party_name":
+                    return Hoi4Text.Format(Hoi4Text.Get("POLITICS_PARTY_NAME_CHANGE"),
+                        ("IDEOLOGY", Hoi4Politics.IdeologyName((string)a[0])), ("NAME", (string)a[1]));
+                case "build_railway":
+                {
+                    int from = Hoi4.Map.Hoi4Regions.State((ushort)(int)a[1]), to = Hoi4.Map.Hoi4Regions.State((ushort)(int)a[2]);
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_BUILD_RAILWAY"), ("LEVEL", Num(a[0])),
+                        ("FROM", Hoi4StatePresenter.StateName(from)), ("TO", Hoi4StatePresenter.StateName(to)));
+                }
+                case "add_resource":
+                {
+                    string r = (string)a[0];
+                    string name = Hoi4Text.Has("state_resource_" + r) ? Hoi4Text.Get("state_resource_" + r) : r;
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_RESOURCE"), ("RESOURCE", $"{Num(a[1]):0} {name}"),
+                        ("STATE", Hoi4StatePresenter.StateName(x.Id)));
+                }
+                case "remove_building":
+                {
+                    string b = (string)a[0];
+                    string name = Hoi4Text.Has(b) ? Hoi4Text.Get(b) : Hoi4.Map.Hoi4StateData.Def(b)?.Name ?? b;
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_BUILDING"), ("NUMBER", Num(a[1])), ("BUILDING", name),
+                        ("LOCATION", Hoi4StatePresenter.StateName(x.Id)));
+                }
                 case "add_command_power":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_COMMAND_POWER"), ("VAL", Num(a[0])));
                 case "create_unit":
@@ -328,6 +370,23 @@ namespace Hoi4.UI
                     int cut = t.IndexOf("\\n", System.StringComparison.Ordinal);
                     return (cut >= 0 ? t.Substring(0, cut) : t) + ".";
                 }
+                // doctrines: HOI4's text for the cost reduction; the others HOI4 words in code, so plainly here
+                case "add_doctrine_cost_reduction":
+                {
+                    string cat = (string)a[2];
+                    string usesText = Hoi4Text.Format(Hoi4Text.Get("EFFECT_TECH_BONUS_USES"), ("USES", (int)Num(a[1])));
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_DOCTRINE_COST_REDUCTION"), ("USES", usesText), ("REDUCTION", Num(a[0])),
+                        ("LIST", Hoi4Text.Has(cat) ? Hoi4Text.Get(cat) : DoctrineName(cat)));
+                }
+                case "set_grand_doctrine":
+                case "set_sub_doctrine":
+                    return $"Doctrine: §Y{DoctrineName((string)a[0])}§!.";
+                case "add_mastery":
+                    return $"Mastery: §G{Num(a[0]):+0.#;-0.#}§! for §Y{DoctrineName((string)a[1])}§!.";
+                case "add_daily_mastery":
+                    return $"Mastery: §G{Num(a[0]):+0.##;-0.##}§! a day for §Y{DoctrineName((string)a[2])}§! for §Y{Num(a[1]):0}§! days.";
+                case "add_mastery_bonus":
+                    return $"Mastery gain: §G{Num(a[0]) * 100:+0;-0}%§! for §Y{DoctrineName((string)a[2])}§! for §Y{Num(a[1]):0}§! days.";
                 case "add_tech_bonus":
                 {
                     double bonus = Num(a[0]), ahead = Num(a[1]);

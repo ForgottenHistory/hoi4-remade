@@ -644,24 +644,33 @@ namespace Hoi4.Units
             if (t == null) return;
             UnlockSubUnits(country, t);
             if (t.Bonuses == null) return;
+            BonusesChanged(country, "tech_bonus", t.Id);
+        }
+
+        /// <summary>The country's unit bonuses changed (a technology, a doctrine): its divisions in the field work
+        /// out their stats again (Hoi4UnitBonuses); those in training refresh when they deploy.</summary>
+        public void BonusesChanged(ushort country, string kind, string why)
+        {
             Hoi4UnitBonuses.Clear(country);
             var gs = Engine.ArchonEngine.Instance?.GameState;
             string tag = gs?.Countries.GetCountryTag(country);
             if (tag == null) return;
             int n = 0;
             FP before = FP.Zero, after = FP.Zero;
-            foreach (var d in divisions.Values)
+            var ids = new List<ushort>(divisions.Keys);
+            ids.Sort();
+            foreach (ushort id in ids)
             {
+                var d = divisions[id];
                 if (d.Tag != tag) continue;
                 before += d.SoftAttack;
                 RefreshStats(d);
                 after += d.SoftAttack;
                 n++;
             }
-            // divisions in training refresh when they deploy
             if (n > 0)
-                Core.Recording.SessionRecorder.Note("units", "tech_bonus", country, 0, 0, 0,
-                    $"{t.Id}: {n} divisions, soft attack {before.ToFloat():0} -> {after.ToFloat():0}");
+                Core.Recording.SessionRecorder.Note("units", kind, country, 0, 0, 0,
+                    $"{why}: {n} divisions, soft attack {before.ToFloat():0} -> {after.ToFloat():0}");
         }
 
         IEnumerator Start()

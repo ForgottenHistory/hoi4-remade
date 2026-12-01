@@ -223,6 +223,16 @@ namespace Hoi4.UI
                 case "has_completed_focus":
                     return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_COMPLETED_FOCUS" : "TRIGGER_HAS_COMPLETED_FOCUS"),
                         ("FOCUS", Hoi4FocusPanel.Instance?.FocusName(country, v.String) ?? v.String));
+                case "strength_ratio":
+                {
+                    var tv = v.Table;
+                    var r = tv.IsValid ? tv.Table("ratio") : default;
+                    if (!r.IsValid) break;
+                    string rop = r[1].String ?? ">";
+                    bool below = (rop == "<" || rop == "<=") != negated;
+                    return Hoi4Text.Format(Get(below ? "TRIGGER_STRENGTH_RATIO_LESS_THAN" : "TRIGGER_STRENGTH_RATIO_MORE_THAN"),
+                        ("VALUE", r[2].Number()), ("COUNTRY2", Name(tv["tag"])));
+                }
                 case "tag":
                 case "original_tag":
                     return Hoi4Text.Format(Get(negated ? "TRIGGER_COUNTRY_IS_NOT" : "TRIGGER_COUNTRY_IS"), ("NAME", Name(v)));

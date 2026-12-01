@@ -179,6 +179,15 @@ namespace Hoi4.Modifiers
             return i < 0 ? ideology : Of(country).Party[i] ?? names[i];
         }
 
+        /// <summary>Rename the country's party of an ideology (script: set_party_name); false for an unknown ideology.</summary>
+        public static bool SetPartyName(ushort country, string ideology, string name)
+        {
+            int i = Index(ideology);
+            if (i < 0 || string.IsNullOrEmpty(name) || !countries.ContainsKey(country)) return false; // not the shared default
+            Of(country).Party[i] = name;
+            return true;
+        }
+
         /// <summary>The country's leader: the one it has under the ruling ideology (null: none known).</summary>
         public static string Leader(ushort country)
         {

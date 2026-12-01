@@ -262,6 +262,8 @@ end
             DynamicModifierBindings(countryType);
             CharacterBindings(countryType, characterType);
             UnitBindings(countryType, stateType);
+            EconomyBindings(countryType, stateType);
+            DoctrineBindings(countryType);
             StateBindings(stateType);
             variables.Clear(); tempVariables.Clear();
             VariableBindings(countryType);

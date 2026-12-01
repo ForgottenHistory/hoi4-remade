@@ -203,6 +203,8 @@ namespace Hoi4.Units
             }
             // army experience: an hour in battle for each division fighting (Hoi4Experience; counts, order-free)
             foreach (ushort id in fighting) Hoi4Experience.CombatHour(units.GetUnit(id).countryID);
+            // and doctrine mastery: the hours each division fought (Hoi4Doctrines)
+            foreach (ushort id in fighting) Hoi4.Doctrines.Hoi4Doctrines.CombatHour(id);
 
             // Divisions out of contact regain organisation, on the move too; a division on the move (marching,
             // attacking or retreating) loses 0.2 an hour on top (HOURLY_ORG_MOVEMENT_IMPACT), so a march leaves it

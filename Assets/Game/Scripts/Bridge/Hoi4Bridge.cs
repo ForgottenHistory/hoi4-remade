@@ -60,6 +60,52 @@ namespace Hoi4.Bridge
                 r.Reply($"{Tag(c)} {w[0]} = {Hoi4Modifiers.Sum(c, w[0]).ToDouble().ToString("0.####", CultureInfo.InvariantCulture)}");
             });
             DebugBridge.Register("character", "KEY | @TAG: a character (country, status, roles, traits, flags), or a country's leader and hired advisors", Character);
+            DebugBridge.Register("doctrines", "[@TAG]: grand doctrines, tracks (subdoctrine, mastery, rewards, bank), what each costs now", r =>
+            {
+                ushort c = Who(r, out _);
+                var sb = new System.Text.StringBuilder($"{Tag(c)} doctrines\n");
+                foreach (string folder in Hoi4.Doctrines.Hoi4Doctrines.Folders)
+                {
+                    string g = Hoi4.Doctrines.Hoi4Doctrines.GrandOf(c, folder);
+                    sb.Append(folder).Append(": ").Append(g ?? "-").Append('\n');
+                    var tracks = Hoi4.Doctrines.Hoi4Doctrines.TracksOf(c, folder);
+                    for (int i = 0; i < tracks.Count; i++)
+                    {
+                        var t = tracks[i];
+                        var sub = Hoi4.Doctrines.Hoi4Doctrines.Sub(t.Sub);
+                        sb.Append($"  {i} {t.Track}: {t.Sub ?? "-"}");
+                        if (sub != null) sb.Append($" mastery {t.Mastery.ToDouble():0.##}, rewards {t.Rewards}/{sub.Rewards.Length}{(t.Complete ? " complete" : "")}");
+                        if (t.Banked > FP.Zero) sb.Append($", banked {t.Banked.ToDouble():0.##}");
+                        sb.Append('\n');
+                    }
+                }
+                r.Reply(sb.ToString().TrimEnd());
+            });
+            DebugBridge.Register("doctrine", "[@TAG] ID [TRACK]: buy a grand doctrine or subdoctrine (the command: experience, cost reductions)", r =>
+            {
+                ushort c = Who(r, out string[] w);
+                if (w.Length == 0) { r.Fail("doctrine [@TAG] ID [TRACK]"); return; }
+                int track = w.Length > 1 && int.TryParse(w[1], out int k) ? k : -1;
+                int cost = Hoi4.Doctrines.Hoi4Doctrines.Cost(c, w[0], out var kind);
+                if (!Hoi4.Doctrines.Hoi4Doctrines.CanBuy(c, w[0], track, out string why)) { r.Reply($"can't: {why} (costs {cost} {kind})"); return; }
+                bool ok = Engine.ArchonEngine.Instance.GameState.TryExecuteCommand(
+                    new Hoi4.Doctrines.BuyDoctrineCommand { CountryId = c, Doctrine = w[0], TrackIndex = track }, out _);
+                r.Reply(ok ? $"{Tag(c)} bought {w[0]} for {cost} {kind} experience" : "refused");
+            });
+            DebugBridge.Register("exercise", "[@TAG] on|off: every division of the country starts (or stops) an exercise, through the command", r =>
+            {
+                ushort c = Who(r, out string[] w);
+                bool on = w.Length == 0 || w[0] != "off";
+                var gs = Engine.ArchonEngine.Instance.GameState;
+                var ids = new List<ushort>();
+                var divisions = Hoi4.Units.Hoi4Divisions.Instance;
+                if (divisions != null)
+                    foreach (ushort id in divisions.All.Keys)
+                        if (gs.Units.HasUnit(id) && gs.Units.GetUnit(id).countryID == c) ids.Add(id);
+                ids.Sort();
+                bool ok = ids.Count > 0 && gs.TryExecuteCommand(new Hoi4.Units.SetTrainingCommand { CountryId = c, UnitIds = ids, On = on }, out _);
+                r.Reply(ok ? $"{Tag(c)}: {ids.Count} divisions {(on ? "exercising" : "stopped")}" : "refused");
+            });
             DebugBridge.Register("missing", "[N]: script calls the game lacks, as reported so far", r =>
             {
                 int n = r.Words.Length > 0 && int.TryParse(r.Words[0], out int k) ? k : 50;

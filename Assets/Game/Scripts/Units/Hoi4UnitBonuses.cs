@@ -60,25 +60,31 @@ namespace Hoi4.Units
             {
                 if (t.Bonuses == null || !research.Known(country, t.Index)) continue;
                 foreach (var block in t.Bonuses.Properties())
-                {
-                    if (!names.Contains(block.Name) || !(block.Value is JObject s)) continue;
-                    b.SoftAttack += Num(s["soft_attack"]); b.HardAttack += Num(s["hard_attack"]);
-                    b.Defense += Num(s["defense"]); b.Breakthrough += Num(s["breakthrough"]);
-                    b.Piercing += Num(s["ap_attack"]); b.Armor += Num(s["armor_value"]);
-                    b.Organisation += Num(s["max_organisation"]);
-                    if (s["terrain"] is JObject terrain)
-                        foreach (var tp in terrain.Properties())
-                        {
-                            if (!(tp.Value is JObject v)) continue;
-                            if (b.Terrain == null) b.Terrain = new Dictionary<string, Hoi4TerrainModifier>();
-                            b.Terrain.TryGetValue(tp.Name, out var m);
-                            m.Attack += Num(v["attack"]); m.Defence += Num(v["defence"]); m.Movement += Num(v["movement"]);
-                            b.Terrain[tp.Name] = m;
-                        }
-                    b.Any = true;
-                }
+                    if (names.Contains(block.Name) && block.Value is JObject s) Add(b, s);
             }
+            // and the country's doctrines, rewards and milestones (Hoi4Doctrines): blocks in the same format
+            foreach (var units in Hoi4.Doctrines.Hoi4Doctrines.UnitBlocks(country))
+                foreach (var block in units.Properties())
+                    if (names.Contains(block.Name) && block.Value is JObject s) Add(b, s);
             return b.Any ? b : None;
+        }
+
+        static void Add(Bonus b, JObject s)
+        {
+            b.SoftAttack += Num(s["soft_attack"]); b.HardAttack += Num(s["hard_attack"]);
+            b.Defense += Num(s["defense"]); b.Breakthrough += Num(s["breakthrough"]);
+            b.Piercing += Num(s["ap_attack"]); b.Armor += Num(s["armor_value"]);
+            b.Organisation += Num(s["max_organisation"]);
+            if (s["terrain"] is JObject terrain)
+                foreach (var tp in terrain.Properties())
+                {
+                    if (!(tp.Value is JObject v)) continue;
+                    if (b.Terrain == null) b.Terrain = new Dictionary<string, Hoi4TerrainModifier>();
+                    b.Terrain.TryGetValue(tp.Name, out var m);
+                    m.Attack += Num(v["attack"]); m.Defence += Num(v["defence"]); m.Movement += Num(v["movement"]);
+                    b.Terrain[tp.Name] = m;
+                }
+            b.Any = true;
         }
 
         static FP Num(JToken t) => t != null && t.Type != JTokenType.Null && t.Type != JTokenType.Object ? FP.FromDouble((double)t) : FP.Zero;

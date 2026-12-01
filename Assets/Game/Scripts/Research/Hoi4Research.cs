@@ -197,6 +197,7 @@ namespace Hoi4.Research
                 ArchonLogger.LogWarning($"Hoi4Research: no {EconomyFile} (run Tools/hoi4_convert.py); no country researches", "game_research");
             // the characters: leaders' traits are modifiers too
             Hoi4.Characters.Hoi4Characters.Initialize(gameState);
+            Hoi4.Doctrines.Hoi4Doctrines.Initialize(gameState); // the doctrines each country starts with
             // with ideas and technologies in: stability (from their stability_factor) and landmarks
             Hoi4.Modifiers.Hoi4Stability.Initialize(gameState);
             IsReady = true;
@@ -316,6 +317,8 @@ namespace Hoi4.Research
         public TechDef Tech(int index) => index >= 0 && index < techs.Count ? techs[index] : null;
 
         public TechDef Tech(string id) => id != null && techIndex.TryGetValue(id, out int i) ? techs[i] : null;
+        /// <summary>A technology's index by id, -1 when unknown.</summary>
+        public int TechIndex(string id) => id != null && techIndex.TryGetValue(id, out int i) ? i : -1;
 
         public IReadOnlyList<ResearchSlot> Slots(ushort country) => Of(country).Slots;
 
@@ -607,15 +610,33 @@ namespace Hoi4.Research
             }
         }
 
+        /// <summary>The country gets the technology at once (script: set_technology), as if researched: out of the slot
+        /// researching it, its modifiers and unlocks. False when unknown or already known.</summary>
+        public bool Grant(ushort country, int tech)
+        {
+            if (Tech(tech) == null || Known(country, tech)) return false;
+            var c = Of(country);
+            int slot = SlotOf(country, tech);
+            if (slot >= 0) { Finish(country, c, slot); Changed?.Invoke(country); return true; }
+            Learn(country, c, tech, "granted");
+            Changed?.Invoke(country);
+            return true;
+        }
+
         void Finish(ushort country, CountryResearch c, int slot)
         {
             var s = c.Slots[slot];
             int tech = s.Technology;
+            s.Technology = -1;
+            s.EmptySince = today;
+            Learn(country, c, tech, "done");
+        }
+
+        void Learn(ushort country, CountryResearch c, int tech, string how)
+        {
             c.Progress.Remove(tech);
             c.Applied.Remove(tech);
             c.Known[tech] = true;
-            s.Technology = -1;
-            s.EmptySince = today;
             // another slot can't hold it (CanResearch), but a tech this one excludes may sit in one: drop it
             foreach (var other in c.Slots)
                 if (!other.Empty && techs[tech].Excludes.Contains(other.Technology))
@@ -625,7 +646,7 @@ namespace Hoi4.Research
                 }
             // its modifiers join the country's (a research speed change comes back through OnModifiersChanged)
             Hoi4.Modifiers.Hoi4Modifiers.AddTechnology(country, tech, techs[tech].Modifiers);
-            Core.Recording.SessionRecorder.Note("research", "done", country, 0, 0, 0, techs[tech].Id);
+            Core.Recording.SessionRecorder.Note("research", how, country, 0, 0, 0, techs[tech].Id);
             Researched?.Invoke(country, tech);
         }
     }

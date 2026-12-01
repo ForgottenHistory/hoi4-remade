@@ -262,6 +262,8 @@ namespace Hoi4.Units
                     Hoi4.Modifiers.Hoi4PoliticalPower.SimulateDay(research.Countries); // the day's political power
                     Hoi4.Modifiers.Hoi4CommandPower.SimulateDay(research.Countries);   // and command power
                     Hoi4Experience.SimulateDay(research.Countries, Hoi4Divisions.Instance); // and experience: modifiers, the day's exercises and battles
+                    // doctrine mastery from the day's battles and exercises; the AI buys subdoctrines (each country weekly)
+                    Hoi4.Doctrines.Hoi4Doctrines.SimulateDay(gs, research.Countries, day, c => RunsAI && c != PlayerCountry);
                     Hoi4.Modifiers.Hoi4Politics.Initialize(gs);
                     Hoi4.Modifiers.Hoi4Politics.SimulateDay(research.Countries); // party popularity drift
                 }

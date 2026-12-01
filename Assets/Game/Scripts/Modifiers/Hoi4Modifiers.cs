@@ -109,6 +109,7 @@ namespace Hoi4.Modifiers
             // ids: the keys read, sorted, then every per-building construction speed seen, sorted
             var used = new SortedSet<string>(System.StringComparer.Ordinal);
             foreach (string k in Keys) used.Add(k);
+            foreach (string k in Hoi4.Doctrines.Hoi4Doctrines.ModifierKeys()) used.Add(k); // cost and mastery gain factors
             void See(string k) { if (IsBuildingSpeed(k)) used.Add(k); }
             foreach (string k in technologyKeys) See(k);
             if (ideas != null)

@@ -23,6 +23,8 @@ neither. In play, the newest GER recording's `script` / `missing` notes are the 
 | 2026-12-01 (claims, cores, transfer_state, the cheap triggers, quiet add_ai_strategy; translator: else_if chains, ELSE_IF) | 252 / 439 (57%) | 39 | 165 |
 | 2026-12-01 (characters: the engine's CharacterSystem, leaders, advisors, traits, roles, character flags) | 275 / 439 (63%) | 26 | 148 |
 | 2026-12-01 (promote_leader, templates and units, tank designs from script, command power) | 286 / 439 (65%) | 26 | 136 |
+| 2026-12-01 (manpower, stockpile, technologies, party names, railways, resources, buildings, strength ratio) | 320 / 439 (73%) | 21 | 104 |
+| 2026-12-01 (doctrines) | 333 / 439 (76%) | 21 | 90 |
 
 ## Plan
 
@@ -81,12 +83,16 @@ The order follows what unblocks the most focuses: the shared machinery first, th
 - [x] Triggers: `has_civil_war` (never: no civil wars yet), `is_on_continent` (each state's continent from
       `map/definition.csv`), `has_army_manpower` (the men in its divisions), `any_country_with_original_tag` (no
       country changes tag yet: the country itself).
-- [ ] Triggers: `strength_ratio`, `ic_ratio`,
-      `state_is_fully_controlled_by_root_or_subject` (and the faction member one), the original-tag iterators
-      (`any_country_with_original_tag`, `original_tag_to_check`, `any_country_with_original_tag_of`).
+- [x] Triggers: `strength_ratio` (the divisions' summed strength), the original-tag iterators
+      (`any_country_with_original_tag`, `any_country_with_original_tag_of`: no country changes tag yet).
+- [ ] Triggers: `ic_ratio`, `state_is_fully_controlled_by_root_or_subject` (and the faction member one).
 - [x] Command power (`Hoi4CommandPower`: HOI4's daily gain and cap with their modifiers; promotions cost 40):
       `add_command_power`, the `command_power` trigger.
-- [ ] Effects: `add_manpower`, `add_to_tech_sharing_group`, `add_faction_goal`.
+- [x] Effects on systems the game has (`Hoi4Script.Economy.cs`): `add_manpower`, `add_equipment_to_stockpile`
+      (land equipment; planes, ships, convoys and trains wait for their systems), `set_technology`, `set_party_name`,
+      `build_railway`, `add_resource`, `remove_building` (state buildings; a province's landmark isn't yet),
+      `add_to_array` (kept, read by nothing yet).
+- [ ] Effects: `add_to_tech_sharing_group`, `add_faction_goal`.
 
 ### 3. Characters
 - [x] A character system: the engine's `CharacterSystem` (Archon `Docs/Engine/character-system.md`) with HOI4's
@@ -110,8 +116,11 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       experience shares), `delete_unit_template_and_units`, `create_equipment_variant` (tank designs:
       `Hoi4TankDesigns.CreateNamed`; planes and ships wait for the air and navy). Not yet: a template's lock,
       division cap, names group.
-- [ ] Doctrines: `add_doctrine_cost_reduction`, `add_mastery_bonus`, `add_mastery` (a doctrine system first,
-      prototyped).
+- [x] Doctrines (`Hoi4Doctrines`, data from `Tools/hoi4_doctrines.py`): grand doctrines and subdoctrines bought with
+      experience (cost factors, `add_doctrine_cost_reduction`), mastery from battles and exercises with rewards and
+      milestones, what they give as modifiers and unit bonuses, the AI's purchases; `set_grand_doctrine`,
+      `set_sub_doctrine`, `add_mastery`, `add_daily_mastery`, `add_mastery_bonus` and the doctrine triggers.
+- [ ] The doctrine screen (prototype first); tactics and equipment bonuses from doctrines (no tactics in combat yet).
 - [x] Experience earned in play (`Hoi4Experience`): army experience from exercises and combat, the daily
       `experience_gain_*` modifiers (army chiefs and other advisors, ideas, traits) and their factors, measured
       against real games (`Tools/reference/hoi4_experience.py`); top bar boxes with HOI4's tooltips. Navy and air

@@ -68,6 +68,8 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `common/hoi4_dynamic_modifiers.json5` | Every dynamic modifier by name: its modifier keys with a number or the name of the variable holding the value (`Hoi4Script.Dynamic` applies a country's with its variables) |
 | `common/hoi4_modifier_text.json5` | How each modifier is shown: its name and its number in HOI4's `$VALUE\|format$` flags (HOI4's own where a `<key>_tt` text writes one, else a guess) (`Hoi4ModifierText`) |
 | `common/hoi4_characters.json5` | Every character (name, roles: country leader by ideology, advisor slot and idea token, commander), leader and advisor traits with names and modifiers, sub-ideologies' groups and names, advisor slots' names, and per country its start: recruited characters, leader, hired advisors (`Tools/hoi4_characters.py`, read by `Hoi4Characters`) |
+| `common/hoi4_doctrines.json5` | Doctrine folders, tracks (mastery multiplier and what counts), grand doctrines and subdoctrines (experience cost, tracks, xor, rewards with their mastery) with what each gives (modifiers, unit stat blocks, tactics, equipment bonuses), and per country the doctrines it starts with (`Tools/hoi4_doctrines.py`, read by `Hoi4Doctrines`) |
+| `common/doctrines.lua` | The doctrines' scripted parts: `available` / `visible` triggers, `ai_will_do` weights and effect blocks, one `doctrine_scripts(id, {...})` call each (`Tools/hoi4_doctrines.py`) |
 | `common/hoi4_equipment.json5`, `hoi4_tank_designs.json5` | Equipment catalogue (with the variant upgrades and the countries' short names) and tank designs (chassis, modules, upgrades, AI designs, and the designer screen's names, experience costs and slot places) |
 | `common/hoi4_dlc.json5` | The DLC counted as not owned (everything after Expansion Pass 1; master list: `Tools/hoi4_dlc.py`), for the game's `has_dlc` |
 | `common/hoi4_static_modifiers.json5`, `hoi4_landmarks.json5` | Stability modifiers, landmark buildings |
@@ -170,6 +172,7 @@ Not input data: what the game writes while it runs, to `Recordings/<stamp>_<TAG>
 | `common/on_actions` | `common/on_actions.lua` |
 | `documentation/modifiers_documentation.md`, modifier names and `_tt` texts | `common/hoi4_modifier_text.json5` |
 | `common/characters`, `common/country_leader`, `history/countries` (`recruit_character`, `create_country_leader`, `activate_advisor`); advisor roles also as ideas in `hoi4_ideas.json5`, with their traits' modifiers | `common/hoi4_characters.json5` |
+| `common/doctrines` (folders, grand doctrines, tracks, subdoctrines), `history/countries` (`set_grand_doctrine`, `set_sub_doctrine`, `add_mastery`) | `common/hoi4_doctrines.json5`, `common/doctrines.lua` |
 | `common/game_rules` | `common/hoi4_game_rules.json5` |
 | `common/characters` (the land commanders `history/countries` recruits) | `common/hoi4_commanders.json5`, `gfx/leaders/army/`, `gfx/interface/traits/` |
 | `common/unit_leader` (skill levels and land traits) | `common/hoi4_leader_traits.json5` |

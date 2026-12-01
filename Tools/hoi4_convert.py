@@ -567,6 +567,8 @@ def convert(hoi4: Path, out: Path):
     write_politics(hoi4, out, tags, loc)
     from hoi4_characters import write_characters
     write_characters(hoi4, out, tags, loc)  # every character, roles, leader traits, who each country starts with
+    from hoi4_doctrines import write_doctrines
+    write_doctrines(hoi4, out, tags, loc)   # grand doctrines, tracks, subdoctrines, what each gives, who starts with which
     from hoi4_diplomacy import write_diplomacy
     write_diplomacy(hoi4, out, tags, loc)   # factions, subjects, pacts and the rules (Docs/diplomacy.md)
     write_cosmetic(hoi4, out, loc)          # cosmetic tags: names, colours (Hoi4Cosmetic)
@@ -4368,7 +4370,12 @@ HOI4_TEXT_KEYS = (
     "COMMAND_POWER_DESC", "CURRENT_COMMAND_POWER_TOPBAR", "MAX_COMMAND_POWER_TEXT", "COMMAND_POWER_GAIN", "COMMAND_POWER_BASE",
     "ARMY_EXPERIENCE", "NAVY_EXPERIENCE", "AIR_EXPERIENCE", "ARMY_EXPERIENCE_DESC", "NAVY_EXPERIENCE_DESC", "AIR_EXPERIENCE_DESC",
     "CURRENT_EXPERIENCE_TOPBAR", "MAX_EXPERIENCE_TEXT", "EXPERIENCE_DAILY_GAIN_TOPBAR", "MODIFIER_XP_GAIN_ARMY",
-    "MODIFIER_XP_GAIN_NAVY", "MODIFIER_XP_GAIN_AIR", "ARMY_EXPERIENCE_GAIN_TRAINING", "ARMY_EXPERIENCE_GAIN_COMBAT", "EFFECT_ADD_UNIT_LEADER_TRAIT_WITH_DURATION",
+    "MODIFIER_XP_GAIN_NAVY", "MODIFIER_XP_GAIN_AIR", "ARMY_EXPERIENCE_GAIN_TRAINING", "ARMY_EXPERIENCE_GAIN_COMBAT",
+    "EFFECT_MANPOWER_ADD_COUNTRY", "EFFECT_MANPOWER_ADD_STATE", "EFFECT_ADD_EQUIPMENT_TO_STOCKPILE", "POLITICS_PARTY_NAME_CHANGE",
+    "EFFECT_BUILD_RAILWAY", "EFFECT_ADD_RESOURCE", "EFFECT_REMOVE_BUILDING", "TRIGGER_STRENGTH_RATIO_MORE_THAN",
+    "TRIGGER_STRENGTH_RATIO_LESS_THAN", "state_resource_oil", "state_resource_aluminium", "state_resource_rubber",
+    "state_resource_tungsten", "state_resource_steel", "state_resource_chromium", "state_resource_coal",
+    "EFFECT_ADD_DOCTRINE_COST_REDUCTION", "land_doctrine", "naval_doctrine", "air_doctrine", "special_forces_doctrine", "EFFECT_ADD_UNIT_LEADER_TRAIT_WITH_DURATION",
     "recently_promoted", "FOCUS_MESSAGE_UNLOCKED_TITLE", "BUTTON_DETAILS", "BUTTON_OK", "FOCUS_STATUS_COST", "FOCUS_STATUS_IN_PROGRESS", "FOCUS_STATUS_COMPLETED",
     "FOCUS_NO_PREREQ", "FOCUS_SINGLE_PREREQ", "FOCUS_SINGLE_PREREQ_HAS", "FOCUS_AND_PREREQ_HEADER", "FOCUS_AND_PREREQ",
     "FOCUS_AND_PREREQ_HAS", "FOCUS_SINGLE_OR_PREREQ_HEADER", "FOCUS_SINGLE_OR_PREREQ", "FOCUS_SINGLE_OR_PREREQ_HAS",
@@ -4396,6 +4403,17 @@ HOI4_TEXT_KEYS = (
 # the localisation keys scripts show as tooltips: custom_effect_tooltip / custom_trigger_tooltip, localization_key, and
 # a block's own tooltip (a variable change's, custom_override_tooltip's, an iterator's)
 TOOLTIP_KEY_RE = re.compile(r"(?:custom_effect_tooltip|custom_trigger_tooltip|localization_key|\btooltip)\s*=\s*\"?([A-Za-z0-9_.]+)")
+# set_party_name = { ideology = communism long_name = GER_x_long name = GER_x }: the party's names, shown in play
+PARTY_NAME_RE = re.compile(r"set_party_name\s*=\s*\{([^}]*)\}")
+PARTY_NAME_KEY_RE = re.compile(r"\b(?:long_)?name\s*=\s*\"?([A-Za-z0-9_.]+)")
+
+
+def tooltip_keys_in(text):
+    """The text keys a script shows: tooltips, custom tooltips, and the party names set_party_name gives."""
+    keys = TOOLTIP_KEY_RE.findall(text)
+    for block in PARTY_NAME_RE.findall(text):
+        keys += PARTY_NAME_KEY_RE.findall(block)
+    return keys
 
 
 def load_scripted_loc(hoi4: Path):
@@ -4538,17 +4556,17 @@ def convert_focus_gfx(hoi4: Path, out: Path, loc):
             return per[IDEOLOGIES[0]] if len(set(per.values())) == 1 else per
         return raw
     for f in sorted((hoi4 / "common" / "decisions").glob("*.txt")):
-        tooltip_keys.update(TOOLTIP_KEY_RE.findall(read_text(f)))
+        tooltip_keys.update(tooltip_keys_in(read_text(f)))
     for f in sorted((hoi4 / "events").glob("*.txt")):
-        tooltip_keys.update(TOOLTIP_KEY_RE.findall(read_text(f)))
+        tooltip_keys.update(tooltip_keys_in(read_text(f)))
     # what the scripts call or the hooks run shows its tooltips too (ger_stop_rearmament's "After MEFO Bills...")
     for folder in ("scripted_effects", "scripted_triggers", "on_actions"):
         for f in sorted((hoi4 / "common" / folder).glob("*.txt")):
-            tooltip_keys.update(TOOLTIP_KEY_RE.findall(read_text(f)))
+            tooltip_keys.update(tooltip_keys_in(read_text(f)))
     for f in sorted((hoi4 / "common" / "national_focus").glob("*.txt")):
         text = read_text(f)
         root = parse_pdx(text)
-        tooltip_keys.update(TOOLTIP_KEY_RE.findall(text))
+        tooltip_keys.update(tooltip_keys_in(text))
 
         def focuses(items):
             for k, _, v in items:
