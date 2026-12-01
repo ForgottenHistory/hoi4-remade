@@ -17,6 +17,8 @@ namespace Hoi4.Scripts
     /// - states: add_resource (the state's resource production), remove_building (state buildings; a province's
     ///   building, a landmark, has no levels here yet: a recording note);
     /// - add_to_array (kept, read by nothing yet: create_wargoal takes its states from a generator list only);
+    /// - research sharing groups: add_to_tech_sharing_group, remove_from_tech_sharing_group,
+    ///   is_in_tech_sharing_group (Hoi4TechSharing);
     /// - triggers: strength_ratio (the sum of the divisions' strength against the other country's),
     ///   any_country_with_original_tag_of (no country changes tag here: the countries of the tags listed).
     /// </summary>
@@ -118,6 +120,22 @@ namespace Hoi4.Scripts
                 Core.Recording.SessionRecorder.Note("script", "railway", call.Self<CountryScope>().Id, 0, path[0], path[path.Count - 1],
                     $"level {level} railway, {built} of {path.Count - 1} links built");
             });
+
+            // research sharing groups (Hoi4TechSharing): c:add_to_tech_sharing_group("ger_fra_research")
+            country.SetMethod("add_to_tech_sharing_group", (ref ScriptCall call) =>
+            {
+                string group = call.String(1) ?? call.Table(1).String("group");
+                if (DescribedOnCountry(ref call, "add_to_tech_sharing_group", group ?? "")) return;
+                Hoi4.Research.Hoi4TechSharing.Join(call.Self<CountryScope>().Id, group);
+            });
+            country.SetMethod("remove_from_tech_sharing_group", (ref ScriptCall call) =>
+            {
+                string group = call.String(1) ?? call.Table(1).String("group");
+                if (DescribedOnCountry(ref call, "remove_from_tech_sharing_group", group ?? "")) return;
+                Hoi4.Research.Hoi4TechSharing.Leave(call.Self<CountryScope>().Id, group);
+            });
+            country.SetMethod("is_in_tech_sharing_group", (ref ScriptCall call) =>
+                call.Return(Hoi4.Research.Hoi4TechSharing.IsMember(call.Self<CountryScope>().Id, call.String(1))));
 
             country.SetMethod("add_to_array", (ref ScriptCall call) => AddToArray(ref call, KeyOf(call.Self<CountryScope>())));
             state.SetMethod("add_to_array", (ref ScriptCall call) => AddToArray(ref call, KeyOf(call.Self<StateScope>())));

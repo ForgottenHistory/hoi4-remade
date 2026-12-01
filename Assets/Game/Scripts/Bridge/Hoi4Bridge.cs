@@ -92,7 +92,33 @@ namespace Hoi4.Bridge
                     new Hoi4.Doctrines.BuyDoctrineCommand { CountryId = c, Doctrine = w[0], TrackIndex = track }, out _);
                 r.Reply(ok ? $"{Tag(c)} bought {w[0]} for {cost} {kind} experience" : "refused");
             });
-            DebugBridge.Register("exercise", "[@TAG] on|off: every division of the country starts (or stops) an exercise, through the command", r =>
+            DebugBridge.Register("research", "[@TAG] [SLOT TECH|-]: the slots (tech, progress / cost, daily rate, sharing bonus, finish day), or put a tech in a slot through the command", r =>
+            {
+                ushort c = Who(r, out string[] w);
+                var research = Hoi4.Research.Hoi4Research.Instance;
+                if (research == null || !research.IsReady) { r.Fail("research is not up"); return; }
+                if (w.Length >= 2)
+                {
+                    int tech = w[1] == "-" ? -1 : research.Tech(w[1])?.Index ?? -2;
+                    if (tech == -2 || !int.TryParse(w[0], out int slot)) { r.Fail("research [@TAG] SLOT TECH|-"); return; }
+                    bool ok = Engine.ArchonEngine.Instance.GameState.TryExecuteCommand(
+                        new Hoi4.Research.SetResearchCommand { CountryId = c, Slot = slot - 1, Tech = tech }, out _);
+                    if (!ok) { r.Reply("refused"); return; }
+                }
+                var sb = new System.Text.StringBuilder($"{Tag(c)} research, speed {research.Speed(c).ToDouble():+0.##;-0.##;0}\n");
+                var slots = research.Slots(c);
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    if (s.Empty) { sb.Append($"  {i + 1}: -\n"); continue; }
+                    var t = research.Tech(s.Technology);
+                    sb.Append($"  {i + 1}: {t.Id} {research.Progress(c, s.Technology).ToDouble():0.#} / {research.Cost(c, s.Technology).ToDouble():0.#}, "
+                              + $"{research.DailyRate(c, s.Technology).ToDouble():0.###} a day, sharing +{research.SharedBonus(c, s.Technology).ToDouble():0.##}, "
+                              + $"finishes day {s.FinishDay}\n");
+                }
+                r.Reply(sb.ToString().TrimEnd());
+            });
+            DebugBridge.Register("exercise","[@TAG] on|off: every division of the country starts (or stops) an exercise, through the command", r =>
             {
                 ushort c = Who(r, out string[] w);
                 bool on = w.Length == 0 || w[0] != "off";

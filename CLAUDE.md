@@ -135,7 +135,8 @@ Exit code 2 means the game isn't in Play: ask the user to press it. The engine's
 - `describe [@TAG] statements`: an effect's tooltip text, without doing it;
 - `tooltip decision ID [TARGET]`, `tooltip focus ID`: the text the player sees;
 - `focus [@TAG] ID` (completes it, the reward runs), `decision [@TAG] ID [TARGET]`, `event [@TAG] ID`, `pp [@TAG] N`;
-- `country [TAG]` (party, political power, ideas, focus, flags, variables, dynamic modifiers), `state ID` (owner, controller, cores, claims), `missing [N]` (script calls the game lacks so far).
+- `country [TAG]` (party, political power, ideas, focus, flags, variables, dynamic modifiers), `state ID` (owner, controller, cores, claims), `missing [N]` (script calls the game lacks so far);
+- `research [@TAG] [SLOT TECH|-]`: the research slots (progress / cost, daily rate, sharing bonus, finish day), or a tech put in a slot through the command.
 
 Add a command there when a check needs one.
 

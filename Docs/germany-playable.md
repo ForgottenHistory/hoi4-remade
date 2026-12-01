@@ -26,6 +26,7 @@ neither. In play, the newest GER recording's `script` / `missing` notes are the 
 | 2026-12-01 (manpower, stockpile, technologies, party names, railways, resources, buildings, strength ratio) | 320 / 439 (73%) | 21 | 104 |
 | 2026-12-01 (doctrines) | 333 / 439 (76%) | 21 | 90 |
 | 2026-12-01 (triggers: resources, factories, ratios, subjects, chiefs, the rest of the iterators) | 352 / 439 (80%) | 0 | 87 |
+| 2026-12-01 (state and province names, research sharing groups, character iterators) | 366 / 439 (83%) | 0 | 73 |
 
 ## Plan
 
@@ -117,7 +118,12 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       `reset_province_name`, with HOI4's effect texts. Every screen asks `Hoi4Names` for a state's or province's
       name; a renamed state's map label is placed again (Archon `MapLabelText.InvalidateRegion`). The localisation
       keys scripts rename to go to `localisation/english/names_l_english.yml`. Not saved yet, like the flags.
-- [ ] Effects: `add_to_tech_sharing_group`, `add_faction_goal` (faction goals need a DLC the user doesn't own).
+- [x] Research sharing groups (`Hoi4TechSharing`, data `common/hoi4_tech_sharing.json5` and `common/tech_sharing.lua`):
+      `add_to_tech_sharing_group`, `remove_from_tech_sharing_group`, `is_in_tech_sharing_group`, the Commonwealth
+      from history. A tech in a slot gets the group's bonus for every other member knowing it (groups covering its
+      categories, their available trigger holding), at most `MAX_TECH_SHARING_BONUS` 0.5; rebooked when a member
+      learns it, a country joins or leaves, and monthly.
+- [ ] Effects: `add_faction_goal` (faction goals need a DLC the user doesn't own).
 
 ### 3. Characters
 - [x] A character system: the engine's `CharacterSystem` (Archon `Docs/Engine/character-system.md`) with HOI4's
@@ -132,7 +138,8 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       `swap_country_leader_traits`, `set_nationality`, with HOI4's effect texts.
 - [x] `promote_leader` (a general to field marshal: the commander picker's promotion), `is_field_marshal` seeing
       promotions.
-- [ ] `random_character`, scientists (`random_scientist`, `has_scientist_level`).
+- [x] `random_character`, `any_character`, `all_character`, `every_character`: the country's characters.
+- [ ] Scientists (`random_scientist`, `has_scientist_level`).
 - [ ] The political screen: hiring and firing advisors (cost, `allowed`, `visible`, `available`), the leader's
       portrait and traits from the character.
 

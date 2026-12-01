@@ -83,7 +83,9 @@ namespace Hoi4.Research
     ///   ahead_reduction)). A bonus gained while a fitting tech is already in a slot waits for the next one.
     ///   (HOI4's rule for a tech already in research, and the exact formula, are not checked against a real game.)
     /// - Not modelled yet: what a technology unlocks (equipment, sub-units, buildings) and its other modifiers, limited
-    ///   bonuses, design teams, research AI, doctrines, experimental facilities, technology sharing.
+    ///   bonuses, design teams, research AI, doctrines, experimental facilities.
+    /// - Research sharing groups (Hoi4TechSharing): a tech in a slot gets its groups' bonus for every other member
+    ///   knowing it, added like a research bonus; worked out when it goes into the slot and again when it can change.
     /// Changes come only through the commands (Hoi4ResearchCommands).
     /// </summary>
     public sealed class Hoi4Research : MonoBehaviour
@@ -113,6 +115,7 @@ namespace Hoi4.Research
             public readonly Dictionary<int, FP> Progress = new Dictionary<int, FP>(); // started, not finished
             public readonly List<ResearchBonus> Bonuses = new List<ResearchBonus>();  // unused ones, oldest first
             public readonly Dictionary<int, (FP bonus, FP ahead)> Applied = new Dictionary<int, (FP, FP)>(); // tech -> what it took
+            public readonly Dictionary<int, FP> Shared = new Dictionary<int, FP>();   // tech in a slot -> its sharing bonus
         }
 
         /// <summary>A research bonus a country holds (add_tech_bonus).</summary>
@@ -198,6 +201,7 @@ namespace Hoi4.Research
             // the characters: leaders' traits are modifiers too
             Hoi4.Characters.Hoi4Characters.Initialize(gameState);
             Hoi4.Doctrines.Hoi4Doctrines.Initialize(gameState); // the doctrines each country starts with
+            Hoi4TechSharing.Initialize(gameState);              // the research sharing groups countries start in
             // with ideas and technologies in: stability (from their stability_factor) and landmarks
             Hoi4.Modifiers.Hoi4Stability.Initialize(gameState);
             IsReady = true;
@@ -427,7 +431,8 @@ namespace Hoi4.Research
         {
             c.Applied.TryGetValue(t.Index, out var b);
             FP ahead = FP.Max(FP.Zero, YearsAhead(t, day) - b.ahead);
-            return FP.Max(MinSpeed, FP.One + c.Speed + b.bonus) / (FP.One + YearAheadFactor * ahead);
+            c.Shared.TryGetValue(t.Index, out FP shared);
+            return FP.Max(MinSpeed, FP.One + c.Speed + b.bonus + shared) / (FP.One + YearAheadFactor * ahead);
         }
 
         /// <summary>Research points a slot of the country gains a day on the tech today.</summary>
@@ -528,6 +533,7 @@ namespace Hoi4.Research
             c.Progress.TryGetValue(tech, out var p);
             c.Progress.Remove(tech);
             TakeBonus(country, c, techs[tech]); // before the first day's rate
+            SetShared(country, c, tech);         // and the sharing groups' bonus
             s.SyncDay = today;
             s.SyncProgress = p + saved * Rate(c, techs[tech], today); // the saved days, at once
             Core.Recording.SessionRecorder.Note("research", "start", country, 0, 0, 0, $"{techs[tech].Id} in slot {slot + 1}");
@@ -570,6 +576,41 @@ namespace Hoi4.Research
             return best;
         }
 
+        void SetShared(ushort country, CountryResearch c, int tech)
+        {
+            FP shared = Hoi4TechSharing.Bonus(country, techs[tech]);
+            if (shared > FP.Zero) c.Shared[tech] = shared;
+            else c.Shared.Remove(tech);
+        }
+
+        /// <summary>The sharing bonus of the country's techs in slots may have changed (Hoi4TechSharing: a member
+        /// learned one, a country joined or left, a new month): a slot whose bonus changed keeps its progress so far
+        /// and is booked again with the new bonus, from the next day.</summary>
+        public void RefreshSharing(ushort country)
+        {
+            if (!IsReady || !countries.TryGetValue(country, out var c)) return;
+            bool any = false;
+            for (int i = 0; i < c.Slots.Count; i++)
+            {
+                var s = c.Slots[i];
+                if (s.Empty) continue;
+                c.Shared.TryGetValue(s.Technology, out FP had);
+                FP now = Hoi4TechSharing.Bonus(country, techs[s.Technology]);
+                if (now == had) continue;
+                s.SyncProgress = ProgressNow(c, s);
+                s.SyncDay = today;
+                if (now > FP.Zero) c.Shared[s.Technology] = now;
+                else c.Shared.Remove(s.Technology);
+                Book(country, c, i);
+                any = true;
+            }
+            if (any) Changed?.Invoke(country);
+        }
+
+        /// <summary>A tech's sharing bonus in the country's slot (0 when none).</summary>
+        public FP SharedBonus(ushort country, int tech) =>
+            countries.TryGetValue(country, out var c) && c.Shared.TryGetValue(tech, out FP b) ? b : FP.Zero;
+
         /// <summary>The country's research speed changed (a tech or, later, a law): its slots keep the progress made
         /// so far and are booked again at the new speed, which counts from the next day.</summary>
         void SetSpeed(ushort country, CountryResearch c, FP speed)
@@ -591,6 +632,7 @@ namespace Hoi4.Research
         {
             if (!IsReady) return;
             today = DayNumber();
+            if (gameState.Time.GetCurrentGameTime().Day == 1) Hoi4TechSharing.Monthly(); // the groups' available triggers
             if (!finishing.TryGetValue(today, out var list)) return;
             finishing.Remove(today);
             list.Sort();
@@ -636,6 +678,7 @@ namespace Hoi4.Research
         {
             c.Progress.Remove(tech);
             c.Applied.Remove(tech);
+            c.Shared.Remove(tech);
             c.Known[tech] = true;
             // another slot can't hold it (CanResearch), but a tech this one excludes may sit in one: drop it
             foreach (var other in c.Slots)
@@ -648,6 +691,7 @@ namespace Hoi4.Research
             Hoi4.Modifiers.Hoi4Modifiers.AddTechnology(country, tech, techs[tech].Modifiers);
             Core.Recording.SessionRecorder.Note("research", how, country, 0, 0, 0, techs[tech].Id);
             Researched?.Invoke(country, tech);
+            Hoi4TechSharing.OnResearched(country, tech);   // the other members researching it go faster
         }
     }
 }

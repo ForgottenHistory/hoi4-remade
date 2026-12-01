@@ -19,6 +19,17 @@ namespace Hoi4.Scripts
     {
         static void CharacterBindings(ScriptType country, ScriptType character)
         {
+            // the country's characters: any_character, all_character, random_character (Germany's focuses pick the
+            // leader with it to swap their traits), and the list every_character loops over
+            Iterators(country, "character", id =>
+            {
+                var list = new List<CharacterScope>();
+                var cs = Hoi4Characters.System;
+                if (cs != null && id != 0)
+                    foreach (int ch in cs.Of(id)) if (cs.Key(ch) is string key) list.Add(Character(key));
+                return list;
+            });
+
             // ---- country: triggers ----
             country.SetMethod("has_country_leader", (ref ScriptCall call) =>
             {

@@ -330,6 +330,13 @@ namespace Hoi4.UI
                         ("FROM", Hoi4StatePresenter.StateName(from)), ("TO", Hoi4StatePresenter.StateName(to)));
                 }
                 // renames: the new name is a localisation key or the name itself (Hoi4Names); the old one as it is now
+                case "add_to_tech_sharing_group":
+                case "remove_from_tech_sharing_group":
+                {
+                    string key = x.Effect == "add_to_tech_sharing_group" ? "EFFECT_ADD_COUNTRY_TO_TECH_SHARING_GROUP" : "EFFECT_REMOVE_COUNTRY_FROM_TECH_SHARING_GROUP";
+                    return Hoi4Text.Format(Hoi4Text.Get(key).Replace("@$TAG$", ""), ("COUNTRY", Hoi4Politics.CountryName(country)),
+                        ("GROUPNAME", Hoi4.Research.Hoi4TechSharing.Name((string)a[0])));
+                }
                 case "set_state_name":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_STATE_NAME"), ("NAME", Hoi4.Map.Hoi4Names.Text((string)a[0])));
                 case "reset_state_name":
