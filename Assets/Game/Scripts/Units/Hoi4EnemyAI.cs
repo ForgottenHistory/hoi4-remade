@@ -232,8 +232,8 @@ namespace Hoi4.Units
                 if (holder == 0 || holder == country || !enemies.Contains(holder)) continue;
                 bool border = false;
                 foreach (ushort n in landNeighbours[p])
-                    if (ctrl[n] == country) { border = true; break; }
-                if (!border || Hoi4Combat.IsAttackedFrom(gameState, country, p)) continue;
+                    if (ctrl[n] == country && !Hoi4Combat.IsAttackedFromInto(p, n)) { border = true; break; } // a side it can attack from
+                if (!border) continue;
                 if (!fronts.TryGetValue(holder, out var list)) fronts[holder] = list = new List<ushort>();
                 list.Add(p);
             }

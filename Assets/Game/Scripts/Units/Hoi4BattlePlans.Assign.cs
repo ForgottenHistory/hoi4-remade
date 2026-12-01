@@ -166,7 +166,6 @@ namespace Hoi4.Units
         /// <summary>UnassignFromPlanCommand: the divisions leave their lines, stop, and stay off lines.</summary>
         public void UnassignFromPlans(List<ushort> unitIds)
         {
-            var queue = gameState.Units.MovementQueue;
             var touched = new SortedDictionary<int, Hoi4BattlePlan>();
             int count = 0;
             foreach (ushort u in unitIds)
@@ -184,7 +183,7 @@ namespace Hoi4.Units
                     touched[plan.Id] = plan;
                     count++;
                 }
-                if (!Hoi4Combat.IsRetreating(u)) queue.CancelMovement(u); // a retreat goes on
+                // its march goes on to where it was heading (cancelling it here dropped the order mid-way)
             }
             foreach (var p in touched.Values) Distribute(p);
             AssignOffensives();

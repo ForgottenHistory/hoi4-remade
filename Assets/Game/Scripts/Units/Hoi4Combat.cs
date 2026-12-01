@@ -55,7 +55,7 @@ namespace Hoi4.Units
         public sealed class Battle
         {
             public ushort From, To;       // the attackers' main province and the one attacked
-            public int AttackerPercent;   // HOI4's battle percentage: the defenders' share of the organisation both sides lost (Fight)
+            public int AttackerPercent;   // the battle's percentage: the attackers' share of the organisation both sides have left (Fight)
             public int Width;             // combat width: the target's terrain, plus support width per extra direction
             public int Directions;        // provinces the attack comes from
             public int River;             // largest river crossed by an attacker: 0 none, 1 small, 2 large
@@ -67,6 +67,7 @@ namespace Hoi4.Units
 
         /// <summary>Battles going this hour (counters draw a marker on the border between From and To).</summary>
         public static readonly List<Battle> Battles = new List<Battle>();
+        readonly HashSet<ushort> underAttack = new HashSet<ushort>(); // provinces attacked in the last hour (RetreatTarget)
 
         GameState gameState;
         readonly Dictionary<ushort, List<ushort>> byProvince = new Dictionary<ushort, List<ushort>>();
@@ -130,13 +131,14 @@ namespace Hoi4.Units
 
         /// <summary>Engine arrival gate: a division may not enter a province held by a country at war with it.</summary>
         /// <summary>
-        /// True while enemies in this province are attacking a province of this country: it can't be
-        /// attacked back, the way HOI4 doesn't let you attack the province you are being attacked from.
+        /// True while enemies in FROM are attacking INTO: the divisions in INTO can't attack FROM back along the same
+        /// line. Only that line: the province can still be attacked from our other provinces next to it (it was
+        /// every one of them, so a pocket that kept attacking out could never be attacked at all).
         /// </summary>
-        public static bool IsAttackedFrom(Core.GameState gameState, ushort country, ushort province)
+        public static bool IsAttackedFromInto(ushort from, ushort into)
         {
             foreach (var b in Battles)
-                if (b.From == province && Hoi4Occupation.ControllerOf(gameState, b.To) == country) return true;
+                if (b.From == from && b.To == into) return true;
             return false;
         }
 
@@ -144,6 +146,11 @@ namespace Hoi4.Units
         /// battle. It fights on until the march gets it out of the province.</summary>
         public bool IsWithdrawing(ushort unitId) =>
             gameState != null && withdrawing.Contains(unitId) && gameState.Units.MovementQueue.IsUnitMoving(unitId);
+
+        /// <summary>Defending in a battle this hour (not attacking, not retreating): plans and the AI leave it there
+        /// until the battle ends; only the player's order moves it (a withdrawal).</summary>
+        public bool IsHoldingInBattle(ushort unitId) =>
+            gameState != null && fighting.Contains(unitId) && !retreating.Contains(unitId) && !IsAttacking(unitId) && Defending(unitId);
 
         /// <summary>The division stands in a province under attack (it defends there).</summary>
         bool Defending(ushort unitId)
@@ -232,6 +239,8 @@ namespace Hoi4.Units
                 list.Add(id);
             }
 
+            underAttack.Clear(); // last hour's battles: where a retreat would walk into another fight
+            foreach (var b in Battles) underAttack.Add(b.To);
             Battles.Clear();
             fighting.Clear();
             destroyed.Clear();
@@ -428,17 +437,17 @@ namespace Hoi4.Units
                 war.CreditDamage(dFront, aFront, aLost, aMen);
             }
 
-            // The battle's percentage, like HOI4's: the attackers' share of the organisation both sides have lost
-            // (each side's lost share of its divisions' max, reserves included). Checked against an HOI4 battle: one
-            // worn Italian attacker against two fresh Ethiopians showed 89 for Ethiopia. A fresh division swings it
-            // hard while losses are small (HOI4: 20 to 80 with a reinforcement). Two earlier tries were off: the
-            // share of organisation left sat at 40-50 in every battle; hours until each side breaks sat at 5-15
-            // through a long mountain battle.
+            // The battle's percentage (the player's reading, 2026-12-01): 50 is even, under 40 the attackers are losing,
+            // over 60 winning; it reaches 100 as the defenders' organisation runs out (the province is about to
+            // fall) and 0 as the attackers'. So: the attackers' share of both sides' organisation left, each as a
+            // share of its divisions' max (reserves included). Tried and dropped: the share of organisation lost
+            // (a defender about to break still showed 60-70) and hours until each side breaks (5-15 in a slow
+            // mountain battle).
             FP aOrg = FP.Zero, aMax = FP.Zero, dOrg = FP.Zero, dMax = FP.Zero;
             foreach (var d in attackers) { aOrg += d.Organisation; aMax += d.MaxOrganisation; }
             foreach (var d in defending) { dOrg += d.Organisation; dMax += d.MaxOrganisation; }
-            FP aSpent = aMax > FP.Zero ? FP.One - aOrg / aMax : FP.One, dSpent = dMax > FP.Zero ? FP.One - dOrg / dMax : FP.One;
-            int percent = aSpent + dSpent > FP.Zero ? FP.Round(FP.Hundred * dSpent / (aSpent + dSpent)).ToInt() : 50;
+            FP aLeft = aMax > FP.Zero ? aOrg / aMax : FP.Zero, dLeft = dMax > FP.Zero ? dOrg / dMax : FP.Zero;
+            int percent = aLeft + dLeft > FP.Zero ? FP.Round(FP.Hundred * aLeft / (aLeft + dLeft)).ToInt() : 50;
             if (dOrg <= FP.Zero) percent = 100;
             else if (aOrg <= FP.Zero) percent = 0;
             Battles.Add(new Battle
@@ -478,18 +487,19 @@ namespace Hoi4.Units
             return true;
         }
 
-        /// <summary>The neighbour of FROM to retreat to: a safe one (SafeForRetreat), the country's own before an
-        /// ally's, the lowest id first; 0 when there is none.</summary>
+        /// <summary>The neighbour of FROM to retreat to: a safe one (SafeForRetreat); one not under attack first, then
+        /// the country's own before an ally's, the lowest id first; 0 when there is none.</summary>
         ushort RetreatTarget(ushort country, ushort from, Core.Diplomacy.DiplomacySystem diplomacy, ushort except = 0)
         {
             ushort best = 0;
-            bool bestOwn = false;
+            int bestRank = int.MaxValue;
             var neighbours = gameState.Adjacencies.GetNeighborsWhere(from, p => p != except && SafeForRetreat(country, p, diplomacy));
             neighbours.Sort(); // the engine's adjacency map has no fixed order
             foreach (ushort p in neighbours)
             {
-                bool own = Hoi4Occupation.ControllerOf(gameState, p) == country;
-                if (best == 0 || (own && !bestOwn)) { best = p; bestOwn = own; }
+                // a province under attack last (a broken division walked into the next battle), then an ally's
+                int rank = (underAttack.Contains(p) ? 2 : 0) + (Hoi4Occupation.ControllerOf(gameState, p) == country ? 0 : 1);
+                if (rank < bestRank) { best = p; bestRank = rank; }
             }
             return best;
         }

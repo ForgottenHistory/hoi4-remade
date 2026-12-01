@@ -2141,6 +2141,38 @@ namespace Hoi4.Units
                 left--;
             }
 
+            // Where each division stands (or, marching, the slot it was given): a front keeps the divisions standing
+            // on it, taking them from a front given more than stand there (never below half its share, at least
+            // one). By length alone a lake splitting a front into 1 and 2 provinces split 12 divisions 4 and 8 and
+            // sent the 5th of the player's five west of the lake around it; he could not keep it there.
+            var provFront = new Dictionary<ushort, int>();
+            for (int f = 0; f < fronts.Count; f++) foreach (ushort q in fronts[f]) provFront[q] = f;
+            var standOn = new Dictionary<ushort, int>();
+            var standFront = new int[fronts.Count];
+            foreach (ushort u in ids)
+            {
+                if (pinned.ContainsKey(u) || borrowed.Contains(u)) continue;
+                ushort at = units.MovementQueue.IsUnitMoving(u) ? (previous.TryGetValue(u, out ushort was) ? was : (ushort)0) : units.GetUnit(u).provinceID;
+                if (at == 0 || !provFront.TryGetValue(at, out int sf) || !Reaches(u, sf)) continue;
+                standOn.TryGetValue(at, out int n);
+                standOn[at] = n + 1;
+                standFront[sf]++;
+            }
+            var share0 = (int[])alloc.Clone();
+            while (true)
+            {
+                int want = -1, donor = -1;
+                foreach (int f in order)
+                    if (alloc[f] < standFront[f] && (want < 0 || standFront[f] - alloc[f] > standFront[want] - alloc[want])) want = f;
+                if (want < 0) break;
+                foreach (int f in order)
+                    if (f != want && alloc[f] > standFront[f] && alloc[f] > Math.Max(1, (share0[f] + 1) / 2)
+                        && (donor < 0 || alloc[f] - standFront[f] > alloc[donor] - standFront[donor])) donor = f;
+                if (donor < 0) break;
+                alloc[donor]--;
+                alloc[want]++;
+            }
+
             // Within a front: evenly spaced provinces along it, every province its share when there are more
             var planned = new List<(int index, int front)>(ids.Count);
             for (int f = 0; f < fronts.Count; f++)
@@ -2175,8 +2207,18 @@ namespace Hoi4.Units
                 int each = m / p, extra = m % p;
                 for (int i = 0; i < p; i++)
                     for (int k = 0; k < each; k++) planned.Add((i, f));
-                for (int k = 0; k < extra; k++)
-                    planned.Add((Math.Min((2 * k + 1) * p / (2 * extra), p - 1), f)); // (k + 0.5) * p / extra
+                if (extra == 0) continue;
+                // The divisions beyond an even share go where one already stands beyond it (so it stays), then to
+                // evenly spaced provinces ((k + 0.5) * p / extra), then along the front. Fixed spacing alone moved
+                // the extras whenever the front changed length, and divisions standing where they were needed
+                // walked off while others came from provinces away: gaps.
+                var spaced = new HashSet<int>();
+                for (int k = 0; k < extra; k++) spaced.Add(Math.Min((2 * k + 1) * p / (2 * extra), p - 1));
+                var byPref = new List<int>(p);
+                for (int i = 0; i < p; i++) byPref.Add(i);
+                int Pref(int i) => (standOn.TryGetValue(front[i], out int st) && st > each ? 0 : 2) + (spaced.Contains(i) ? 0 : 1);
+                byPref.Sort((x, y) => Pref(x) != Pref(y) ? Pref(x).CompareTo(Pref(y)) : x.CompareTo(y));
+                for (int k = 0; k < extra; k++) planned.Add((byPref[k], f));
             }
 
             // Stable lines: a division keeps its slot while that province is still on the same front and the plan
@@ -2458,11 +2500,11 @@ namespace Hoi4.Units
             // Strategic redeployment: a division flagged for rail (the player's B), or a march of AutoMinPath provinces
             // or more (FRONT_MIN_PATH_TO_REDEPLOY; all of it through friendly land), goes by rail
             bool rail = Hoi4Redeployment.IsFlagged(unitId);
-            var result = FriendlyPath(unit.provinceID, target, unit.countryID, rail);
+            var result = FriendlyPath(unit.provinceID, target, unit.countryID, rail, avoidBattles: !dryRun);
             var path = result.Path;
             if (!rail && !dryRun && path != null && path.Count - 1 >= Hoi4Redeployment.AutoMinPath && !Hoi4Redeployment.CrossesSea(path))
             {
-                var byRail = FriendlyPath(unit.provinceID, target, unit.countryID, true);
+                var byRail = FriendlyPath(unit.provinceID, target, unit.countryID, true, avoidBattles: true);
                 if (byRail.Path != null && byRail.Path.Count >= 2)
                 {
                     result = byRail;
@@ -2484,6 +2526,10 @@ namespace Hoi4.Units
                 return false;
             }
             if (dryRun) return true;
+            // A division defending in a battle stays in it: HOI4 doesn't move troops on its own while they are
+            // attacked (the plan's next order waits for the battle's end). Plans re-slotting defenders sent
+            // full-organisation divisions off in grey withdrawals the player couldn't stop.
+            if (Hoi4Combat.Instance != null && Hoi4Combat.Instance.IsHoldingInBattle(unitId)) return false;
             // Not a command: holding the line is simulation that every client runs the same way (lockstep).
             // Only decisions (placing a plan, a manual order, an AI attack) are commands; sending these
             // moves as commands too would apply them twice on the other clients and in a replay.
@@ -2504,14 +2550,20 @@ namespace Hoi4.Units
         /// start (a unit may always leave where it stands), so only a forbidden target needs a copy of the set
         /// without it (a copy of the whole enemy land per order was made for every division standing on it).
         /// </summary>
-        Core.Systems.PathResult FriendlyPath(ushort from, ushort to, ushort country, bool rail = false)
+        /// <summary>A path over land the country may cross. AVOIDBATTLES (a march being ordered, not a reach check):
+        /// not through a province under attack (HOI4: troops don't march through a battle), though it may end in one
+        /// (reinforcing it).</summary>
+        Core.Systems.PathResult FriendlyPath(ushort from, ushort to, ushort country, bool rail = false, bool avoidBattles = false)
         {
             var options = Hoi4Redeployment.Options(country, rail);
             var forbidden = EnemyLand(country);
-            if (forbidden.Contains(to))
+            bool battles = avoidBattles && Hoi4Combat.Battles.Count > 0;
+            if (forbidden.Contains(to) || battles)
             {
                 forbidden = new HashSet<ushort>(forbidden);
+                if (battles) foreach (var b in Hoi4Combat.Battles) forbidden.Add(b.To);
                 forbidden.Remove(to);
+                forbidden.Remove(from);
                 pathCopies++;
             }
             options.ForbiddenProvinces = forbidden;

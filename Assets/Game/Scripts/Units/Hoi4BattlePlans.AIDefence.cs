@@ -106,6 +106,23 @@ namespace Hoi4.Units
             why = null;
             int lost = line.Front.Count - HeldLineFront(country, line).Count;
             if (FP.FromInt(lost) > LineBrokenShare * line.Front.Count) { why = $"line broken: {lost} of {line.Front.Count} front provinces lost"; return true; }
+            // A gap: land we keep that now borders the enemy but isn't on the line, so nobody holds it. Waiting for a
+            // quarter of the front to fall let Italy take Aksum, walk into empty Macalle behind it and cut off
+            // Adwa's six divisions (Ethiopia lost five of its 21 there in the first month).
+            var diplomacy = gameState.Diplomacy;
+            var onLine = new HashSet<ushort>(line.Front);
+            foreach (ushort p in line.Keep)
+            {
+                if (onLine.Contains(p) || p >= hourCtrl.Length || hourCtrl[p] != country) continue;
+                foreach (ushort n in Neighbours(p))
+                {
+                    if (n >= hourCtrl.Length) continue;
+                    ushort c = hourCtrl[n];
+                    if (c == 0 || c == country || !diplomacy.IsAtWar(country, c)) continue;
+                    why = $"line breached: {p} borders the enemy at {n} and is not on the line";
+                    return true;
+                }
+            }
             if (Today - line.Day >= LineDays) { why = $"line {Today - line.Day} days old"; return true; }
             return false;
         }

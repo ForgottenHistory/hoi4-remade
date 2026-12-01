@@ -255,18 +255,12 @@ namespace Hoi4.Units
                 Core.Recording.SessionRecorder.Note("player", "order_refused", country, 0, 0, target, $"{ordered.Count} selected: the target is sea");
                 return 0;
             }
-            if (Hoi4Combat.IsAttackedFrom(gameState, country, target))
-            {
-                ArchonLogger.Log($"Hoi4UnitSelection: province {target} is attacking us, it can't be attacked back", "game_units");
-                Core.Recording.SessionRecorder.Note("player", "order_refused", country, 0, 0, target, $"{ordered.Count} selected: the target is attacking us");
-                return 0;
-            }
             // Shift: queue the order after the division's current march (HOI4: shift-right-click adds a waypoint,
             // so the player draws his own path); a division standing still just goes
             bool queue = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             var paths = new Dictionary<ushort, List<ushort>>(); // per start province
             var railPaths = new Dictionary<ushort, List<ushort>>(); // the same by rail (strategic redeployment)
-            int issued = 0, noPath = 0;
+            int issued = 0, noPath = 0, attackedBack = 0;
             // A manual order overrides the battle plan; ordered back to where they are = stop
             var own = new List<ushort>();
             var stay = new List<ushort>();
@@ -296,7 +290,7 @@ namespace Hoi4.Units
                 if (!cache.TryGetValue(start, out var path))
                     cache[start] = path = rail
                         ? gameState.Pathfinding.FindPathWithOptions(start, target, Hoi4Redeployment.Options(country, true)).Path
-                        : gameState.Pathfinding.FindPath(start, target, country);
+                        : PathAroundBattles(start, target, country);
                 if (path == null || path.Count < 2) { noPath++; continue; }
                 var full = new List<ushort>();
                 if (start != unit.provinceID)
@@ -306,6 +300,9 @@ namespace Hoi4.Units
                     for (int i = 1; i < path.Count; i++) full.Add(path[i]);
                 }
                 else full.AddRange(path);
+                // Not back along the line it is being attacked on: the last step into the target may not start from a
+                // province the target's divisions are attacking (other divisions may attack it from elsewhere)
+                if (Hoi4Combat.IsAttackedFromInto(target, full[full.Count - 2])) { attackedBack++; continue; }
 
                 var type = unitTypes?.GetUnitType(unit.unitTypeID);
                 var command = new QueueUnitMovementCommand
@@ -327,12 +324,29 @@ namespace Hoi4.Units
                     : !movementRules.HasAccess(country, owner) ? " (no military access)"
                     : " (unreachable)";
             }
+            if (attackedBack > 0)
+                Core.Recording.SessionRecorder.Note("player", "order_refused", country, 0, 0, target, $"{attackedBack} of {ordered.Count}: their way in is the line the target attacks them on");
             ArchonLogger.Log($"Hoi4UnitSelection: {issued} divisions ordered to province {target}" + (noPath > 0 ? $", {noPath} without a path{why}" : ""), "game_units");
             Core.Recording.SessionRecorder.Note("player", noPath > 0 ? "order_partial" : "order", country, 0, 0, target,
                 $"{issued} ordered, {stay.Count} already there, {noPath} without a path{why}");
             Hoi4UnitCounters.Instance?.MarkDirty(); // the counters show a move arrow now
             Changed?.Invoke();
             return issued;
+        }
+
+        /// <summary>The player's march: not through a province under attack (HOI4), though it may end in one; when
+        /// every way runs through a battle, the plain path.</summary>
+        List<ushort> PathAroundBattles(ushort from, ushort to, ushort country)
+        {
+            if (Hoi4Combat.Battles.Count == 0) return gameState.Pathfinding.FindPath(from, to, country);
+            var options = Hoi4Redeployment.Options(country, false);
+            var forbidden = new HashSet<ushort>();
+            foreach (var b in Hoi4Combat.Battles) forbidden.Add(b.To);
+            forbidden.Remove(to);
+            forbidden.Remove(from);
+            options.ForbiddenProvinces = forbidden;
+            var path = gameState.Pathfinding.FindPathWithOptions(from, to, options).Path;
+            return path != null && path.Count >= 2 ? path : gameState.Pathfinding.FindPath(from, to, country);
         }
 
         /// <summary>Strategic redeployment is on for the selection: every selected division of the player's is flagged.</summary>
