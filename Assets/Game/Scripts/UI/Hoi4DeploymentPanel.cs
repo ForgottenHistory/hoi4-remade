@@ -340,9 +340,11 @@ namespace Hoi4.UI
 
         // ---- commands ---------------------------------------------------------------------------------------
 
+        /// <summary>Add unit: one division in training (Shift: five, like HOI4).</summary>
         void Train(string template)
         {
-            gameState.TryExecuteCommand(new CreateDeploymentOrderCommand { CountryId = shownCountry, Template = template, Lines = 1 }, out _);
+            gameState.TryExecuteCommand(new CreateDeploymentOrderCommand { CountryId = shownCountry, Template = template, Lines = ShiftOr(1, 5) }, out _);
+            nextRefresh = 0f; // shown at once
         }
 
         /// <summary>The series amount: + from infinite sets 1, then counts up (Shift: 5); - counts down, from 1 back to

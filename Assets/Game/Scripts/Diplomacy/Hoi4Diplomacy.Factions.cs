@@ -67,6 +67,7 @@ namespace Hoi4.Diplomacy
             if (!quiet)
             {
                 Note("faction_create", leader, 0, $"{Tag(leader)} creates {f.Name}");
+                Hoi4.Events.Hoi4OnActions.Queue("on_create_faction", leader, leader);   // FROM: the one joining, the creator
                 SyncAlliances();
                 Touch();
             }
@@ -96,6 +97,8 @@ namespace Hoi4.Diplomacy
             f.Members.Add(country);
             factionOf[country] = f;
             foreach (ushort s in SubjectsOf(country)) if (FactionOf(s) != f) AddToFaction(f, s, quiet: true);
+            // on_offer_join_faction fires whenever a country actually joins (add_to_faction too): ROOT the leader
+            Hoi4.Events.Hoi4OnActions.Queue("on_offer_join_faction", f.Leader, country);
             if (quiet) return;
             var rules = Rules(country);
             Hoi4WorldTension.Add(country, Hoi4DiplomacyRules.Define("TENSION_FACTION_JOIN", 4) * (rules != null ? rules.FactionImpact : FP.One)
@@ -122,6 +125,7 @@ namespace Hoi4.Diplomacy
             if (kick) kicked[(f.Id, country)] = Day;
             if (f.Members.Count == 0) factions.Remove(f);
             else if (wasLeader) SetLeader(f, Largest(f.Members));
+            if (f.Members.Count > 0) Hoi4.Events.Hoi4OnActions.Queue("on_leave_faction", country, f.Leader);
             if (!quiet)
             {
                 Note(kick ? "faction_kick" : "faction_leave", country, f.Leader, $"{Tag(country)} {(kick ? "kicked from" : "leaves")} {f.Name}");

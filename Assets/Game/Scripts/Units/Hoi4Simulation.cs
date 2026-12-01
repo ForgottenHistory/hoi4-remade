@@ -193,6 +193,7 @@ namespace Hoi4.Units
             Measure(0, () => Hoi4Combat.Instance?.SimulateHour());
             Measure(1, () => Hoi4BattlePlans.Instance?.SimulateHour());
             Hoi4Redeployment.SimulateHour(Engine.ArchonEngine.Instance.GameState); // trains: on, off before contested land, arrived (cheap: flagged divisions only)
+            Measure(28, () => Hoi4.Events.Hoi4OnActions.FlushQueued()); // on_actions the last hour's happenings queued (wars, control, peace...)
             Measure(25, () => Hoi4.Events.Hoi4Events.Instance?.SimulateHour()); // due events happen: immediate, then the AI's answer or the player's window
             if (RunsAI) Measure(2, () =>
             {

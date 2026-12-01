@@ -246,6 +246,7 @@ namespace Hoi4.Units
             Version++; // every change to armies and groups comes through here
             foreach (var g in groups) g.Armies.RemoveAll(id => Get(id) == null);
             groups.RemoveAll(g => g.Armies.Count == 0);
+            Hoi4BattlePlans.Instance?.PruneArmyless(); // a gone army's lines and offensives go now (paused too)
         }
 
         public Hoi4Army ArmyOf(ushort unitId) => armyOf.TryGetValue(unitId, out var a) ? a : null;

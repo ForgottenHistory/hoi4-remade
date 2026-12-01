@@ -149,7 +149,13 @@ namespace Hoi4.UI
             Hoi4LeftPanels.CloseAll(); // they share the left side
             open = true;
             panel.style.display = DisplayStyle.Flex;
-            dirty = true;
+            // built now, in the frame it opens (the throttled refresh in Update could leave it empty or stale for
+            // up to a second)
+            shownDay = gameState.Time.CurrentTick / 24;
+            shownPower = Hoi4PoliticalPower.Of(Player).ToInt();
+            dirty = false;
+            nextRefresh = Time.unscaledTime + RefreshSeconds;
+            Refresh();
         }
 
         public void Close()

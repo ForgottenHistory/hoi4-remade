@@ -92,6 +92,7 @@ namespace Hoi4.Diplomacy
             var s = SubjectOf(country);
             if (s == null) return;
             subjects.Remove(country);
+            Hoi4.Events.Hoi4OnActions.Queue("on_subject_free", country, s.Overlord);   // ROOT the subject, FROM the old overlord
             if (quiet) return;
             Note("release", s.Overlord, country, $"{Tag(country)} released by {Tag(s.Overlord)}");
             SyncAlliances();
@@ -132,6 +133,7 @@ namespace Hoi4.Diplomacy
             LeaveWars(target, "annexed");
             RemoveAllPacts(target);
             RemoveGoalsOf(target);
+            Hoi4.Events.Hoi4OnActions.Queue("on_annex", annexer, target);   // ROOT the winner, FROM the annexed
             Note("annex", annexer, target, $"{Tag(annexer)} annexes {Tag(target)}: {taken} provinces, {units.Count} divisions disbanded");
             SyncAlliances();
             SyncWars();

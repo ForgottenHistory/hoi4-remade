@@ -381,6 +381,8 @@ namespace Hoi4.War
             var changed = new HashSet<ushort>();
             foreach (int s in sorted) foreach (ushort p in Hoi4Regions.ProvincesOf(s)) changed.Add(p);
             int sent = Hoi4Territory.SendHome(gameState, changed, Loser);
+            // after every peace action, ownership final: ROOT each winner, FROM the loser
+            foreach (var w in Winners) Hoi4.Events.Hoi4OnActions.Queue("on_peaceconference_ended", w.Country, Loser);
             Core.Recording.SessionRecorder.Note("war", "peace", Loser, 0, 0, 0,
                 $"{takers.Count} of {States.Count} states taken: {string.Join(" ", summary)}; {sent} divisions sent home");
         }

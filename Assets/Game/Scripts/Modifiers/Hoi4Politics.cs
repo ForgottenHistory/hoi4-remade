@@ -246,6 +246,9 @@ namespace Hoi4.Modifiers
             c.Ruling = i;
             Core.Recording.SessionRecorder.Note("politics", "government", country, 0, 0, 0, ideology);
             Hoi4.Characters.Hoi4Characters.RulingChanged(country);    // the new party's leader takes over
+            // on_actions: ROOT (and FROM, which HOI4's scripts read as the same country) the country
+            Hoi4.Events.Hoi4OnActions.Queue("on_government_change", country, country);
+            Hoi4.Events.Hoi4OnActions.Queue("on_ruling_party_change", country, country);
         }
 
         /// <summary>Move an ideology's popularity by amount (a share: 0.1 = ten points), within 0..1. The others

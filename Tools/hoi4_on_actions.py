@@ -28,6 +28,7 @@ def entry_lua(name, block, stats):
     effect = get(block, "effect")
     if isinstance(effect, list):
         ctx = hf.Ctx(stats, "from")
+        ctx.sender2_kind = "state" if name == "on_state_control_changed" else "country"   # FROM.FROM: the state
         lines += hf.function_field("effect", hf.effects(effect, ctx, "    "), "  ", "c, from")
     events = [v for k, _, v in block if k == "events" and isinstance(v, list)]
     ids = [x for ev in events for k, _, x in ev if k is None and isinstance(x, str)]

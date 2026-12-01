@@ -238,3 +238,22 @@ Measured: a section's centre moves a mean 47–64 km per step when carried, agai
 - 2026-11-30: steps 1 to 6 done and play-tested in recordings (AI offensives after HOI4's force concentration,
   drawn with Show AI Plans; strategic redeployment by rail for the AI's long marches and the player's B). What is
   item 7 followed the same day (feedback, breakthrough role, engine cadence); next is a play test of those.
+
+#### Player plan bugs (2026-12-01, `Recordings/20261201_135815_GER`, Germany against Poland)
+
+- No offensive was ever created, for the player (the AI's offensives are its own, `ai_offensive`): `EnemyPieces`'
+  fast path (shared piece labels, from the large-war performance pass) fills only the enemy provinces next to the
+  line, and `OffensiveFrontList` looked up the target there, so every target deeper in found no front, and the
+  preview arrow didn't show. Fixed with `EnemyPieces(..., also: target)`; a refused offensive now leaves a
+  `plans` / `offensive_refused` note.
+- Divisions couldn't reach a front across the sea (East Prussia from the rest of Germany: "can reach none of the
+  fronts"): `Distribute`'s `Reaches` said two different land pieces never connect, though a path may sail between
+  friendly ports as a manual order does. It now searches once per pair of pieces. Area defence and fallback lines
+  still look at land pieces only.
+- A manual order took the division off its plan; HOI4 keeps it assigned. Now it stays in the plan and keeps its
+  place on the line (the front's count still has it); `Hold` and the offensives leave it alone until the order is
+  done, then it goes back to its place.
+- Merging the player's armies (or any army change) left the joined divisions out of the plans until the next hour,
+  never while paused; a gone army's lines stayed drawn. `Hoi4Armies.PruneGroups` (every army change) now calls
+  `PruneArmyless`: a gone army's plans and offensives go, and the player's divisions that changed army leave the
+  old lines and join the new army's at once (the AI's still at the hour).

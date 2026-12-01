@@ -16,8 +16,11 @@ namespace Hoi4.Events
     /// - on_daily, on_weekly, on_monthly and their _TAG forms: for every existing country (the _TAG one for that
     ///   country). Weekly runs on each country's own day of the week and monthly on its own day of the month
     ///   (1 + id % 28), so the Lua work is spread instead of all countries on one day.
-    /// - Every other hook (on_declare_war, on_capitulation...) runs when a game system calls Fire. Which are wired
-    ///   up is listed in Docs/germany-playable.md.
+    /// - Every other hook (on_declare_war, on_capitulation...) is queued by the game system where it happens
+    ///   (Queue) and runs at the next simulation hour (FlushQueued), in the order queued: an effect that declares a
+    ///   war or moves a border then never runs inside the diplomacy or peace code that is still changing things.
+    ///   Hooks queued before the game's first day (history setting up) are dropped. Which hooks are wired up is
+    ///   listed in Docs/germany-playable.md.
     /// Effects run in the simulation's day (Hoi4Script.RunEffect), seeded by the hook, the country and the day.
     /// </summary>
     public static class Hoi4OnActions
@@ -34,6 +37,8 @@ namespace Hoi4.Events
 
         static Dictionary<string, List<Entry>> hooks;
         static bool startupDone;
+        static readonly List<(string hook, ushort root, ushort from, object fromFrom)> queued = new List<(string, ushort, ushort, object)>();
+        static bool flushing;
         static readonly string[] Periods = { "on_daily", "on_weekly", "on_monthly" };
         // each tag's own periodic hooks (on_monthly_GER...), or null where it has none: looked up once per tag
         static readonly Dictionary<string, string[]> ownHooks = new Dictionary<string, string[]>();
@@ -41,7 +46,42 @@ namespace Hoi4.Events
         public static bool IsLoaded => hooks != null;
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() { hooks = null; startupDone = false; ownHooks.Clear(); }
+        static void Reset() { hooks = null; startupDone = false; ownHooks.Clear(); queued.Clear(); flushing = false; }
+
+        /// <summary>A game system: the hook happened (ROOT, FROM and FROM.FROM as HOI4 documents them for it); it runs
+        /// at the next hour. Dropped before the first day, and for hooks no file uses.</summary>
+        public static void Queue(string hook, ushort root, ushort from = 0, object fromFrom = null)
+        {
+            if (!startupDone || root == 0 || (hooks != null && !hooks.ContainsKey(hook))) return;
+            queued.Add((hook, root, from, fromFrom));
+        }
+
+        /// <summary>Hourly, from Hoi4Simulation: the queued hooks run, and those their effects queue (until none is
+        /// left; a hook queued 50 deep is dropped as a loop).</summary>
+        public static void FlushQueued()
+        {
+            if (flushing || hooks == null) return;
+            Hoi4Script.NoticeStateChanges();     // on_state_control_changed: states whose controller changed
+            if (queued.Count == 0) return;
+            flushing = true;
+            try
+            {
+                int rounds = 0;
+                while (queued.Count > 0 && rounds++ < 50)
+                {
+                    var batch = new List<(string hook, ushort root, ushort from, object fromFrom)>(queued);
+                    queued.Clear();
+                    foreach (var q in batch)
+                    {
+                        Fire(q.hook, q.root, q.from, q.fromFrom);
+                        Core.Recording.SessionRecorder.Note("on_action", "fired", q.root, 0, 0, q.from, q.hook);
+                    }
+                    Hoi4Script.NoticeStateChanges();
+                }
+                queued.Clear();
+            }
+            finally { flushing = false; }
+        }
 
         /// <summary>Read the hooks (during loading: Hoi4Decisions calls this after its own files). Needs the script
         /// world.</summary>
@@ -83,9 +123,20 @@ namespace Hoi4.Events
 
         /// <summary>Run a hook for a country (0: none in particular) with its FROM: every entry's effect, events and
         /// random event. For the simulation only (a command or the daily tick): effects change game state.</summary>
-        public static void Fire(string hook, ushort country, ushort from = 0)
+        public static void Fire(string hook, ushort country, ushort from = 0) => Fire(hook, country, from, null);
+
+        /// <summary>Fire with FROM.FROM (a CountryScope or StateScope: on_state_control_changed's state).</summary>
+        public static void Fire(string hook, ushort country, ushort from, object fromFrom)
         {
             if (hooks == null || hook == null || !hooks.TryGetValue(hook, out var list)) return;
+            object keep = Hoi4Script.FromFrom;
+            Hoi4Script.FromFrom = fromFrom;
+            try { FireEntries(hook, list, country, from); }
+            finally { Hoi4Script.FromFrom = keep; }
+        }
+
+        static void FireEntries(string hook, List<Entry> list, ushort country, ushort from)
+        {
             var events = Hoi4Events.Instance;
             ulong day = Engine.ArchonEngine.Instance != null ? Engine.ArchonEngine.Instance.GameState.Time.CurrentTick / 24 : 0;
             for (int i = 0; i < list.Count; i++)

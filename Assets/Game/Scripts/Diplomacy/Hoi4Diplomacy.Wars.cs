@@ -119,6 +119,7 @@ namespace Hoi4.Diplomacy
                 FP amount = Hoi4DiplomacyRules.Define(cb ? "TENSION_CB_WAR" : "TENSION_NO_CB_WAR", cb ? 10 : 14) * impact;
                 Hoi4WorldTension.WarDeclared(w.Id, attacker, defender, amount);
             }
+            if (!start) Hoi4.Events.Hoi4OnActions.Queue("on_declare_war", attacker, defender); // ROOT declares, FROM the target
             Note("war", attacker, defender, $"{Tag(attacker)} declares war on {Tag(defender)} ({goalType ?? "no war goal"})" +
                  (why != null ? $": {why}" : "") + $"; attackers {List(w.Attackers)}, defenders {List(w.Defenders)}");
             SyncWars();
@@ -302,6 +303,20 @@ namespace Hoi4.Diplomacy
             var have = new SortedSet<(ushort, ushort)>();
             foreach (var (a, b) in diplomacy.GetAllWars()) have.Add(a < b ? (a, b) : (b, a));
             int tick = Tick;
+            // on_actions: on_war_relation_added for each new pair (ROOT the attacking side's), on_war for a country at
+            // peace until now, on_peace for one no war holds any more
+            var before = new SortedSet<ushort>();
+            foreach (var (a, b) in have) { before.Add(a); before.Add(b); }
+            var after = new SortedSet<ushort>();
+            foreach (var (a, b) in want) { after.Add(a); after.Add(b); }
+            foreach (var p in want)
+                if (!have.Contains(p))
+                {
+                    var (att, def) = AttackerFirst(p.Item1, p.Item2);
+                    Hoi4.Events.Hoi4OnActions.Queue("on_war_relation_added", att, def);
+                }
+            foreach (ushort c in after) if (!before.Contains(c)) Hoi4.Events.Hoi4OnActions.Queue("on_war", c);
+            foreach (ushort c in before) if (!after.Contains(c)) Hoi4.Events.Hoi4OnActions.Queue("on_peace", c);
             foreach (var p in want)
                 if (!have.Contains(p))
                 {
@@ -312,6 +327,17 @@ namespace Hoi4.Diplomacy
                 }
             foreach (var p in have)
                 if (!want.Contains(p)) diplomacy.MakePeace(p.Item1, p.Item2, tick);
+        }
+
+        /// <summary>The pair with the one on an attacking side first (as a war has them).</summary>
+        static (ushort, ushort) AttackerFirst(ushort a, ushort b)
+        {
+            foreach (var w in wars)
+            {
+                if (w.Attackers.Contains(a) && w.Defenders.Contains(b)) return (a, b);
+                if (w.Attackers.Contains(b) && w.Defenders.Contains(a)) return (b, a);
+            }
+            return (a, b);
         }
 
         static string List(List<ushort> countries)

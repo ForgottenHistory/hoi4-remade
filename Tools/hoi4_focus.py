@@ -99,6 +99,7 @@ def method(recv, name):
 class Ctx:
     """The scopes of the script being translated: (Lua expression, kind), the root first."""
     sender_kind = "country"   # FROM's kind: a country (events, most decisions) or a state (state_target decisions)
+    sender2_kind = "country"  # FROM.FROM's kind (on_state_control_changed: the state)
 
     def __init__(self, stats, sender=None):
         self.stack = [("c", "country")]
@@ -145,7 +146,8 @@ def lit(v, ctx):
         return "false"
     if NUM_RE.match(v):
         return v if not v.startswith(".") else "0" + v
-    return ctx.scope_word(v) or quote(v)
+    chain = scope_chain(v, ctx) if "." in v and not v.startswith("var:") else None
+    return ctx.scope_word(v) or (chain[0] if chain else quote(v))
 
 
 def table(items, ctx):
@@ -277,8 +279,41 @@ def plural(name):
     return name[:-1] + "ies" if name.endswith("y") else name + "s"
 
 
+def scope_chain(key, ctx):
+    """A dotted scope (PREV.PREV, FROM.FROM, FROM.owner, ROOT.capital_scope...): (Lua expression, kind), or None.
+    PREV after PREV goes one scope further out; FROM after FROM is the sender's sender (sender(2), sender(3): the
+    game keeps the chain); owner, controller... chain the scope's methods."""
+    parts = key.split(".")
+    if len(parts) < 2 or not all(parts):
+        return None
+    first = scope_of(parts[0], ctx)
+    if first is None:
+        return None
+    expr, kind = first
+    prevs = 1 if parts[0].upper() == "PREV" else 0
+    froms = 1 if parts[0].upper() == "FROM" else 0
+    for part in parts[1:]:
+        u, pl = part.upper(), part.lower()
+        if u == "PREV" and prevs:
+            prevs += 1
+            if len(ctx.stack) <= prevs:
+                return None
+            expr, kind = ctx.stack[-1 - prevs]
+        elif u == "FROM" and froms:
+            froms += 1
+            expr, kind = f"sender({froms})", (ctx.sender2_kind if froms == 2 else "country")
+        elif pl in SCOPES:
+            expr, kind = f"{expr}:{SCOPES[pl][0]}()", SCOPES[pl][1]
+            prevs = froms = 0
+        else:
+            return None
+    return expr, kind
+
+
 def scope_of(key, ctx):
     """The scope a key switches to: (Lua expression, kind), or None when the key is not a scope."""
+    if "." in key:
+        return scope_chain(key, ctx)
     kl = key.lower()
     word = ctx.scope_word(key) if key.upper() in ("ROOT", "THIS", "PREV", "FROM") else None
     if word:

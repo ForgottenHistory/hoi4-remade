@@ -318,6 +318,9 @@ namespace Hoi4.War
 
             Core.Recording.SessionRecorder.Note("war", "capitulated", loser, 0, 0, recipient,
                 $"{units.Count} divisions disbanded, land to {gameState.Countries.GetCountryTag(recipient)}");
+            // ROOT the capitulated country, FROM the winner it capitulated to
+            Hoi4.Events.Hoi4OnActions.Queue("on_capitulation_immediate", loser, recipient);
+            Hoi4.Events.Hoi4OnActions.Queue("on_capitulation", loser, recipient);
         }
 
         /// <summary>The peace conference about a loser, among everyone at war with it.</summary>
@@ -327,7 +330,10 @@ namespace Hoi4.War
             winners.Sort();
             if (winners.Count == 0) return;
             var participation = Participation(loser, winners);
+            // every winner against the loser: ROOT the winner, FROM the loser
+            foreach (ushort w in winners) Hoi4.Events.Hoi4OnActions.Queue("on_before_peace_conference_start", w, loser);
             var conference = new Hoi4PeaceConference(gameState, loser, participation);
+            foreach (ushort w in winners) Hoi4.Events.Hoi4OnActions.Queue("on_peaceconference_started", w, loser);
             Core.Recording.SessionRecorder.Note("war", "conference", loser, 0, 0, 0, conference.Describe());
             ushort player = Player;
             if (player != 0 && winners.Contains(player))

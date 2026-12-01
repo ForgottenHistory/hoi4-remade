@@ -35,6 +35,9 @@ namespace Hoi4.Units
         // Presentation only (the player's plans): the traced border the line is drawn along
         public List<BorderArc> Arcs;                // the border arcs the line follows
         public List<List<Vector3>> Chains;          // the arcs joined into continuous polylines, enemy side on the left of travel
+        public List<List<Vector3>> Drawn;           // Chains moved aside where other lines run along the same border (StackLines); null: as Chains
+        public bool LabelsStacked;                  // the labels were placed on Drawn
+        public List<List<Vector3>> Shown => Drawn ?? Chains;
         public bool TraceDirty;                     // the simulation moved the line: traced again at the next (throttled) redraw
         public readonly HashSet<ushort> Units = new HashSet<ushort>();
         public List<ushort> FrontProvinces;         // own provinces along the line, in line order (all fronts)
@@ -637,6 +640,55 @@ namespace Hoi4.Units
             Changed?.Invoke();
         }
 
+        int armiesVersion = -1;
+
+        /// <summary>An army that is gone (disbanded, or emptied and pruned) takes its front lines, areas, fallback
+        /// lines and offensives with it. Hourly, only when the armies changed.</summary>
+        internal void PruneArmyless()
+        {
+            if (!simReady) return;
+            var armies = Hoi4Armies.Instance;
+            if (armies == null || armies.Version == armiesVersion) return;
+            armiesVersion = armies.Version;
+            bool any = false;
+            foreach (var plan in new List<Hoi4BattlePlan>(plans))
+                if (armies.Get(plan.ArmyId) == null) { RemovePlan(plan); any |= IsDrawn(plan); }
+            foreach (var o in new List<Hoi4Offensive>(offensives))
+                if (armies.Get(o.ArmyId) == null) { RemoveOffensive(o, "army gone"); any = true; }
+            executing.RemoveWhere(id => armies.Get(id) == null);
+            // divisions that changed army leave the old army's lines and join the new one's, now (paused too):
+            // armies merged by the player follow the plans of the army they joined at once, like HOI4
+            // (the player's plans: the AI's armies change in loops and are settled at the hour, as before)
+            var touched = new HashSet<Hoi4BattlePlan>();
+            ushort player = Player;
+            DropLeavers(touched, player);
+            AutoAssign(touched, player);
+            foreach (var plan in plans)
+                if (touched.Contains(plan)) { Distribute(plan); any |= IsDrawn(plan); }
+            if (touched.Count > 0) AssignOffensives();
+            if (any) { dirtyMesh = true; Changed?.Invoke(); }
+        }
+
+        /// <summary>Divisions gone, or no longer in the plan's army, leave it (owner != 0: only that owner's plans).</summary>
+        void DropLeavers(HashSet<Hoi4BattlePlan> touched, ushort owner = 0)
+        {
+            var units = gameState.Units;
+            var armies = Hoi4Armies.Instance;
+            foreach (var plan in plans)
+            {
+                if (owner != 0 && plan.Owner != owner) continue;
+                int removed = plan.Units.RemoveWhere(u =>
+                {
+                    bool keep = units.HasUnit(u) && armies != null && armies.ArmyOf(u)?.Id == plan.ArmyId; // dead, or left the army
+                    if (keep) return false;
+                    planOf.Remove(u);
+                    plan.Slot.Remove(u);
+                    return true;
+                });
+                if (removed > 0) touched.Add(plan);
+            }
+        }
+
         void RemovePlan(Hoi4BattlePlan plan)
         {
             Core.Recording.SessionRecorder.Note("plans", "removed", plan.Owner, 0, 0, plan.Country, $"plan {plan.Id}, {plan.Units.Count} divisions released");
@@ -775,6 +827,7 @@ namespace Hoi4.Units
         public void SimulateHour()
         {
             if (!simReady) return;
+            PruneArmyless();
             // The hour's caches start over, but their memory is kept: a province-sized label array per country, an
             // enemy-land set per country and the land lists were allocated anew every hour (most of the plans'
             // 16 MB of garbage a game day in a world war)
@@ -820,18 +873,7 @@ namespace Hoi4.Units
             ReturnFromManualOrders(touched);
             // An AI attack is over once the division stops (won, broke off, or retreated): back to the line
             borrowed.RemoveWhere(u => !units.HasUnit(u) || !queue.IsUnitMoving(u));
-            foreach (var plan in plans)
-            {
-                int removed = plan.Units.RemoveWhere(u =>
-                {
-                    bool keep = units.HasUnit(u) && armies != null && armies.ArmyOf(u)?.Id == plan.ArmyId; // dead, or left the army
-                    if (keep) return false;
-                    planOf.Remove(u);
-                    plan.Slot.Remove(u);
-                    return true;
-                });
-                if (removed > 0) touched.Add(plan);
-            }
+            DropLeavers(touched);
             t = CostStart();
             using (HourAssignMarker.Auto()) AutoAssign(touched);
             Spent("assign", t);
@@ -1044,7 +1086,13 @@ namespace Hoi4.Units
             {
                 int planId = manualOrders[u];
                 manualOrders.Remove(u);
-                if (!units.HasUnit(u) || planOf.ContainsKey(u)) continue;
+                if (!units.HasUnit(u)) continue;
+                if (planOf.TryGetValue(u, out var still)) // still its plan's (a manual order keeps it): a slot again
+                {
+                    touched.Add(still);
+                    Core.Recording.SessionRecorder.Note("plans", "rejoined", still.Owner, u, units.GetUnit(u).provinceID, 0, $"plan {still.Id}: manual order done");
+                    continue;
+                }
                 var plan = planId != 0 ? GetPlan(planId) : null;
                 var army = armies?.ArmyOf(u);
                 if (plan == null || plan.IsAI || army == null || plan.ArmyId != army.Id) continue; // AutoAssign decides
@@ -1057,12 +1105,14 @@ namespace Hoi4.Units
 
         /// <summary>Divisions of an army with a plan that follow no plan (new to the army, or never selected
         /// when the line was drawn) join the army's plan with the fewest divisions per front province.</summary>
-        bool AutoAssign(HashSet<Hoi4BattlePlan> touched)
+        bool AutoAssign(HashSet<Hoi4BattlePlan> touched, ushort owner = 0)
         {
             var armies = Hoi4Armies.Instance;
             if (armies == null || plans.Count == 0) return false;
             bool any = false;
             foreach (var army in armies.All)
+            {
+                if (owner != 0 && army.Owner != owner) continue;
                 foreach (ushort u in army.Units)
                 {
                     if (planOf.ContainsKey(u) || manualOrders.ContainsKey(u) || unassigned.Contains(u)) continue;
@@ -1077,6 +1127,7 @@ namespace Hoi4.Units
                     touched.Add(best);
                     any = true;
                 }
+            }
             return any;
         }
 
@@ -1508,7 +1559,10 @@ namespace Hoi4.Units
 
         /// <summary>The country's land next to the given provinces, split into connected pieces (id per province,
         /// in the order the provinces list them; sizes filled per id).</summary>
-        Dictionary<ushort, int> EnemyPieces(IEnumerable<ushort> along, ushort country, List<int> sizes)
+        /// <summary>The country's land next to `along`, by connected piece (ids in order found, sizes in `sizes`).
+        /// `also`: one more province of its land to place in its piece, wherever it is (an offensive's target deep
+        /// inside: left out when its piece borders nothing along the line).</summary>
+        Dictionary<ushort, int> EnemyPieces(IEnumerable<ushort> along, ushort country, List<int> sizes, ushort also = 0)
         {
             var piece = new Dictionary<ushort, int>();
             EnsureRefreshCaches();
@@ -1529,6 +1583,11 @@ namespace Hoi4.Units
                         }
                         piece[q] = id;
                     }
+                // a province further in (a fast-path regression once left every deep offensive target out, and
+                // with it every offensive the player drew)
+                if (also != 0 && !piece.ContainsKey(also) && also < pieceAll.Length && Ctrl(also) == country
+                    && local.TryGetValue(pieceAll[also], out int alsoId))
+                    piece[also] = alsoId;
                 return piece;
             }
             foreach (ushort p in along)
@@ -1867,9 +1926,9 @@ namespace Hoi4.Units
                     {
                         if (p.IsAI || p.Chains == null) continue;
                         float r = Mathf.Max((p.IsFallback ? fallbackWidthPx * 0.5f : lineWidthPx * 0.75f) * worldPerPxX, minR);
-                        for (int c = 0; c < p.Chains.Count; c++)
+                        for (int c = 0; c < p.Shown.Count; c++)
                         {
-                            float d = PolylineDistance(p.Chains[c], q);
+                            float d = PolylineDistance(p.Shown[c], q);
                             if (d <= r && d < best) { best = d; plan = p; front = c < p.ChainFront.Count ? p.ChainFront[c] : -1; }
                         }
                     }
@@ -1909,6 +1968,7 @@ namespace Hoi4.Units
                     foreach (var chain in previewChains)
                         AddRibbon(chain, previewColor, 0f);
             }
+            StackLines(); // lines along the same border side by side
             foreach (var plan in plans)
             {
                 if (!IsDrawn(plan)) continue; // AI lines: only with ShowAIPlans
@@ -1921,7 +1981,7 @@ namespace Hoi4.Units
                     bool held = f < 0 || f >= counts.Length || counts[f] > 0;
                     bool hot = plan == hoverPlan && f == hoverFront;
                     if (plan.IsFallback) AddFallbackRibbon(plan.Chains[c], hot ? HotColor : color, held);
-                    else AddRibbon(plan.Chains[c], hot ? HotColor : color, held ? 1f : 5f);
+                    else AddRibbon(plan.Shown[c], hot ? HotColor : color, held ? 1f : 5f);
                 }
             }
             RebuildOffensives();
@@ -1940,17 +2000,15 @@ namespace Hoi4.Units
 
         // --- Holding the line ----------------------------------------------------------------------
 
-        /// <summary>Take a division off its plan (a manual order overrides the plan).</summary>
+        /// <summary>A manual order overrides the plan, like HOI4: the division stays assigned to its plan and keeps
+        /// its place on the line (the front's count still has it), but the plan doesn't march it (Hold) or attack
+        /// with it while it follows the order. When the order is done the plan takes it back to its place
+        /// (ReturnFromManualOrders).</summary>
         public void Unassign(ushort unitId)
         {
-            if (planOf.TryGetValue(unitId, out var p) && p.IsAI) return; // the player's orders, the player's plans
-            if (!manualOrders.ContainsKey(unitId)) manualOrders[unitId] = p?.Id ?? 0; // a new order keeps the plan it first left
-            if (!planOf.TryGetValue(unitId, out var plan)) return;
-            planOf.Remove(unitId);
-            plan.Units.Remove(unitId);
-            plan.Slot.Remove(unitId);
-            Distribute(plan);
-            Changed?.Invoke();
+            if (planOf.TryGetValue(unitId, out var plan) && plan.IsAI) return; // the player's orders, the player's plans
+            if (!manualOrders.ContainsKey(unitId)) manualOrders[unitId] = plan?.Id ?? 0;
+            if (plan != null) Changed?.Invoke();
         }
 
         /// <summary>
@@ -1983,11 +2041,15 @@ namespace Hoi4.Units
             if (IsDrawn(plan)) simMeshDirty = true; // a front may have gained or lost all its divisions (unassigned look)
             var previous = new Dictionary<ushort, ushort>(plan.Slot); // kept where still on the line (below)
             plan.Slot.Clear();
+            // a division on a manual order keeps its place while that is still on the line (it isn't spread below)
+            foreach (var kv in previous)
+                if (manualOrders.ContainsKey(kv.Key) && plan.Units.Contains(kv.Key) && plan.FrontIndex.ContainsKey(kv.Value))
+                    plan.Slot[kv.Key] = kv.Value;
             var fronts = plan.Fronts;
             if (fronts == null || fronts.Count == 0 || plan.Units.Count == 0) return;
             var units = gameState.Units;
             var ids = new List<ushort>();
-            foreach (ushort u in plan.Units) if (units.HasUnit(u)) ids.Add(u);
+            foreach (ushort u in plan.Units) if (units.HasUnit(u) && !manualOrders.ContainsKey(u)) ids.Add(u); // on a manual order: no slot meanwhile
             ids.Sort(); // deterministic order
             if (ids.Count == 0) return;
             if (plan.IsArea)
@@ -2009,17 +2071,17 @@ namespace Hoi4.Units
                 ok = fronts[f].Contains(unit.provinceID);
                 if (!ok)
                 {
-                    // Same walkable piece as the front: reachable; two different pieces: not (the labels follow the
-                    // pathfinder's graph and rules, straits included, so a search could only fail, after exploring
-                    // all it can reach). A path search decides only when either end is outside every piece (a
-                    // division standing on enemy land, a front province it may not walk on).
+                    // Same walkable piece as the front: reachable. Otherwise a path search decides, once per pair of
+                    // pieces: two pieces may be joined by sea (a naval transfer between friendly ports, as a manual
+                    // order sails: East Prussia from the rest of Germany), and an end outside every piece (a division
+                    // on enemy land, a front province it may not walk on) needs the search anyway.
                     var walk = WalkLabels(unit.countryID);
                     ushort to = fronts[f][0];
                     int a = unit.provinceID < walk.Length ? walk[unit.provinceID] : -1;
                     int b = to < walk.Length ? walk[to] : -1;
                     ok = a >= 0 && a == b;
                     var pathfinding = gameState.Pathfinding;
-                    if (!ok && (a < 0 || b < 0) && pathfinding != null && pathfinding.IsInitialized)
+                    if (!ok && pathfinding != null && pathfinding.IsInitialized)
                     {
                         var pieceKey = (unit.countryID, a >= 0 ? a : -1 - unit.provinceID, b >= 0 ? b : -1 - to);
                         if (!pieceReach.TryGetValue(pieceKey, out ok))
@@ -2335,6 +2397,7 @@ namespace Hoi4.Units
             foreach (var kv in plan.Slot)
             {
                 if (!units.HasUnit(kv.Key)) continue;
+                if (manualOrders.ContainsKey(kv.Key)) { marching++; continue; } // following the player's order: back once it's done
                 var unit = units.GetUnit(kv.Key);
                 if (IsPlanAttack(kv.Key, unit) || borrowed.Contains(kv.Key)) { marching++; continue; } // attacking from the line: leave it be
                 bool moving = queue.IsUnitMoving(kv.Key);
@@ -2703,9 +2766,10 @@ namespace Hoi4.Units
             var counters = Hoi4UnitCounters.Instance;
             if (counters == null || plan.Chains == null) return;
             var longest = new SortedDictionary<int, (List<Vector3> pts, float len)>();
-            for (int c = 0; c < plan.Chains.Count && c < plan.ChainFront.Count; c++)
+            var shown = plan.Shown;
+            for (int c = 0; c < shown.Count && c < plan.ChainFront.Count; c++)
             {
-                var pts = plan.Chains[c];
+                var pts = shown[c];
                 int front = plan.ChainFront[c];
                 if (front < 0 || pts.Count < 2) continue;
                 float len = 0f;

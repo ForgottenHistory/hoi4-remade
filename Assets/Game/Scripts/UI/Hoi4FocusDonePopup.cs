@@ -124,6 +124,17 @@ namespace Hoi4.UI
             layer.Add(window);
         }
 
+        /// <summary>Enter is Ok: it closes the popup in front (one per press), unless a confirm dialog has the key.</summary>
+        void Update()
+        {
+            if (windows.Count == 0 || Hoi4ConfirmDialog.IsOpen) return;
+            if (!global::Utils.KeyboardFocus.KeyDown(KeyCode.Return) && !global::Utils.KeyboardFocus.KeyDown(KeyCode.KeypadEnter)) return;
+            VisualElement front = null;
+            for (int i = layer.childCount - 1; i >= 0 && front == null; i--)
+                if (windows.Contains(layer[i])) front = layer[i];
+            if (front != null) CloseWindow(front);
+        }
+
         void CloseWindow(VisualElement window)
         {
             windows.Remove(window);

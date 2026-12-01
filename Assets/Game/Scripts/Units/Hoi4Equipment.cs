@@ -336,6 +336,28 @@ namespace Hoi4.Units
             return swapped;
         }
 
+        /// <summary>A new training line takes what it needs of the stockpile at once (HOI4: spare equipment goes to new
+        /// recruits straight away, not in the daily 10% chunks), newest versions first.</summary>
+        public void EquipNow(ushort country, Hoi4Division d)
+        {
+            if (!IsReady || d?.Need == null || !countries.Contains(country)) return;
+            var resources = gameState.Resources;
+            stockVersions.TryGetValue(country, out var mixes);
+            for (int a = 0; a < d.Need.Length; a++)
+            {
+                FP want = d.Need[a] - d.Have[a];
+                if (want <= FP.Zero) continue;
+                ushort id = (ushort)(StockResourceBase + a);
+                FP stock = resources.GetResource(country, id);
+                if (stock <= FP.Zero) continue;
+                FP give = FP.Min(want, stock);
+                Hand(d, a, give, stock, mixes?[a], true);
+                resources.SetResource(country, id, stock - give);
+                if (delivered.TryGetValue(country, out var del)) del[a] += give;
+            }
+            if (d.VersionsChanged) Hoi4Divisions.RefreshStats(d);
+        }
+
         static FP Want(Hoi4Division d, int a) =>
             d.Need == null || d.Have[a] >= d.Need[a] ? FP.Zero
                 : FP.Min(d.Need[a] * (DeliveryChunk + Hoi4CommanderEffects.For(d.UnitId).ReinforceRate), d.Need[a] - d.Have[a]); // + land_reinforce_rate (Organisational Leader)

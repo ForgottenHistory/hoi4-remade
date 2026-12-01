@@ -226,9 +226,19 @@ namespace Hoi4.Diplomacy
         {
             switch (kind)
             {
-                case RequestKind.FactionInvite: AddToFaction(FactionOf(from), to); break;
-                case RequestKind.JoinFaction: AddToFaction(FactionOf(to), from); break;
-                case RequestKind.CallToArms: if (w != null) JoinWar(w, to, w.Attackers.Contains(from), $"called by {Tag(from)}"); break;
+                // on_join_faction: joins through a request only (ROOT the joiner, FROM the leader); on_call_allies:
+                // ROOT the caller, FROM the one that joined
+                case RequestKind.FactionInvite:
+                    AddToFaction(FactionOf(from), to);
+                    if (FactionOf(to) != null && FactionOf(to) == FactionOf(from)) Hoi4.Events.Hoi4OnActions.Queue("on_join_faction", to, from);
+                    break;
+                case RequestKind.JoinFaction:
+                    AddToFaction(FactionOf(to), from);
+                    if (FactionOf(from) != null && FactionOf(from) == FactionOf(to)) Hoi4.Events.Hoi4OnActions.Queue("on_join_faction", from, FactionOf(to).Leader);
+                    break;
+                case RequestKind.CallToArms:
+                    if (w != null && JoinWar(w, to, w.Attackers.Contains(from), $"called by {Tag(from)}")) Hoi4.Events.Hoi4OnActions.Queue("on_call_allies", from, to);
+                    break;
                 case RequestKind.NonAggressionPact: SignPact(from, to); break;
                 case RequestKind.AskAccess: GiveAccess(to, from); break;
                 case RequestKind.OfferAccess: GiveAccess(from, to); break;

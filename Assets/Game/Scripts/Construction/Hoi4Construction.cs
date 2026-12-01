@@ -314,6 +314,25 @@ namespace Hoi4.Construction
             return speed;
         }
 
+        /// <summary>The player (or a script) changed the queue: the factories go to the orders now, as the day will
+        /// give them (HOI4 shows them at once), then the panels hear of it. The day sets them anew before its
+        /// progress, so this changes nothing in the simulation.</summary>
+        void OnQueueChanged(ushort country)
+        {
+            if (countries.TryGetValue(country, out var c))
+            {
+                int left = Available(country);
+                foreach (var i in c.Queue)
+                {
+                    bool held = i.Province != 0 || i.Path != null ? Holds(country, i) : Hoi4Buildings.UserOf(gameState, i.State) == country;
+                    i.Factories = held && left > 0 ? System.Math.Min(MaxFactoriesPerItem, left) : 0;
+                    left -= i.Factories;
+                    i.SpeedToday = i.Factories > 0 ? SpeedPerFactory(country, i.State, i.Building) * i.Factories : FP.Zero;
+                }
+            }
+            QueueChanged?.Invoke(country);
+        }
+
         // ---- daily --------------------------------------------------------------------------------------
 
         /// <summary>Daily, from Hoi4Simulation before production (a military factory built today works tomorrow's
@@ -464,7 +483,7 @@ namespace Hoi4.Construction
                 {
                     o.Count++;
                     Version++;
-                    QueueChanged?.Invoke(country);
+                    OnQueueChanged(country);
                     return o.Id;
                 }
             var item = new ConstructionItem
@@ -474,7 +493,7 @@ namespace Hoi4.Construction
             };
             c.Queue.Add(item);
             Version++;
-            QueueChanged?.Invoke(country);
+            OnQueueChanged(country);
             return item.Id;
         }
 
@@ -531,7 +550,7 @@ namespace Hoi4.Construction
             c.Queue.Add(item);
             NormalizeRail(c);
             Version++;
-            QueueChanged?.Invoke(country);
+            OnQueueChanged(country);
             return 1;
         }
 
@@ -545,7 +564,7 @@ namespace Hoi4.Construction
             item.RailLevel = level;
             NormalizeRail(c);
             Version++;
-            QueueChanged?.Invoke(country);
+            OnQueueChanged(country);
             return true;
         }
 
@@ -711,7 +730,7 @@ namespace Hoi4.Construction
                 if (o.State == state && o.Building == building && o.Province == 0 && o.Path == null)
                 {
                     o.Count++;
-                    QueueChanged?.Invoke(country);
+                    OnQueueChanged(country);
                     return o.Id;
                 }
             var item = new ConstructionItem
@@ -720,7 +739,7 @@ namespace Hoi4.Construction
                 Cost = LevelCost(state, building, Hoi4Buildings.Level(state, building)),
             };
             c.Queue.Add(item);
-            QueueChanged?.Invoke(country);
+            OnQueueChanged(country);
             return item.Id;
         }
 
@@ -744,7 +763,7 @@ namespace Hoi4.Construction
             if (count == item.Count) return false;
             item.Count = count;
             Version++;
-            QueueChanged?.Invoke(country);
+            OnQueueChanged(country);
             return true;
         }
 
@@ -757,7 +776,7 @@ namespace Hoi4.Construction
             c.Queue.RemoveAt(i);
             if (rail) NormalizeRail(c); // a junction may be gone: its lines join
             Version++;
-            QueueChanged?.Invoke(country);
+            OnQueueChanged(country);
             return true;
         }
 
@@ -770,7 +789,7 @@ namespace Hoi4.Construction
             var item = c.Queue[i];
             c.Queue.RemoveAt(i);
             c.Queue.Insert(System.Math.Max(0, System.Math.Min(c.Queue.Count, position)), item);
-            QueueChanged?.Invoke(country);
+            OnQueueChanged(country);
             return true;
         }
 

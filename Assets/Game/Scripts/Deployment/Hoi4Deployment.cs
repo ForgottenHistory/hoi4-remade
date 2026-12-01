@@ -258,14 +258,42 @@ namespace Hoi4.Deployment
             var order = GetOrder(country, orderId);
             if (order == null || !countries.TryGetValue(country, out var c)) return;
             string tag = Tag(country);
+            var added = new List<Line>();
             for (int i = 0; i < amount && order.Lines.Count < MaxAmount; i++)
             {
                 var division = Hoi4Divisions.Instance.NewDivision(tag, order.Template);
                 if (division == null) break;
                 division.Men = FP.Zero; // taken from the pool when the line starts
-                order.Lines.Add(new Line { Id = c.NextLine++, Division = division });
+                var line = new Line { Id = c.NextLine++, Division = division };
+                order.Lines.Add(line);
+                added.Add(line);
             }
+            StartNow(country, added);
             Changed?.Invoke(country);
+        }
+
+        /// <summary>New lines start at once when the manpower pool and the training cap allow (as the day would start
+        /// them), and take the spare equipment the stockpile has for them right away, like HOI4; the day's deliveries
+        /// top them up after that. Runs inside the command: the same on every machine.</summary>
+        void StartNow(ushort country, List<Line> lines)
+        {
+            if (lines.Count == 0) return;
+            var resources = gameState.Resources;
+            Hoi4Equipment.DivisionsByCountry(gameState, Hoi4Divisions.Instance).TryGetValue(country, out var field);
+            FP pool = resources.GetResource(country, Hoi4Manpower.ResourceId);
+            FP cap = TrainingCap(country, field), training = MenInTraining(country);
+            var equipment = Hoi4Equipment.Instance;
+            foreach (var line in lines)
+            {
+                var d = line.Division;
+                FP need = FP.FromInt(d.Manpower) - d.Men;
+                if (pool < need || training + need > cap) break; // the rest wait for manpower, as on the day
+                d.Men += need;
+                pool -= need;
+                training += need;
+                equipment?.EquipNow(country, d);
+            }
+            resources.SetResource(country, Hoi4Manpower.ResourceId, pool);
         }
 
         /// <summary>Cancel one line: its men and equipment go back; the order goes with its last line.</summary>

@@ -54,9 +54,14 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       their `_TAG` forms for every existing country (weekly and monthly on each country's own day, to spread the
       Lua). Effects, `events` and weighted `random_events`. MEFO bills grow monthly through `on_monthly_GER`.
       Perf column `on_actions`.
-- [ ] **on_actions, the event hooks**: `Hoi4OnActions.Fire(hook, country, from)` exists; the game's systems must
-      call it. For Germany first: `on_declare_war`, `on_war_relation_added`, `on_capitulation`, `on_annex`,
-      `on_state_control_changed`, `on_peaceconference_ended`, `on_join_faction`, `on_puppet`, `on_ruling_party_change`.
+- [x] **on_actions, the event hooks**: the game's systems queue them where they happen
+      (`Hoi4OnActions.Queue(hook, root, from, fromFrom)`), and they run at the next hour. Wired: `on_declare_war`,
+      `on_war_relation_added`, `on_war`, `on_peace`, `on_call_allies`, `on_capitulation(_immediate)`, `on_annex`,
+      `on_state_control_changed` (FROM.FROM the state: `sender(2)` in Lua), `on_before_peace_conference_start`,
+      `on_peaceconference_started`, `on_peaceconference_ended`, `on_create_faction`, `on_join_faction`,
+      `on_offer_join_faction`, `on_leave_faction`, `on_subject_free`, `on_ruling_party_change`,
+      `on_government_change`. Not yet: `on_puppet` and the release hooks (the peace conference doesn't puppet or
+      release yet), the civil war, leader, volunteer and exile hooks; an event's FROM.FROM (its sender's sender).
 - [ ] **Move the variable store into Archon** (`Scripting`): scoped named numbers and temp variables are a generic
       mechanism; the HOI4 naming (`GER.x`, `global.x`), tooltips and the dynamic modifier link stay in the game.
 - [x] `add_ai_strategy` (37 focuses): the AI's weights for countries; quiet until the AI reads strategies.

@@ -659,7 +659,12 @@ namespace Hoi4.Units
             if (!simReady || !AreOffensiveTargets(owner, armyId, targets)) return null;
             ushort target = targets[targets.Count / 2];
             var fronts = OffensiveFrontList(owner, armyId, target);
-            if (fronts.Count == 0) return null;
+            if (fronts.Count == 0)
+            {
+                Core.Recording.SessionRecorder.Note("plans", "offensive_refused", owner, 0, 0, target,
+                    $"army {armyId}: no front of its lines faces the piece of land target {target} is in");
+                return null;
+            }
             var o = new Hoi4Offensive { Id = nextOffensiveId++, Owner = owner, ArmyId = armyId, Target = target, Country = Ctrl(target) };
             o.Targets.AddRange(targets);
             int chosen = startProvince != 0 ? fronts.FindIndex(f => f.Contains(startProvince)) : -1;
@@ -757,7 +762,7 @@ namespace Hoi4.Units
             {
                 if (plan.Owner != owner || plan.ArmyId != armyId || plan.Country != holder || plan.Fronts == null) continue;
                 var sizes = new List<int>();
-                var piece = EnemyPieces(plan.FrontProvinces, holder, sizes);
+                var piece = EnemyPieces(plan.FrontProvinces, holder, sizes, target);
                 if (!piece.TryGetValue(target, out int tp)) continue; // the target's piece borders none of this line
                 foreach (var front in plan.Fronts)
                     if (front.Count > 0 && PieceFaced(front[0], piece, sizes) == tp) result.Add(front);

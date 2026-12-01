@@ -217,6 +217,16 @@ end
             Engine.SetFunction("country", (ref ScriptCall call) => call.Return(Country(call.String(0))));
             Engine.SetFunction("state", (ref ScriptCall call) => call.Return(StateOrNone((int)call.Number(0, -1))));
             Engine.SetFunction("character", (ref ScriptCall call) => call.Return(Character(call.String(0))));
+            // FROM.FROM (sender(2)) and further: the chain of senders the running hook or effect was given; the "no
+            // country" object when there is none, so every question about it is false
+            Engine.SetFunction("sender", (ref ScriptCall call) =>
+            {
+                int n = (int)call.Number(0, 2);
+                object s = n == 2 ? FromFrom : null;
+                if (s is CountryScope cs) call.Return(cs);
+                else if (s is StateScope ss) call.Return(ss);
+                else call.Return(noCountry);
+            });
             Engine.SetFunction("date", (ref ScriptCall call) =>
             {
                 var now = gameState.Time.GetCurrentGameTime();
@@ -343,6 +353,10 @@ end
             try { return Engine.Call(effect, Country(country), Country(from), out _); }
             finally { EffectRoot = keepRoot; }
         }
+
+        /// <summary>FROM.FROM of the scripts running now (sender(2)): a CountryScope or StateScope, null for none. Set
+        /// by who runs them (Hoi4OnActions.Fire: on_state_control_changed's state).</summary>
+        public static object FromFrom { get; set; }
 
         /// <summary>The country whose effect is running (its ROOT; 0 outside RunEffect): the sender (FROM) of the
         /// events it fires.</summary>
@@ -557,11 +571,21 @@ end
             if (existsChanged) RebuildExisting();
         }
 
+        /// <summary>Hoi4OnActions, hourly: bring the states' owners and controllers up to date, queueing
+        /// on_state_control_changed (ROOT the new controller, FROM the old, FROM.FROM the state) for each state whose
+        /// controller changed.</summary>
+        public static void NoticeStateChanges()
+        {
+            if (gameState != null) RefreshStates();
+        }
+
         // a state's owner or controller changes: out of the old one's list, into the new one's (kept sorted by id)
         static void Move(Dictionary<int, ushort> holder, Dictionary<ushort, List<StateScope>> lists, int state, StateScope scope, ushort now)
         {
             holder.TryGetValue(state, out ushort before);
             if (before == now) return;
+            if (holder == stateController && before != 0 && now != 0)
+                Hoi4.Events.Hoi4OnActions.Queue("on_state_control_changed", now, before, scope);
             if (before != 0 && lists.TryGetValue(before, out var old))
             {
                 int i = IndexOf(old, state);
