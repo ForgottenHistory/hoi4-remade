@@ -82,7 +82,6 @@ namespace Hoi4.Supply
         public static readonly FP DefenderAttackLack = FP.FromFraction(-35, 100);   // COMBAT_SUPPLY_LACK_DEFENDER_ATTACK
         public static readonly FP DefenderDefendLack = FP.FromFraction(-15, 100);   // COMBAT_SUPPLY_LACK_DEFENDER_DEFEND
         static readonly FP OrgMaxCap = FP.FromFraction(35, 100);                    // SUPPLY_ORG_MAX_CAP
-        static readonly FP OutOfSupplyMorale = FP.FromFraction(-2, 10);             // OUT_OF_SUPPLY_MORALE
         static readonly FP OutOfSupplySpeed = FP.FromFraction(-8, 10);              // OUT_OF_SUPPLY_SPEED
         static readonly FP LowSupply = FP.FromFraction(99, 100);                    // LOW_SUPPLY
         const int MaxOutOfSupplyDays = 30;                                          // MAX_OUT_OF_SUPPLY_DAYS
@@ -251,8 +250,10 @@ namespace Hoi4.Supply
             return FP.One - (FP.One - OrgMaxCap) * below * FP.FromInt(System.Math.Min(days, MaxOutOfSupplyDays)) / MaxOutOfSupplyDays;
         }
 
-        /// <summary>Its organisation recovery multiplier: down by OUT_OF_SUPPLY_MORALE (20%).</summary>
-        public static FP RecoveryFactor(ushort unitId) => FP.One + OutOfSupplyMorale * Lack(unitId);
+        /// <summary>Its organisation recovery modifier from low supply: minus what it lacks (HOI4 tooltip, 2026-12-01: an
+        /// Italian irregular division far out of supply showed "Out of Supply -81.16%"; OUT_OF_SUPPLY_MORALE's -20% is
+        /// not what the game shows). With the 30-day ramp (Lack).</summary>
+        public static FP RecoveryModifier(ushort unitId) => -Lack(unitId);
 
         /// <summary>Its speed multiplier: down by OUT_OF_SUPPLY_SPEED (80%).</summary>
         public static FP SpeedFactor(ushort unitId) => FP.One + OutOfSupplySpeed * Lack(unitId);
@@ -677,7 +678,11 @@ namespace Hoi4.Supply
                 FP weather = war ? Hoi4.Weather.Hoi4Weather.Attrition(s.Province)
                                    + Hoi4.Weather.Hoi4Weather.WinterAttrition(s.Province) * Hoi4.Units.Hoi4CommanderEffects.For(s.Unit).WinterAttrition
                                  : FP.Zero;
-                Attrition(divisions.All[s.Unit], now, FP.Max(FP.Zero, weather) + Hoi4.Units.Hoi4Training.Attrition(s.Unit));
+                // on the move: the terrain's own attrition (00_terrain.txt: marsh 0.35, mountain 0.3, jungle 0.2, desert
+                // 0.15), and every source x ATTRITION_WHILE_MOVING_FACTOR (1.2)
+                bool moving = gameState.Units.MovementQueue.IsUnitMoving(s.Unit);
+                FP env = FP.Max(FP.Zero, weather) + (moving ? TerrainAttrition(gameState, s.Province) : FP.Zero);
+                Attrition(divisions.All[s.Unit], s.Country, now, env + Hoi4.Units.Hoi4Training.Attrition(s.Unit), moving);
                 byCountry.TryGetValue(s.Country, out var cs);
                 cs.Divisions++;
                 cs.Need += s.Need;
@@ -703,7 +708,22 @@ namespace Hoi4.Supply
         /// Weighted by the 30-day ramp like the other effects. Weather attrition (Hoi4Weather.Attrition, at war only:
         /// mud 0.7, cold, heat) adds to it on the same scale: low supply's full attrition is OUT_OF_SUPPLY_ATTRITION
         /// (0.2). Strength falls to what the equipment left allows.</summary>
-        static void Attrition(Hoi4Division d, FP now, FP weather)
+        static readonly FP MovingAttrition = FP.FromFraction(12, 10); // ATTRITION_WHILE_MOVING_FACTOR
+
+        /// <summary>A province's terrain attrition, felt while moving through it (HOI4 00_terrain.txt).</summary>
+        static FP TerrainAttrition(GameState gameState, ushort province)
+        {
+            switch (Hoi4.Map.Hoi4CombatTerrain.TerrainKey(gameState, province))
+            {
+                case "marsh": return FP.FromFraction(35, 100);
+                case "mountain": return FP.FromFraction(3, 10);
+                case "jungle": return FP.FromFraction(2, 10);
+                case "desert": return FP.FromFraction(15, 100);
+                default: return FP.Zero;
+            }
+        }
+
+        static void Attrition(Hoi4Division d, ushort country, FP now, FP weather, bool moving)
         {
             if (d.Need == null || d.Have == null) { attritionOf.Remove(d.UnitId); return; }
             FP severity = FP.Zero;
@@ -714,6 +734,7 @@ namespace Hoi4.Supply
                 severity = (AttritionThreshold - now) / AttritionThreshold * ramp; // 0..1 of the max attrition
             }
             severity += weather / OutOfSupplyAttrition; // the same scale: 0.2 attrition = 1
+            if (moving) severity *= MovingAttrition;
             // what the counters and the division list show (the skull): without the exercise's share, read live
             FP shown = severity * OutOfSupplyAttrition - Hoi4.Units.Hoi4Training.Attrition(d.UnitId);
             if (shown > FP.Zero)
@@ -730,6 +751,7 @@ namespace Hoi4.Supply
             {
                 FP lost = d.Have[a] * loss;
                 d.Have[a] -= lost;
+                Hoi4.Units.Hoi4Equipment.CountLoss(country, a, lost, true);
                 if (d.Need[a] > FP.Zero) AttritionLosses += (lost / d.Need[a]).ToDouble() / d.Have.Length;
             }
             d.Strength = FP.Min(d.Strength, d.FullStrength);

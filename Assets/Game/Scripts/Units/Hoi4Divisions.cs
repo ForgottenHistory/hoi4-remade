@@ -105,8 +105,16 @@ namespace Hoi4.Units
             FP before = Men;
             Men = FP.Max(FP.Zero, Men - FP.FromInt(Manpower) * share);
             if (Need != null)
+            {
+                var units = Engine.ArchonEngine.Instance?.GameState?.Units;
+                ushort country = units != null && units.HasUnit(UnitId) ? units.GetUnit(UnitId).countryID : (ushort)0;
                 for (int a = 0; a < Need.Length; a++)
+                {
+                    FP had = Have[a];
                     Have[a] = FP.Max(FP.Zero, Have[a] - Need[a] * share * EquipmentLossFactor);
+                    Hoi4Equipment.CountLoss(country, a, had - Have[a], false);
+                }
+            }
             return before - Men;
         }
 
@@ -114,6 +122,7 @@ namespace Hoi4.Units
         public FP SupplyUse;           // supply it needs per day: sum of sub-unit supply_consumption (Hoi4Supply)
         public FP Reliability;         // average of sub-unit reliability: how little attrition costs it (Hoi4Supply)
         public FP MaxOrganisation;     // average of sub-unit max_organisation
+        public FP Recovery;            // organisation regained per hour at best: average of sub-unit default_morale (HOI4 recovery rate)
         public FP Organisation;
         public FP CombatWidth;         // sum over regiments
         public FP SpeedKmh;            // slowest sub-unit
@@ -1010,6 +1019,7 @@ namespace Hoi4.Units
             division.Need = st.Need;
             division.Parts = st.Parts;
             division.MaxOrganisation = st.MaxOrganisation;
+            division.Recovery = st.Recovery;
             division.SupplyUse = st.SupplyUse;
             division.Reliability = st.Reliability;
             division.CombatWidth = st.CombatWidth;

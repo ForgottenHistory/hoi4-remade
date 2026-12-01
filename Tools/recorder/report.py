@@ -326,6 +326,26 @@ def main():
                           f"{eq_made[c][x]:,}/{eq_given[c][x]:,}/{eq_stock.get(c, {}).get(x, 0):,}" for x in arch)
         print(f"{c:8} {cells}")
 
+    # --- equipment lost in the field: weekly notes (Hoi4Equipment), "combat A=n ... | attrition A=n ..." ----------
+    lost_c, lost_t = defaultdict(Counter), defaultdict(Counter)
+    for r in notes:
+        if r["system"] != "equipment" or r["kind"] != "losses":
+            continue
+        c, _, t = r["text"].partition(" | attrition")
+        lost_c[r["country"]].update({k: int(v) for k, v in re.findall(r"(\w+)=(-?\d+)", c)})
+        lost_t[r["country"]].update({k: int(v) for k, v in re.findall(r"(\w+)=(-?\d+)", t)})
+    if lost_c or lost_t:
+        print("\n## Equipment lost (in combat / to attrition over the recording; attrition's share of the losses)")
+        total = Counter({c: sum(lost_c[c].values()) + sum(lost_t[c].values()) for c in set(lost_c) | set(lost_t)})
+        shown = [player] if player in total else []
+        shown += [c for c, _ in total.most_common(a.top) if c != player]
+        for c in shown[: a.top]:
+            arch = sorted(set(lost_c[c]) | set(lost_t[c]), key=lambda x: -(lost_c[c][x] + lost_t[c][x]))
+            cells = ", ".join(f"{x.replace('_equipment', '').replace('_chassis', '').replace('_', ' ')} "
+                              f"{lost_c[c][x]:,}/{lost_t[c][x]:,} ({100 * lost_t[c][x] / max(1, lost_c[c][x] + lost_t[c][x]):.0f}%)"
+                              for x in arch[:6])
+            print(f"{c:8} {cells}")
+
     # --- equipment versions: weekly notes (Hoi4Equipment), "upgraded A=n ... | field A: v=n v=n; A: ..." -------
     ups, field = defaultdict(Counter), {}
     for r in notes:

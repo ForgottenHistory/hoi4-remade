@@ -174,6 +174,23 @@ namespace Hoi4.Weather
             return band == -2 ? FP.FromFraction(40, 100) : band == -1 ? FP.FromFraction(25, 100) : FP.Zero;
         }
 
+        /// <summary>Organisation recovery there, as a modifier (local_org_regain of the static weather modifiers): light
+        /// rain -5%, heavy rain -15%, blizzard -10%, sandstorm -20%; extremely hot -10%, very hot -5%, extremely cold
+        /// -5%. Its divisions' unreliability scales it up (Hoi4Combat).</summary>
+        public static FP OrgRegain(ushort p)
+        {
+            if (!Has(p)) return FP.Zero;
+            int s = 0;
+            var k = kind[regionOf[p]];
+            if (k == Kind.RainLight) s -= 5;
+            else if (k == Kind.RainHeavy) s -= 15;
+            else if (k == Kind.Blizzard) s -= 10;
+            else if (k == Kind.Sandstorm) s -= 20;
+            int band = TemperatureBand(p);
+            if (band == 2) s -= 10; else if (band == 1) s -= 5; else if (band == -2) s -= 5;
+            return FP.FromFraction(s, 100);
+        }
+
         /// <summary>Attrition from the weather (HOI4 counts it only when the controller is at war): mud 0.7, winter
         /// attrition 0.4 extremely cold / 0.25 very cold, heat 0.1 very hot / 0.2 extremely hot.</summary>
         public static FP Attrition(ushort p)

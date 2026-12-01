@@ -362,6 +362,20 @@ namespace Hoi4.Units
             d.Need == null || d.Have[a] >= d.Need[a] ? FP.Zero
                 : FP.Min(d.Need[a] * (DeliveryChunk + Hoi4CommanderEffects.For(d.UnitId).ReinforceRate), d.Need[a] - d.Have[a]); // + land_reinforce_rate (Organisational Leader)
 
+        // Equipment lost in the field this week per country and archetype: in battle (Hoi4Division.TakeLosses) and to
+        // attrition (Hoi4Supply). For the "equipment / losses" note (HOI4's own split: Italy in Ethiopia lost 885
+        // infantry equipment in combat and 594 to attrition in two months).
+        static readonly Dictionary<ushort, FP[]> lostCombat = new Dictionary<ushort, FP[]>(), lostAttrition = new Dictionary<ushort, FP[]>();
+
+        /// <summary>Count equipment a division of COUNTRY lost: archetype A, AMOUNT, to attrition or in battle.</summary>
+        public static void CountLoss(ushort country, int a, FP amount, bool attrition)
+        {
+            if (amount <= FP.Zero || country == 0) return;
+            var map = attrition ? lostAttrition : lostCombat;
+            if (!map.TryGetValue(country, out var arr)) map[country] = arr = new FP[Hoi4Divisions.Archetypes.Length];
+            if (a >= 0 && a < arr.Length) arr[a] += amount;
+        }
+
         /// <summary>A note per country with lines or deliveries in the last week: made, delivered, stockpile
         /// ("made infantry_equipment=378 ... | delivered ... | stock ...", Tools/recorder/report.py reads it).</summary>
         void Report()
@@ -386,6 +400,22 @@ namespace Hoi4.Units
                 Core.Recording.SessionRecorder.Note("equipment", "week", country, 0, 0, 0, sb.ToString());
                 System.Array.Clear(m, 0, m.Length);
                 System.Array.Clear(dl, 0, dl.Length);
+            }
+            // equipment lost this week: "combat A=n ... | attrition A=n ..." (every country that lost any)
+            var lossCountries = new SortedSet<ushort>(lostCombat.Keys);
+            lossCountries.UnionWith(lostAttrition.Keys);
+            foreach (ushort country in lossCountries)
+            {
+                lostCombat.TryGetValue(country, out var c);
+                lostAttrition.TryGetValue(country, out var t);
+                var sb = new StringBuilder("combat");
+                bool any = false;
+                for (int a = 0; c != null && a < c.Length; a++) if (c[a].ToInt() > 0) { sb.Append($" {names[a]}={c[a].ToInt()}"); any = true; }
+                sb.Append(" | attrition");
+                for (int a = 0; t != null && a < t.Length; a++) if (t[a].ToInt() > 0) { sb.Append($" {names[a]}={t[a].ToInt()}"); any = true; }
+                if (any) Core.Recording.SessionRecorder.Note("equipment", "losses", country, 0, 0, 0, sb.ToString());
+                if (c != null) System.Array.Clear(c, 0, c.Length);
+                if (t != null) System.Array.Clear(t, 0, t.Length);
             }
             ReportVersions();
         }

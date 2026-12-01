@@ -38,7 +38,10 @@ namespace Hoi4.Units
         // hours.
         static readonly FP OrgScale = FP.One;
         static readonly FP HpScale = FP.One;
-        static readonly FP RecoveryPerHour = FP.FromFraction(1, 100); // of max organisation, out of battle
+        static readonly FP RecoveryPerHour = FP.FromFraction(1, 100); // of max organisation: losing it above a low-supply cap
+        static readonly FP InfraOrgImpact = FP.FromFraction(25, 100);  // ours, fitted: -25% at no infrastructure (HOI4 tooltip in Wello; INFRA_ORG_IMPACT is 0.5)
+        static readonly FP ReliabilityOrgRegain = FP.FromFraction(-3, 10); // RELIABILITY_ORG_REGAIN, per missing reliability
+        static readonly FP ReliabilityWeather = FP.FromInt(3);         // RELIABILITY_WEATHER: weather's effect x (1 + 3 x missing reliability)
         static readonly FP MovingOrgPerHour = FP.FromFraction(2, 10);  // HOURLY_ORG_MOVEMENT_IMPACT: organisation lost every hour on the move
         public static readonly FP ConquerOrgLoss = FP.FromFraction(2, 10); // ORG_LOSS_FACTOR_ON_CONQUER: of max organisation, on taking an enemy province
         static readonly FP DigInFactor = FP.FromFraction(2, 100);     // HOI4 DIG_IN_FACTOR: +2% per entrenchment level
@@ -127,6 +130,27 @@ namespace Hoi4.Units
             arrivedSub?.Dispose();
             startedSub?.Dispose();
             Battles.Clear();
+        }
+
+        /// <summary>
+        /// Organisation regained in an hour out of battle, as HOI4's tooltip adds it up: the template's recovery rate
+        /// (sub-units' default_morale) x (1 + modifiers), never below 0. Modifiers: low supply (minus what it lacks),
+        /// infrastructure (-25% at none, 0 at full), unreliable equipment (-30% x missing reliability) and the weather
+        /// (light rain to sandstorm, heat and cold; times 1 + 3 x missing reliability). Checked against an Italian
+        /// irregular division in Wello, out of supply in the heat: 0.16 x (1 - 25% - 81% - 12% - 18%) = 0.
+        /// It was 1% of max organisation an hour x (1 - 20% of the supply lack): starving divisions recovered at 80%.
+        /// </summary>
+        public static FP RecoveryRate(Hoi4Division d, ushort province)
+        {
+            FP missing = FP.Clamp(FP.One - d.Reliability, FP.Zero, FP.One);
+            if (d.Reliability <= FP.Zero) missing = FP.Zero; // no reliability known: no penalty
+            int infra = System.Math.Min(5, Hoi4.Construction.Hoi4Buildings.Level(Hoi4Regions.State(province), "infrastructure"));
+            FP mod = Hoi4.Supply.Hoi4Supply.RecoveryModifier(d.UnitId)
+                     - InfraOrgImpact * FP.FromInt(5 - infra) / 5
+                     + ReliabilityOrgRegain * missing
+                     + Hoi4.Weather.Hoi4Weather.OrgRegain(province) * (FP.One + ReliabilityWeather * missing);
+            FP rate = d.Recovery > FP.Zero ? d.Recovery : d.MaxOrganisation * RecoveryPerHour; // a template without the stat: as before
+            return FP.Max(FP.Zero, rate * (FP.One + mod));
         }
 
         /// <summary>Engine arrival gate: a division may not enter a province held by a country at war with it.</summary>
@@ -278,8 +302,7 @@ namespace Hoi4.Units
                 if (d.Organisation > orgCap)
                     d.Organisation = FP.Max(orgCap, d.Organisation - d.MaxOrganisation * RecoveryPerHour);
                 else if (!retreating.Contains(d.UnitId) && d.Organisation < orgCap)
-                    d.Organisation = FP.Min(orgCap, d.Organisation + d.MaxOrganisation * RecoveryPerHour * Hoi4.Supply.Hoi4Supply.RecoveryFactor(d.UnitId)
-                                                                     * Hoi4CommanderEffects.Factor(le.Morale));
+                    d.Organisation = FP.Min(orgCap, d.Organisation + RecoveryRate(d, units.GetUnit(d.UnitId).provinceID) * Hoi4CommanderEffects.Factor(le.Morale));
                 if (moving)
                     d.Organisation = FP.Max(FP.Zero, d.Organisation - MovingOrgPerHour * Hoi4CommanderEffects.Factor(le.OrgLossMoving));
             }
