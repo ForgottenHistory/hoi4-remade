@@ -4332,7 +4332,8 @@ def gamma_alpha(img, power=2.2):
 HOI4_TEXT_KEYS = (
     "EFFECT_UNLOCK_DECISION", "EFFECT_UNLOCK_DECISION_CATEGORY",
     "DECISION_SELECT_HEADER", "DECISION_REMOVE_HEADER", "DECISION_ACTIVE_FOR_AMOUNT_DAYS", "DECISION_WILL_BE_CANCELLED_IF",
-    "DECISION_COST_DESC", "DECISION_COST_NOT_ENOUGH",
+    "DECISION_COST_DESC", "DECISION_COST_NOT_ENOUGH", "DECISION_PREREQUISITES_HEADER", "DECISION_WILL_BE_REMOVED_IF",
+    "TIMED_DECISION_ABORT_HEADER",
     "TIMED_DECISION_TIMEOUT_EFFECT_HEADER_GOOD", "TIMED_DECISION_TIMEOUT_EFFECT_HEADER_BAD",
     "TIMED_DECISION_TIMEOUT_EFFECT_HEADER_SELECTABLE", "TIMED_DECISION_COMPLETE_EFFECT_HEADER_GOOD",
     "TIMED_DECISION_COMPLETE_EFFECT_HEADER_BAD", "TIMED_DECISION_COMPLETE_EFFECT_HEADER_SELECTABLE",
@@ -4593,6 +4594,18 @@ def convert_focus_gfx(hoi4: Path, out: Path, loc):
         bar.save(dst / "progress_bar.png")
 
     texts = {k: loc[k] for k in HOI4_TEXT_KEYS if k in loc}
+    # the trigger texts (Hoi4TriggerText words a shown trigger with them: TRIGGER_HAS_COMPLETED_FOCUS...)
+    texts.update({k: v for k, v in loc.items() if k.startswith("TRIGGER_")})
+    for k in ("STABILITY_TRIGGER", "WAR_SUPPORT_TRIGGER", "EQUALS", "LESS_THAN", "GREATER_THAN", "WORLD_TENSION_NAME"):
+        if k in loc:
+            texts[k] = loc[k]
+    # what triggers name: dynamic modifiers and flags, shown by their text where they have one
+    for f in sorted((hoi4 / "common" / "dynamic_modifiers").glob("*.txt")):
+        tooltip_keys.update(n for n, _, b in parse_pdx(read_text(f)) if isinstance(n, str) and isinstance(b, list))
+    for folder in ("common/national_focus", "common/decisions", "events", "common/scripted_triggers"):
+        for f in sorted((hoi4 / folder).glob("*.txt")):
+            tooltip_keys.update(re.findall(r"has_(?:country|state|global)_flag\s*=\s*\{?\s*(?:flag\s*=\s*)?([A-Za-z0-9_.]+)",
+                                           read_text(f)))
     for tags in (hoi4 / "common" / "technology_tags").glob("*.txt"):
         for k, _, v in parse_pdx(read_text(tags)):
             if k == "technology_categories" and isinstance(v, list):

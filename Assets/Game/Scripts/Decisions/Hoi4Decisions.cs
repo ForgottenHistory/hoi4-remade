@@ -47,6 +47,9 @@ namespace Hoi4.Decisions
         public ScriptFunctionRef Allowed, Visible, Available, Activation, CancelTrigger, RemoveTrigger,
                                  TargetTrigger, TargetRootTrigger, CustomCostTrigger;
         public ScriptFunctionRef Complete, Remove, Timeout, Cancel;
+        // the shown triggers as lines for the tooltip (Hoi4TriggerText): requirements, when it is cancelled
+        // (cancel_trigger, or visible no longer holding with cancel_if_not_visible), when it is removed
+        public ScriptTable AvailableTree, CancelTree, RemoveTree;
         public ScriptFunctionRef Ai;
         public Hoi4ScriptGate VisibleGate, AvailableGate; // facts visible and available require, checked in C# first (null: none)
         public double AiBase = 1;
@@ -241,6 +244,7 @@ namespace Hoi4.Decisions
                 StateTarget = t["state_target"].Kind == ScriptValueKind.String || t.Bool("state_target", false), CustomCostText = t.String("custom_cost_text"),
                 Allowed = t.Function("allowed"), Visible = t.Function("visible"), Available = t.Function("available"),
                 Activation = t.Function("activation"), CancelTrigger = t.Function("cancel_trigger"),
+                AvailableTree = t.Table("available_tt"), CancelTree = t.Table("cancel_trigger_tt"), RemoveTree = t.Table("remove_trigger_tt"),
                 RemoveTrigger = t.Function("remove_trigger"), TargetTrigger = t.Function("target_trigger"),
                 TargetRootTrigger = t.Function("target_root_trigger"), CustomCostTrigger = t.Function("custom_cost_trigger"),
                 Complete = t.Function("complete_effect"), Remove = t.Function("remove_effect"),

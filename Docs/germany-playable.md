@@ -62,10 +62,13 @@ The order follows what unblocks the most focuses: the shared machinery first, th
 - [x] Modifiers as HOI4 shows them (`Hoi4ModifierText`, `common/hoi4_modifier_text.json5`): "which grants" for
       ideas, timed ideas with their days, advisors (as ideas, with their traits' modifiers), national spirit tooltips.
       `$X|-=%%1$` number formats.
-- [ ] **Trigger text**: "Will fail if: ✓ More Political Power than 0", "Instantly cancelled if: ✗ Does not have
-      Modifier: MEFO Bills", decisions' and focuses' requirements. Triggers are Lua expressions (`and` / `not`),
-      which can't be described after the fact: the converter should write each shown trigger as data beside its Lua
-      (like the gates), and a C# renderer words it with HOI4's trigger texts, a ✓ or ✗ per line.
+- [x] **Trigger text** (`Hoi4TriggerText`): a decision's and mission's requirements ("Will fail if: √ More
+      Political Power than 0"), when it is cancelled ("Instantly cancelled if: × Does not have Modifier: MEFO Bills")
+      or removed, a focus's requirements in its detail window. The converter writes each shown trigger as data
+      beside its Lua (`available_tt`, `cancel_trigger_tt`, `remove_trigger_tt`: `tree_field` in Tools/hoi4_focus.py),
+      each line with its own check; C# words them with HOI4's `TRIGGER_*` texts. Germany's trees use 85 trigger
+      names; ~30 still fall back to their own name (block-valued ones like `has_navy_size = { size > 5 }`, the
+      `*_root_or_subject` scripted triggers, resources). Ticks are √ / × until the UI can draw HOI4's pictures.
 
 ### 2. Territory, diplomacy, manpower
 - [ ] Claims and cores: `add_state_claim`, `add_claim_by`, `add_state_core`, `add_core_of`, `remove_state_claim`.

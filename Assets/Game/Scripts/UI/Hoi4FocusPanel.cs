@@ -885,6 +885,9 @@ namespace Hoi4.UI
                 foreach (int x in def.Exclusive) names.Add(Hoi4Text.Yellow(Name(x)));
                 text += "\n" + Hoi4Text.Get("NATIONAL_FOCUS_EXCLUSIVE_INFO_DESC") + " " + string.Join(", ", names);
             }
+            // the focus's own requirements, a line each, ticked (Hoi4TriggerText)
+            if (!takenOrRunning && Hoi4TriggerText.Any(def.AvailableTree))
+                text += "\n" + Hoi4TriggerText.Render(def.AvailableTree, c);
             if (!takenOrRunning && focus.Unlocked(c, def.Index) && !focus.CanSelect(c, def.Index))
                 text += "\n" + Hoi4Text.Get("FOCUS_CANNOT_START");
             else if (!takenOrRunning && !focus.Idle(c))   // HOI4: wait for the running one (or cancel it)

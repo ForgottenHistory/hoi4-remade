@@ -22,6 +22,7 @@ namespace Hoi4.Focus
         public int[] Exclusive = System.Array.Empty<int>();          // mutually exclusive: none of these may be done
         public string[] Filters = System.Array.Empty<string>();
         public ScriptFunctionRef Available, Bypass, AllowBranch;     // triggers of the country (not valid: none, holds)
+        public ScriptTable AvailableTree;                            // available as lines for the detail window (Hoi4TriggerText)
         public ScriptFunctionRef Reward, OnSelect, OnBypass;         // effects
         public ScriptFunctionRef ShownReward;                        // listed in place of the reward's own effects (complete_tooltip)
         public bool Cancelable = true;                               // the player may drop it while it runs (cancelable = no: not)
@@ -236,6 +237,7 @@ namespace Hoi4.Focus
                 Days = Mathf.Max(1, Mathf.RoundToInt((float)(t.Number("cost", 10) * PointDays))),
                 Filters = Strings(t.Table("filters")), ExclusiveIds = Strings(t.Table("mutually_exclusive")),
                 Available = t.Function("available"), Bypass = t.Function("bypass"), AllowBranch = t.Function("allow_branch"),
+                AvailableTree = t.Table("available_tt"),
                 Reward = t.Function("reward"), OnSelect = t.Function("on_select"), OnBypass = t.Function("on_bypass"),
                 ShownReward = t.Function("shown_reward"), Cancelable = t.Bool("cancelable", true),
             };

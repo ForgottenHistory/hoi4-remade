@@ -154,6 +154,11 @@ def decision_lines(did, category, block, stats, keys, ind="  "):
             continue
         if k in TRIGGERS and v:
             out += _with_target_kind(lambda: hf.trigger_field(k, v, stats, ind, SENDER, shown=k == "available"), state)
+            # the lines the tooltip shows (Hoi4TriggerText): requirements, and when it is cancelled or removed
+            if k in ("available", "cancel_trigger", "remove_trigger"):
+                out += _with_target_kind(lambda: hf.tree_field(k, v, stats, ind, SENDER), state)
+            elif k == "visible" and get(block, "cancel_if_not_visible") == "yes" and not get(block, "cancel_trigger"):
+                out += _with_target_kind(lambda: hf.tree_field("cancel_trigger", v, stats, ind, SENDER, negate=True), state)
         elif k in EFFECTS:
             body = _with_target_kind(lambda: hf.effects(v, hf.Ctx(stats, SENDER), ind + "  "), state)
             if body:

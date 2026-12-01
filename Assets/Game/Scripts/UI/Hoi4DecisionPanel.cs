@@ -492,9 +492,11 @@ namespace Hoi4.UI
             if (d.IsMission)
             {
                 string kind = d.IsGood ? "GOOD" : d.SelectableMission ? "SELECTABLE" : "BAD";
+                AppendTrigger(sb, "TIMED_DECISION_PREREQUISITES_HEADER_" + kind, d.AvailableTree, country, e.Target);
                 AppendEffects(sb, Hoi4Text.Format(Hoi4Text.Get("TIMED_DECISION_TIMEOUT_EFFECT_HEADER_" + kind), ("TIMEOUT", daysLeft)),
                     d.Timeout, country, e.Target, d.Index);
                 AppendEffects(sb, Hoi4Text.Get("TIMED_DECISION_COMPLETE_EFFECT_HEADER_" + kind), d.Complete, country, e.Target, d.Index);
+                AppendTrigger(sb, "TIMED_DECISION_ABORT_HEADER", d.CancelTree, country, e.Target);
                 return sb.ToString();
             }
             if (running != null)
@@ -504,14 +506,24 @@ namespace Hoi4.UI
                 if (d.Cost != 0 && !d.CustomCostTrigger.IsValid)
                     sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get(
                         decisions.Affordable(country, d, e.Target) ? "DECISION_COST_DESC" : "DECISION_COST_NOT_ENOUGH"), ("VAL", d.Cost))));
-                if (!Hoi4Script.Test(d.Available, country, e.Target))
-                    sb.Append("\n\n").Append(Hoi4Text.Rich("§RThe requirements are not met.§!"));
+                AppendTrigger(sb, "DECISION_PREREQUISITES_HEADER", d.AvailableTree, country, e.Target);
                 if (d.DaysRemove > 0)
                     sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("DECISION_ACTIVE_FOR_AMOUNT_DAYS"), ("AMOUNT", d.DaysRemove))));
                 AppendEffects(sb, Hoi4Text.Get("DECISION_SELECT_HEADER"), d.Complete, country, e.Target, d.Index);
             }
             if (d.DaysRemove > 0) AppendEffects(sb, Hoi4Text.Get("DECISION_REMOVE_HEADER"), d.Remove, country, e.Target, d.Index);
+            AppendTrigger(sb, "DECISION_WILL_BE_CANCELLED_IF", d.CancelTree, country, e.Target);
+            if (running != null) AppendTrigger(sb, "DECISION_WILL_BE_REMOVED_IF", d.RemoveTree, country, e.Target);
             return sb.ToString();
+        }
+
+        // a shown trigger under its heading, a line per trigger ticked for the country (Hoi4TriggerText)
+        static void AppendTrigger(StringBuilder sb, string headingKey, Scripting.ScriptTable tree, ushort country, ushort target)
+        {
+            if (!Hoi4TriggerText.Any(tree)) return;
+            string text = Hoi4TriggerText.Render(tree, country, target);
+            if (string.IsNullOrEmpty(text)) return;
+            sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Get(headingKey))).Append('\n').Append(Hoi4Text.Rich(text));
         }
 
         static void AppendEffects(StringBuilder sb, string heading, Scripting.ScriptFunctionRef effect, ushort country, ushort target, int seed)

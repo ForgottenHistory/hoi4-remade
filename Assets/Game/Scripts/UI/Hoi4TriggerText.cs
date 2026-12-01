@@ -1,0 +1,340 @@
+using System.Collections.Generic;
+using System.Globalization;
+using Hoi4.Modifiers;
+using Hoi4.Scripts;
+using Scripting;
+
+namespace Hoi4.UI
+{
+    /// <summary>
+    /// GAME: a shown trigger (a decision's requirements, when it is cancelled, a focus's requirements) as HOI4 lists it:
+    /// one line per trigger in HOI4's words (TRIGGER_* texts), ticked when it holds, groups indented under their
+    /// header ("One of the following must be true"). Reads the converter's trees (`available_tt`: see tree_field in
+    /// Tools/hoi4_focus.py), whose leaves carry their own check.
+    /// - Words: the triggers HOI4 has a text for by name (TRIGGER_{NAME}, its HAS_NOT / IS_NOT / NOT form,
+    ///   _MORE_THAN / _LESS_THAN for a comparison), with cases where the name differs (has_dynamic_modifier, has_idea
+    ///   by its slot, flags by their text). Others fall back to the trigger's name and value.
+    /// - NOT is pushed down to the triggers (HOI4's NOT is "none of"): one trigger under it is its negative line;
+    ///   NOT of a group turns AND into OR.
+    /// - Ticks are √ and × (the game's font has no check mark glyphs; HOI4 draws pictures). Lines inside an
+    ///   iterator are listed unticked: only the iterator has their scope.
+    /// </summary>
+    public static class Hoi4TriggerText
+    {
+        const int IndentWidth = 3;
+
+        // triggers whose HOI4 text has another name: (text, its negative form)
+        static readonly Dictionary<string, (string yes, string no)> Aliases = new Dictionary<string, (string, string)>
+        {
+            ["has_full_control_of_state"] = ("TRIGGER_FULL_CONTROLS_STATE", "TRIGGER_NOT_FULL_CONTROLS_STATE"),
+            ["is_fully_controlled_by"] = ("TRIGGER_IS_CONTROLLED_BY", "TRIGGER_IS_NOT_CONTROLLED_BY"),
+            ["has_civil_war"] = ("TRIGGER_IS_IN_CIVIL_WAR", "TRIGGER_IS_NOT_IN_CIVIL_WAR"),
+            ["is_ally_with"] = ("TRIGGER_IS_FRIEND", "TRIGGER_IS_NOT_FRIEND"),
+        };
+        const string Yes = "§G√§! ", No = "§R×§! ", Blank = "    ";
+
+        /// <summary>The tree's lines as markup (empty when it lists nothing), ticked for the country and its FROM.</summary>
+        public static string Render(ScriptTable tree, ushort country, ushort from = 0)
+        {
+            if (!tree.IsValid) return "";
+            var lines = new List<string>();
+            Children(tree, 2, country, from, 0, lines, true, false, false);
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>Whether the tree lists anything (a tree of hidden triggers lists nothing).</summary>
+        public static bool Any(ScriptTable tree)
+        {
+            if (!tree.IsValid) return false;
+            for (int i = 2; i <= tree.Length; i++)
+                if (tree[i].Table.IsValid && !tree[i].Table.Has("hidden")) return true;
+            return false;
+        }
+
+        // the nodes of a table from `start` (a group's kind is at 1, its nodes from 2; other nodes' from 1): whether
+        // all of them hold, or any of them (anyOf)
+        static bool Children(ScriptTable t, int start, ushort country, ushort from, int depth, List<string> lines,
+                             bool ticked, bool negated, bool anyOf)
+        {
+            bool all = true, some = false;
+            for (int i = start; i <= t.Length; i++)
+            {
+                var node = t[i].Table;
+                if (!node.IsValid) continue;
+                bool held = Node(node, country, from, depth, lines, ticked, negated);
+                all &= held;
+                some |= held;
+            }
+            return anyOf ? some : all;
+        }
+
+        static bool Node(ScriptTable n, ushort country, ushort from, int depth, List<string> lines, bool ticked, bool negated)
+        {
+            string pad = new string(' ', depth * IndentWidth);
+            string kind = n[1].String;
+            if (kind == "all" || kind == "any" || kind == "none")
+            {
+                // AND, OR, NOR; negated: NOT AND = OR of NOTs, NOT OR = AND of NOTs, NOT NOR = OR
+                bool childNegated = kind == "none" ? !negated : negated;
+                bool anyOf = kind == "any" ? !negated : negated;
+                if (Count(n) == 1) return Node(First(n), country, from, depth, lines, ticked, childNegated);
+                int at = lines.Count;
+                lines.Add(null);
+                bool held = Children(n, 2, country, from, depth + 1, lines, ticked, childNegated, anyOf);
+                lines[at] = pad + Tick(ticked, held) + Get(anyOf ? "TRIGGER_OR_STARTS" : "TRIGGER_AND_STARTS") + ":";
+                return held;
+            }
+            if (n.Has("hidden"))
+                return Check(n, country, from) ^ negated;     // decides, not listed
+            if (n.Has("tooltip"))
+            {
+                bool held = Check(n, country, from) ^ negated;
+                string key = n.String("tooltip");
+                lines.Add(pad + Tick(ticked, held) + (Hoi4Text.Tooltip(key, country) ?? key));
+                return held;
+            }
+            if (n.Has("scope"))
+            {
+                int at = lines.Count;
+                lines.Add(null);
+                bool held = Children(n, 1, country, from, depth + 1, lines, ticked, negated, negated);
+                lines[at] = pad + Tick(ticked, held) + Hoi4Text.Yellow(ScopeName(n, country, from)) + ":";
+                return held;
+            }
+            if (n.Has("iter"))
+            {
+                bool held = Check(n, country, from) ^ negated;
+                string iter = n.String("iter");
+                string head = Has("TRIGGER_" + iter.ToUpperInvariant() + "_STARTS")
+                    ? Get("TRIGGER_" + iter.ToUpperInvariant() + "_STARTS") : Humanize(iter);
+                lines.Add(pad + Tick(ticked, held) + (negated ? Get("TRIGGER_COUNTRY_FLAG_NOT_SET") + " " : "") + head + ":");
+                Children(n, 1, country, from, depth + 1, lines, false, false, false);
+                return held;
+            }
+            if (n.Has("count"))
+            {
+                int need = (int)n.Number("count", 1), have = 0;
+                int at = lines.Count;
+                lines.Add(null);
+                for (int i = 1; i <= n.Length; i++)
+                {
+                    var c = n[i].Table;
+                    if (c.IsValid && Node(c, country, from, depth + 1, lines, ticked, false)) have++;
+                }
+                bool held = (have >= need) ^ negated;
+                lines[at] = pad + Tick(ticked, held) + Get("TRIGGER_AT_LEAST") + " " + Hoi4Text.Yellow(need.ToString()) + ":";
+                return held;
+            }
+            // a trigger
+            bool ok = Check(n, country, from) ^ negated;
+            var v = n["v"];
+            bool no = v.Kind == ScriptValueKind.Boolean && !v.Truthy;     // x = no: the negative line
+            lines.Add(pad + Tick(ticked, ok) + Words(n.String("t"), n.String("op"), v, negated ^ no, country, from));
+            return ok;
+        }
+
+        static int Count(ScriptTable n)
+        {
+            int count = 0;
+            for (int i = 2; i <= n.Length; i++) if (n[i].Table.IsValid) count++;
+            return count;
+        }
+
+        static ScriptTable First(ScriptTable n)
+        {
+            for (int i = 2; i <= n.Length; i++) if (n[i].Table.IsValid) return n[i].Table;
+            return default;
+        }
+
+        static bool Check(ScriptTable n, ushort country, ushort from)
+        {
+            var f = n.Function("f");
+            if (!f.IsValid) return true;
+            return from != 0 ? Hoi4Script.Test(f, country, from) : Hoi4Script.Test(f, country);
+        }
+
+        static string Tick(bool ticked, bool held) => ticked ? (held ? Yes : No) : Blank;
+
+        static string ScopeName(ScriptTable n, ushort country, ushort from)
+        {
+            var s = n.Function("s");
+            if (s.IsValid && Hoi4Script.Engine.Call(s, Hoi4Script.Country(country),
+                    from != 0 ? (ScriptValue)Hoi4Script.Country(from) : default, out var v))
+            {
+                string name = Name(v);
+                if (!string.IsNullOrEmpty(name)) return name;
+            }
+            return Name(n["scope"]);
+        }
+
+        // ---- words --------------------------------------------------------------------------------------------
+
+        static string Words(string t, string op, ScriptValue v, bool negated, ushort country, ushort from)
+        {
+            if (t == null) return "";
+            scopeCountry = country;
+            scopeFrom = from;
+            bool less = op == "<" || op == "<=";
+            bool more = op == ">" || op == ">=";
+            switch (t)
+            {
+                case "always":
+                    return Get((v.Truthy ^ negated) ? "TRIGGER_ALWAYS_TRUE" : "TRIGGER_ALWAYS_FALSE");
+                case "has_dynamic_modifier":
+                {
+                    string m = v.Kind == ScriptValueKind.Table ? v.Table.String("modifier") : v.String;
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_DYMAMIC_MODIFIER" : "TRIGGER_HAS_DYMAMIC_MODIFIER"),
+                        ("NAME", Hoi4Text.Tooltip(m, country) ?? m));
+                }
+                case "has_country_flag":
+                case "has_state_flag":
+                case "has_global_flag":
+                {
+                    string flag = v.Kind == ScriptValueKind.Table ? v.Table.String("flag") : v.String;
+                    string kind = t == "has_country_flag" ? "COUNTRY" : t == "has_state_flag" ? "STATE" : "GLOBAL";
+                    string head = Get($"TRIGGER_{kind}_FLAG_{(negated ? "NOT_SET" : "SET")}");
+                    string text = Hoi4Text.Tooltip(flag, country) ?? flag;
+                    return string.IsNullOrEmpty(head) ? text : head + " " + text;
+                }
+                case "has_idea":
+                {
+                    string idea = v.String;
+                    string not = negated ? "HAS_NOT" : "HAS";
+                    string key = $"TRIGGER_{not}_IDEA_{(Hoi4Modifiers.IdeaCategory(idea) ?? "").ToUpperInvariant()}";
+                    return Hoi4Text.Format(Get(Has(key) ? key : $"TRIGGER_{not}_IDEA_FALLBACK"), ("IDEA", Hoi4Modifiers.IdeaName(idea)));
+                }
+                case "has_completed_focus":
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_COMPLETED_FOCUS" : "TRIGGER_HAS_COMPLETED_FOCUS"),
+                        ("FOCUS", Hoi4FocusPanel.Instance?.FocusName(country, v.String) ?? v.String));
+                case "tag":
+                case "original_tag":
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_COUNTRY_IS_NOT" : "TRIGGER_COUNTRY_IS"), ("NAME", Name(v)));
+                case "country_exists":
+                case "exists":
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_COUNTRY_DOES_NOT_EXIST" : "TRIGGER_COUNTRY_EXISTS"),
+                        ("COUNTRY", v.Kind == ScriptValueKind.Boolean ? Hoi4Politics.CountryName(country) : Name(v)));
+                case "has_government":
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_IDEOLOGY2" : "TRIGGER_HAS_IDEOLOGY2"),
+                        ("IDEOLOGY", Hoi4Politics.IdeologyName(v.String)));
+                case "controls_state":
+                case "owns_state":
+                {
+                    string verb = t == "controls_state" ? "CONTROLS_STATE" : "OWNS_STATE";
+                    return Hoi4Text.Format(Get(negated ? "TRIGGER_NOT_" + verb : "TRIGGER_" + verb), ("STATE", Name(v)));
+                }
+                case "has_stability":
+                case "has_war_support":
+                {
+                    string what = Get(t == "has_stability" ? "STABILITY_TRIGGER" : "WAR_SUPPORT_TRIGGER");
+                    return what + ": " + Get((more ^ negated) ? "TRIGGER_MORE_THAN" : "TRIGGER_LESS_THAN") + " "
+                           + Hoi4Text.Yellow((v.Number() * 100).ToString("0", CultureInfo.InvariantCulture) + "%");
+                }
+                case "date":
+                    return Hoi4Text.Format(Get((less ^ negated) ? "TRIGGER_DATE_BEFORE" : "TRIGGER_DATE_AFTER"), ("DATE", v.String ?? ""));
+                case "threat":
+                    return Get("WORLD_TENSION_NAME") + ": " + Get((more ^ negated) ? "TRIGGER_MORE_THAN" : "TRIGGER_LESS_THAN") + " "
+                           + Hoi4Text.Yellow((v.Number() * 100).ToString("0", CultureInfo.InvariantCulture) + "%");
+            }
+            if (Aliases.TryGetValue(t, out var alias))
+                return Hoi4Text.Format(Get(negated ? alias.no : alias.yes).Replace("@$TAG$", ""), Fields(v));
+            // a party's popularity (fascism > 0.3)
+            if (op != null && Hoi4Politics.Index(t) >= 0)
+                return Hoi4Text.Yellow(Hoi4Politics.IdeologyName(t)) + ": " + Get((more ^ negated) ? "TRIGGER_MORE_THAN" : "TRIGGER_LESS_THAN")
+                       + " " + Hoi4Text.Yellow((v.Number() * 100).ToString("0", CultureInfo.InvariantCulture) + "%");
+            // by name: TRIGGER_X_MORE_THAN / _LESS_THAN for a comparison, else TRIGGER_X or its negative form
+            string T = t.ToUpperInvariant();
+            var fields = Fields(v);
+            if (more || less)
+            {
+                string key = $"TRIGGER_{T}_{((more ^ negated) ? "MORE_THAN" : "LESS_THAN")}";
+                if (Has(key)) return Hoi4Text.Format(Get(key), fields);
+            }
+            else
+            {
+                string key = negated ? Negative(T) : "TRIGGER_" + T;
+                if (key != null && Has(key)) return Hoi4Text.Format(Get(key).Replace("@$TAG$", ""), fields);
+            }
+            // the trigger's own name and value
+            string value = v.Kind == ScriptValueKind.Boolean && v.Truthy ? "" : " " + (op != null ? op + " " : "") + Hoi4Text.Yellow(Name(v));
+            return (negated ? Get("TRIGGER_COUNTRY_FLAG_NOT_SET") + " " : "") + Humanize(t) + value;
+        }
+
+        // the negative form of TRIGGER_X: TRIGGER_HAS_NOT_X for HAS_X, TRIGGER_IS_NOT_X for IS_X, or TRIGGER_NOT_X
+        static string Negative(string T)
+        {
+            var tries = new List<string>();
+            if (T.StartsWith("HAS_")) tries.Add("TRIGGER_HAS_NOT_" + T.Substring(4));
+            if (T.StartsWith("IS_")) tries.Add("TRIGGER_IS_NOT_" + T.Substring(3));
+            tries.Add("TRIGGER_NOT_" + T);
+            foreach (string k in tries) if (Has(k)) return k;
+            return null;
+        }
+
+        // the field names HOI4's trigger texts use, filled with the value (a name where it names something)
+        static (string, object)[] Fields(ScriptValue v)
+        {
+            string name = Name(v);
+            object number = v.TryNumber(out double d) ? d : (object)name;
+            return new (string, object)[]
+            {
+                ("NUMBER", number), ("VALUE", number), ("AMOUNT", number), ("NUM", number),
+                ("COUNTRY", name), ("COUNTRY2", name), ("NAME", name), ("STATE", name), ("PROVINCE", name),
+                ("OTHER", name), ("MASTER", name),
+            };
+        }
+
+        // the scopes ROOT / THIS and FROM name while a line is worded
+        static ushort scopeCountry, scopeFrom;
+
+        /// <summary>A value as a name: a country (its tag, a scope word or object), a state (its id or object), else
+        /// as written.</summary>
+        static string Name(ScriptValue v)
+        {
+            switch (v.Kind)
+            {
+                case ScriptValueKind.Object:
+                    if (v.Object<CountryScope>() is CountryScope cs) return Hoi4Politics.CountryName(cs.Id);
+                    if (v.Object<StateScope>() is StateScope ss) return Hoi4StatePresenter.StateName(ss.Id);
+                    if (v.Object<CharacterScope>() is CharacterScope ch) return Hoi4Script.CharacterName(ch.Name);
+                    return "";
+                case ScriptValueKind.Number:
+                    return v.Number().ToString("0.##", CultureInfo.InvariantCulture);
+                case ScriptValueKind.String:
+                {
+                    string s = v.String;
+                    string word = s.ToUpperInvariant();
+                    if (word == "ROOT" || word == "THIS") return Hoi4Politics.CountryName(scopeCountry);
+                    if (word == "FROM" && scopeFrom != 0) return Hoi4Politics.CountryName(scopeFrom);
+                    if (s.Length == 3 && char.IsUpper(s[0]))
+                    {
+                        var c = Hoi4Script.Country(s);
+                        if (c.Id != 0) return Hoi4Politics.CountryName(c.Id);
+                    }
+                    if (int.TryParse(s, out int state)) return Hoi4StatePresenter.StateName(state);
+                    return s;
+                }
+                case ScriptValueKind.Boolean:
+                    return v.Truthy ? "yes" : "no";
+                case ScriptValueKind.Table:
+                {
+                    var t = v.Table;
+                    var names = new List<string>();
+                    t.FieldNames(names);
+                    var parts = new List<string>();
+                    foreach (string k in names) parts.Add(Humanize(k) + ": " + Name(t[k]));
+                    return string.Join(", ", parts);
+                }
+            }
+            return "";
+        }
+
+        static string Humanize(string t)
+        {
+            string s = t.Replace('_', ' ');
+            return s.Length > 0 ? char.ToUpperInvariant(s[0]) + s.Substring(1) : s;
+        }
+
+        static string Get(string key) => Hoi4Text.Get(key) ?? key;
+        static bool Has(string key) => Hoi4Text.Has(key);
+    }
+}

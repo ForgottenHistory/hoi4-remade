@@ -612,6 +612,97 @@ def trigger_field(name, items, stats, ind, sender=None, shown=False):
     return function_field(name, [f"{ind}  return {fmt(node, ind + '  ', 7)}"], ind, params)
 
 
+# ---- shown triggers as data, for their tooltips ---------------------------------------------------------------------
+
+def tree_field(name, items, stats, ind, sender=None, negate=False):
+    """A shown trigger as data, beside its function (`available_tt`): the tooltip words each line with HOI4's trigger
+    texts and ticks it (Hoi4TriggerText). A node is a table:
+      { "all" | "any" | "none", node, ... }       AND / OR / NOT (HOI4's NOT is "none of")
+      { t = "has_political_power", op = ">", v = 0, f = function(c) ... end }   a trigger with its check
+      { scope = "GER", s = function(c) return country("GER") end, node, ... }  a scope block (s names it)
+      { iter = "any_owned_state", f = ..., node, ... }   an iterator: checked as a whole, its lines unticked
+      { tooltip = "key", f = ... }                 custom_trigger_tooltip: its text in place of its lines
+      { count = 2, node, ... }                     count_triggers
+      { hidden = true, f = ... }                   hidden_trigger, if: decides, not listed
+    negate: the trigger as "none of" (a decision is cancelled when its visible trigger stops holding)."""
+    ctx = Ctx(stats, sender)
+    body = tree_lines(items or [], ctx, ind + "  ", True)
+    if negate:
+        body = [f"{ind}  {{ \"none\","] + ["  " + b for b in body] + [f"{ind}  }},"]
+    return [f"{ind}{name}_tt = {{ \"all\","] + body + [f"{ind}}},"]
+
+
+class _DataCtx:
+    """A context for a tree's values: scope words (ROOT, FROM, THIS, PREV) stay words, for C# to name; the tree is
+    data made when the file loads, where the function's c and from don't exist."""
+    def scope_word(self, word):
+        return None
+
+
+def _check(node, ctx):
+    params = "c, " + ctx.sender if ctx.sender else "c"
+    return f"function({params}) return {one_line(node)} end"
+
+
+def tree_lines(items, ctx, ind, checked):
+    """The nodes of a trigger block (see tree_field). checked: leaves carry their check (false inside an iterator,
+    whose scope only the iterator has)."""
+    out, i = [], 0
+    while i < len(items):
+        k, op, v = items[i]
+        i += 1
+        if k is None or isinstance(v, tuple):
+            continue
+        kl = k.lower()
+        if kl == "if" and isinstance(v, list):
+            part = [items[i - 1]]
+            if i < len(items) and (items[i][0] or "").lower() == "else":
+                part.append(items[i])
+                i += 1
+            node = combine("all", trig_list(part, ctx, False), False)
+            out.append(f"{ind}{{ hidden = true" + (f", f = {_check(node, ctx)}" if checked else "") + " },")
+            continue
+        out += node_lines(k, op, v, ctx, ind, checked)
+    return out
+
+
+def node_lines(k, op, v, ctx, ind, checked):
+    kl = k.lower()
+    block = isinstance(v, list)
+    f = (lambda: ", f = " + _check(trig(k, op, v, ctx, False), ctx)) if checked else (lambda: "")
+    if block and kl in ("and", "or", "not"):
+        how = {"and": "all", "or": "any", "not": "none"}[kl]
+        return [f"{ind}{{ {quote(how)},"] + tree_lines(v, ctx, ind + "  ", checked) + [f"{ind}}},"]
+    if block and kl == "hidden_trigger":
+        return [f"{ind}{{ hidden = true{f()} }},"]
+    if block and kl in ("custom_trigger_tooltip", "custom_override_tooltip"):
+        key = get(v, "tooltip", "") if kl == "custom_trigger_tooltip" else tooltip_key(v)
+        return [f"{ind}{{ tooltip = {quote(key if isinstance(key, str) else '')}{f()} }},"]
+    if block and kl == "count_triggers":
+        rest = [t for t in v if t[0] != "amount"]
+        return ([f"{ind}{{ count = {lit(get(v, 'amount', '1'), ctx)},"] + tree_lines(rest, ctx, ind + "  ", checked)
+                + [f"{ind}}},"])
+    if block and (kl.startswith("any_") or kl.startswith("all_")):
+        head = f"{ind}{{ iter = {quote(kl)}{f()},"
+        kind = iterator_kind(kl[4:])
+        _, rest = iterator_options(v, ctx)
+        ctx.stack.append((ctx.fresh(kind), kind))
+        inner = tree_lines(rest, ctx, ind + "  ", False)
+        ctx.stack.pop()
+        return [head] + inner + [f"{ind}}},"]
+    scope = scope_of(k, ctx) if block else None
+    if scope:
+        params = "c, " + ctx.sender if ctx.sender else "c"
+        head = f"{ind}{{ scope = {quote(k)}" + (f", s = function({params}) return {scope[0]} end" if checked else "") + ","
+        ctx.stack.append(scope)
+        inner = tree_lines(v, ctx, ind + "  ", checked)
+        ctx.stack.pop()
+        return [head] + inner + [f"{ind}}},"]
+    value = table(v, _DataCtx()) if block else lit(v, _DataCtx())
+    opfield = f", op = {quote(op)}" if op in OPS else ""
+    return [f"{ind}{{ t = {quote(kl)}{opfield}, v = {value}{f()} }},"]
+
+
 def weight_value(v, ctx):
     """A weight's number, or the value of the variable it names (add = var:SOV_paranoia) as c:variable(name)."""
     if NUM_RE.match(v):
@@ -684,6 +775,8 @@ def focus_lines(block, stats, ind="  "):
             if not v:
                 continue
             out += trigger_field(FOCUS_TRIGGERS[k], v, stats, ind, shown=k == "available")
+            if k == "available":
+                out += tree_field("available", v, stats, ind)
         elif k in FOCUS_EFFECTS:
             out += function_field(FOCUS_EFFECTS[k], effects(v, Ctx(stats), ind + "  "), ind)
         elif k == "ai_will_do":
