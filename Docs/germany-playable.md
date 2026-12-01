@@ -72,6 +72,13 @@ The order follows what unblocks the most focuses: the shared machinery first, th
 - [x] Modifiers as HOI4 shows them (`Hoi4ModifierText`, `common/hoi4_modifier_text.json5`): "which grants" for
       ideas, timed ideas with their days, advisors (as ideas, with their traits' modifiers), national spirit tooltips.
       `$X|-=%%1$` number formats.
+- [x] **National spirits like HOI4's** (from comparing the political screen after Prioritize Economic Growth): the
+      bookmark's stand-in ideas (`available = { always = no }`: `GER_mefo_bills_1936_fake_ns`...) are dropped at the
+      start as HOI4 does; the dynamic modifiers with an icon (Deutsches Heer, Kriegsmarine, Luftwaffe, Recovering
+      Economy) are listed after the ideas, their values read from their variables. Tooltips: modifiers in the file's
+      order, rules (√ Can Create Factions), the description, a timed idea's end (`TIMED_IDEA_DATE`). Timed ideas
+      run out (`Hoi4Script.SimulateIdeasDay`), and ideas' `on_add` / `on_remove` run (`common/ideas.lua`: MEFO
+      Bills Payments ending crashes consumer goods). Not yet: a dynamic modifier's own days.
 - [x] **Trigger text** (`Hoi4TriggerText`): a decision's and mission's requirements ("Will fail if: √ More
       Political Power than 0"), when it is cancelled ("Instantly cancelled if: × Does not have Modifier: MEFO Bills")
       or removed, a focus's requirements in its detail window. The converter writes each shown trigger as data

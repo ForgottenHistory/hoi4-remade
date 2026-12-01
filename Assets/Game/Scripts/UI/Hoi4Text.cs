@@ -31,6 +31,7 @@ namespace Hoi4.UI
             ['Y'] = "#EAC522", ['H'] = "#EAC522", ['G'] = "#55A95A", ['R'] = "#D15142", ['O'] = "#EA8C22",
             ['B'] = "#5AA0E0", ['g'] = "#A0A0A0", ['W'] = "#F2F0E6", ['T'] = "#F2F0E6", ['C'] = "#4ED1D1",
             ['L'] = "#C39BD3", ['b'] = "#202020",
+            ['D'] = "#C8B48C",   // not HOI4's: the tan its tooltips write descriptions in (a national spirit's)
         };
         static readonly Regex Field = new Regex(@"\$([A-Za-z_]+)(?:\|([^$]*))?\$", RegexOptions.Compiled);
         static readonly Regex Icon = new Regex(@"£[A-Za-z0-9_]+£?", RegexOptions.Compiled);

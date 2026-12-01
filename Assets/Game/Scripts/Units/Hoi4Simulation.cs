@@ -269,6 +269,7 @@ namespace Hoi4.Units
                     Hoi4.Modifiers.Hoi4Politics.SimulateDay(research.Countries); // party popularity drift
                 }
                 Hoi4.Focus.Hoi4Focus.Instance?.SimulateDay(); // a day on each country's focus; finished ones run their reward script
+                Hoi4.Scripts.Hoi4Script.SimulateIdeasDay(); // timed ideas that ran out are taken (their on_remove runs)
             });
             Measure(26, () => Hoi4.Decisions.Hoi4Decisions.Instance?.SimulateDay(day)); // running decisions and missions end; missions activate
             Measure(28, () => Hoi4.Events.Hoi4OnActions.SimulateDay(day)); // on_actions: on_startup once, each country's daily, weekly, monthly hooks

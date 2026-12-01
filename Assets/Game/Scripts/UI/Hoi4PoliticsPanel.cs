@@ -16,8 +16,10 @@ namespace Hoi4.UI
     ///   while idle (Hoi4Focus). Its button opens the focus tree (Hoi4FocusPanel). The focus in progress shows its
     ///   icon over the blue glow (GFX_ongoing_focus_goal_polview, three frames blended a second, real time) and,
     ///   unless it is cancelable = no, the cancel button (CancelFocusCommand: its progress is kept as saved days).
-    /// - National spirits: the country's ideas of a national spirit category (Hoi4Modifiers), six a row; more
-    ///   than six are drawn at half size in two rows, like HOI4.
+    /// - National spirits: the country's ideas of a national spirit category (Hoi4Modifiers), then its dynamic
+    ///   modifiers that have an icon (Hoi4Script: Deutsches Heer, Recovering Economy), six a row; more than six
+    ///   are drawn at half size in two rows, like HOI4. The tooltip: name, what it grants (a dynamic modifier's
+    ///   values read from its variables when shown), rules, the description and when a timed idea runs out.
     /// - Faction, ruling ideology, elections, the popularity pie and the parties (Hoi4Politics).
     /// - Ideas: a category per row (Hoi4IdeaCategories) with its slots: a law's slot shows the country's law, an
     ///   empty one its picture, an advisor's its badge. Changing laws, advisors and organisations are not in yet.
@@ -352,21 +354,58 @@ namespace Hoi4.UI
             return string.Join(" ", words, from, words.Length - from);
         }
 
-        readonly List<string> spiritList = new List<string>();
+        // the spirits shown: an idea, or a dynamic modifier (dynamic: true)
+        readonly List<(string name, bool dynamic)> spiritList = new List<(string, bool)>();
 
-        /// <summary>A national spirit's name and what it grants, one modifier a line (HOI4's spirit tooltip).</summary>
-        static string SpiritTooltip(string idea)
+        /// <summary>A national spirit's tooltip as HOI4 writes it: its name, what it grants one modifier a line,
+        /// its rules (ticked or crossed), a dashed line and its description, and the date a timed idea runs out.</summary>
+        static string SpiritTooltip(ushort country, string name, bool dynamic)
         {
-            string grants = Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(idea), "\n");
-            return Hoi4Text.Yellow(Hoi4Modifiers.IdeaName(idea)) + (grants.Length > 0 ? "\n" + grants : "");
+            var sb = new System.Text.StringBuilder();
+            string desc;
+            if (dynamic)
+            {
+                var shown = Hoi4.Scripts.Hoi4Script.DynamicModifierShown(name);
+                sb.Append(Hoi4Text.Yellow(shown.name));
+                string grants = Hoi4ModifierText.Lines(Hoi4.Scripts.Hoi4Script.DynamicModifierValues(country, name), "\n");
+                if (grants.Length > 0) sb.Append('\n').Append(grants);
+                desc = shown.desc;
+            }
+            else
+            {
+                sb.Append(Hoi4Text.Yellow(Hoi4Modifiers.IdeaName(name)));
+                string grants = Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(name), "\n");
+                if (grants.Length > 0) sb.Append('\n').Append(grants);
+                foreach (var (rule, yes) in Hoi4Modifiers.IdeaRules(name))
+                    sb.Append('\n').Append(yes ? "§G√§! " : "§R×§! ").Append(rule);
+                desc = Hoi4Modifiers.IdeaDesc(name);
+            }
+            // SEPARATION_LINE ends with its own line break
+            if (!string.IsNullOrEmpty(desc))
+                sb.Append('\n').Append(Hoi4Text.Get("SEPARATION_LINE")).Append("§D").Append(Hoi4Loc.Fill(desc, country)).Append("§!");
+            ulong end = dynamic ? 0 : Hoi4Modifiers.Expiry(country, name);
+            var time = Engine.ArchonEngine.Instance?.GameState?.Time;
+            if (end > 0 && time != null)
+            {
+                ulong now = time.CurrentTick;
+                var d = time.GetCurrentGameTime().AddHours((int)(end > now ? end - now : 0));
+                string date = $"{d.Day} {MonthNames[Mathf.Clamp(d.Month - 1, 0, 11)]}, {d.Year}";
+                sb.Append('\n').Append(Hoi4Text.Format(Hoi4Text.Get("TIMED_IDEA_DATE"), ("DATE", date)));
+            }
+            return sb.ToString();
         }
 
         void RefreshSpirits(ushort country)
         {
             spiritList.Clear();
             foreach (string idea in Hoi4Modifiers.Ideas(country))
-                if (Hoi4IdeaCategories.IsSpirit(Hoi4Modifiers.IdeaCategory(idea))) spiritList.Add(idea);
-            string key = string.Join(",", spiritList);
+                if (Hoi4IdeaCategories.IsSpirit(Hoi4Modifiers.IdeaCategory(idea))) spiritList.Add((idea, false));
+            // HOI4 lists the dynamic modifiers with an icon after the ideas, in the order they were gained
+            foreach (string m in Hoi4.Scripts.Hoi4Script.DynamicModifiers(country))
+                if (Hoi4.Scripts.Hoi4Script.DynamicModifierShown(m).picture != null) spiritList.Add((m, true));
+            var names = new List<string>(spiritList.Count);
+            foreach (var (n, _) in spiritList) names.Add(n);
+            string key = string.Join(",", names);
             if (key == shownSpirits) return;
             shownSpirits = key;
             spirits.Clear();
@@ -376,12 +415,17 @@ namespace Hoi4.UI
             int max = small ? SmallSpiritsARow * 2 : SpiritsARow;
             for (int i = 0; i < spiritList.Count && i < max; i++)
             {
-                var slot = new VisualElement { pickingMode = PickingMode.Position, tooltip = SpiritTooltip(spiritList[i]) };
+                var (spirit, dynamic) = spiritList[i];
+                var slot = new VisualElement { pickingMode = PickingMode.Position };
+                // live: a dynamic modifier's values follow its variables (consumer goods reduced while it is up),
+                // a timed idea's end can be pushed back
+                global::Utils.Tooltips.Set(slot, () => SpiritTooltip(country, spirit, dynamic), live: true);
                 slot.AddToClassList("pol-spirit");
                 if (small) { slot.style.width = 33; slot.style.height = 34; }
                 var icon = new VisualElement { pickingMode = PickingMode.Ignore };
                 icon.AddToClassList("pol-spirit-icon");
-                SetPicture(icon, Hoi4Modifiers.IdeaPicture(spiritList[i]), small ? 0.5f : 1f);
+                SetPicture(icon, dynamic ? Hoi4.Scripts.Hoi4Script.DynamicModifierShown(spirit).picture
+                                         : Hoi4Modifiers.IdeaPicture(spirit), small ? 0.5f : 1f);
                 slot.Add(icon);
                 spirits.Add(slot);
             }

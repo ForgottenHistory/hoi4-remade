@@ -65,6 +65,12 @@ namespace Hoi4.Modifiers
         static readonly List<(string category, string name, string picture)> ideaShown = new List<(string, string, string)>();
         // each idea's modifiers by key, for its tooltip (all of them: ideaModifiers keeps only the keys the game reads)
         static readonly List<(string key, double value)[]> ideaListed = new List<(string, double)[]>();
+        // each idea's description (localisation, bracketed code unfilled; null: none) and rules ("Can Create
+        // Factions", whether it grants or denies it), for its tooltip
+        static readonly List<string> ideaDesc = new List<string>();
+        static readonly List<(string name, bool yes)[]> ideaRules = new List<(string, bool)[]>();
+        // when a timed idea runs out (add_timed_idea): the tick, by country and idea index
+        static readonly Dictionary<(ushort country, int idea), ulong> expiry = new Dictionary<(ushort, int), ulong>();
         static readonly Dictionary<ushort, List<int>> countryIdeas = new Dictionary<ushort, List<int>>();
         static readonly Dictionary<ushort, int> version = new Dictionary<ushort, int>();
         static readonly Dictionary<(ushort country, ushort id), (int version, FP value)> products =
@@ -84,6 +90,9 @@ namespace Hoi4.Modifiers
             ideaIndex.Clear();
             ideaModifiers.Clear();
             ideaListed.Clear();
+            ideaDesc.Clear();
+            ideaRules.Clear();
+            expiry.Clear();
             ideaShown.Clear();
             countryIdeas.Clear();
             version.Clear();
@@ -137,6 +146,10 @@ namespace Hoi4.Modifiers
                             if (ids.TryGetValue(x.Name, out ushort id)) mods.Add((id, FP.FromDouble((double)x.Value)));
                         }
                     ideaListed.Add(listed.ToArray());
+                    ideaDesc.Add((string)p.Value["desc"]);
+                    var rules = new List<(string, bool)>();
+                    if (p.Value["rules"] is JObject r) foreach (var x in r.Properties()) rules.Add((x.Name, (bool)x.Value));
+                    ideaRules.Add(rules.ToArray());
                     ideaIndex[p.Name] = ideaNames.Count;
                     ideaNames.Add(p.Name);
                     ideaModifiers.Add(mods);
@@ -181,11 +194,18 @@ namespace Hoi4.Modifiers
         /// <summary>An idea's category (its slot: "mobilization_laws", "country" for a national spirit; null: unknown).</summary>
         public static string IdeaCategory(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaShown[i].category : null;
 
-        /// <summary>An idea's name as HOI4 shows it (the key itself when the ideas file lacks it).</summary>
-        /// <summary>An idea's modifiers by key (HOI4's "which grants"), empty for an unknown one.</summary>
+        /// <summary>An idea's modifiers by key (HOI4's "which grants"), in its file's order; empty for an unknown one.</summary>
         public static IReadOnlyList<(string key, double value)> IdeaModifiers(string idea) =>
             idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaListed[i] : System.Array.Empty<(string, double)>();
 
+        /// <summary>An idea's description (HOI4's [idea]_desc, its bracketed code not filled yet), null when none.</summary>
+        public static string IdeaDesc(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaDesc[i] : null;
+
+        /// <summary>The rules an idea sets (its rule block: "Can Create Factions" and whether it allows it).</summary>
+        public static IReadOnlyList<(string name, bool yes)> IdeaRules(string idea) =>
+            idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaRules[i] : System.Array.Empty<(string, bool)>();
+
+        /// <summary>An idea's name as HOI4 shows it (the key itself when the ideas file lacks it).</summary>
         public static string IdeaName(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaShown[i].name : idea;
 
         /// <summary>An idea's picture under the data directory, null when it has none.</summary>
@@ -207,6 +227,8 @@ namespace Hoi4.Modifiers
                 ideaNames.Add(idea);
                 ideaModifiers.Add(new List<(ushort, FP)>());
                 ideaListed.Add(System.Array.Empty<(string, double)>());
+                ideaDesc.Add(null);
+                ideaRules.Add(System.Array.Empty<(string, bool)>());
                 ideaShown.Add((null, idea, null));
             }
             if (!countryIdeas.TryGetValue(country, out var own)) countryIdeas[country] = own = new List<int>();
@@ -222,9 +244,31 @@ namespace Hoi4.Modifiers
         {
             if (system == null || idea == null || !ideaIndex.TryGetValue(idea, out int i)) return false;
             if (!countryIdeas.TryGetValue(country, out var own) || !own.Remove(i)) return false;
+            expiry.Remove((country, i));
             if (system.RemoveCountryModifiersBySource(country, ModifierSource.SourceType.Policy, (uint)i) > 0)
                 Touch(country, quiet: false);
             return true;
+        }
+
+        /// <summary>Make a held idea run out at a tick (add_timed_idea; again: the new end counts).</summary>
+        public static void SetExpiry(ushort country, string idea, ulong tick)
+        {
+            if (HasIdea(country, idea)) expiry[(country, ideaIndex[idea])] = tick;
+        }
+
+        /// <summary>The tick a timed idea runs out at, 0 for one that stays.</summary>
+        public static ulong Expiry(ushort country, string idea) =>
+            idea != null && ideaIndex.TryGetValue(idea, out int i) && expiry.TryGetValue((country, i), out ulong t) ? t : 0;
+
+        /// <summary>The timed ideas that have run out by a tick, by country then idea (the same order everywhere).</summary>
+        public static List<(ushort country, string idea)> Expired(ulong now)
+        {
+            var due = new List<(ushort country, int idea)>();
+            foreach (var kv in expiry) if (kv.Value <= now) due.Add(kv.Key);
+            due.Sort((a, b) => a.country != b.country ? a.country.CompareTo(b.country) : a.idea.CompareTo(b.idea));
+            var list = new List<(ushort, string)>(due.Count);
+            foreach (var d in due) list.Add((d.country, ideaNames[d.idea]));
+            return list;
         }
 
         // ---- sources ------------------------------------------------------------------------------------

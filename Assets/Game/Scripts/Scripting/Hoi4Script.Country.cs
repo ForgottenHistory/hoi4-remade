@@ -305,19 +305,19 @@ namespace Hoi4.Scripts
                 double days = call[2].Kind == ScriptValueKind.Table ? call.Table(2).Number("days", 0) : 0;
                 if (days > 0 ? DescribedOnCountry(ref call, "add_timed_idea", call.String(1), days)
                              : DescribedOnCountry(ref call, "add_idea", call.String(1))) return;
-                Hoi4Modifiers.AddIdea(call.Self<CountryScope>().Id, call.String(1));  // a timed idea's days are not kept: it stays
+                GiveIdea(call.Self<CountryScope>().Id, call.String(1), days);   // a timed one runs out (SimulateIdeasDay)
             });
             t.SetMethod("remove_idea", (ref ScriptCall call) =>
             {
                 if (DescribedOnCountry(ref call, "remove_idea", call.String(1))) return;
-                Hoi4Modifiers.RemoveIdea(call.Self<CountryScope>().Id, call.String(1));
+                TakeIdea(call.Self<CountryScope>().Id, call.String(1));
             });
             t.SetMethod("swap_idea", (ref ScriptCall call) =>
             {
                 if (DescribedOnCountry(ref call, "swap_idea", call.String(1), call.String(2))) return;
                 ushort id = call.Self<CountryScope>().Id;
-                Hoi4Modifiers.RemoveIdea(id, call.String(1));
-                Hoi4Modifiers.AddIdea(id, call.String(2));
+                TakeIdea(id, call.String(1));
+                GiveIdea(id, call.String(2), 0);
             });
             // tooltip only (HOI4 lists them, nothing happens): the decision or category a script unlocks by other means,
             // a mission it activates; the others are only shown in HOI4 and list nothing here yet

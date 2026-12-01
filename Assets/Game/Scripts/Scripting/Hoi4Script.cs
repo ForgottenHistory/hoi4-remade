@@ -281,6 +281,7 @@ end
             if (!Engine.Run(Prelude, "prelude.lua"))
                 ArchonLogger.LogError($"Hoi4Script: the prelude failed: {Engine.LastError}", Channel);
             LoadScripted();     // after the built-ins: a scripted effect or trigger never hides one
+            LoadIdeaScripts();  // the ideas' on_add and on_remove
             IsReady = true;
             ArchonLogger.Log($"Hoi4Script: {countries.Count} countries, {states.Count} states, "
                              + $"{countryType.MethodNames.Count} country and {stateType.MethodNames.Count} state methods", Channel);

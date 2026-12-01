@@ -4,7 +4,7 @@ engine. Used by Tools/hoi4_convert.py, after the other scripts are written.
     python Tools/hoi4_scripted.py [--hoi4 "<HOI4 install>"] [--out DATA_DIR] [--stats]
 
 A scripted effect or trigger is a named block content calls like a built-in (GER_modify_industrial_modifier = yes).
-The ones the converted scripts call (common/focus, events, decisions, scripted_loc.lua and on_actions.lua: a method or function of
+The ones the converted scripts call (common/focus, events, decisions, scripted_loc.lua, on_actions.lua, ideas.lua and doctrines.lua: a method or function of
 that name, lower case as the translator writes calls), and the ones those call in turn, become
 
     scripted_effect("ger_modify_industrial_modifier", function(c, from) ... end)
@@ -58,7 +58,7 @@ def write(hoi4, out, stats=None):
     for sub in ("focus", "events", "decisions"):
         for f in sorted((out / "common" / sub).glob("*.lua")):
             text.append(f.read_text(encoding="utf-8"))
-    for extra in ("scripted_loc.lua", "on_actions.lua"):
+    for extra in ("scripted_loc.lua", "on_actions.lua", "ideas.lua", "doctrines.lua"):
         f = out / "common" / extra
         if f.exists():
             text.append(f.read_text(encoding="utf-8"))

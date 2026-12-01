@@ -9,10 +9,18 @@ namespace Hoi4.Scripts
 {
     public static partial class Hoi4Script
     {
-        // each country's dynamic modifiers by name
-        static readonly Dictionary<ushort, HashSet<string>> dynamicModifiers = new Dictionary<ushort, HashSet<string>>();
-        // the definitions (common/hoi4_dynamic_modifiers.json5): name -> (index, key -> number or variable name)
-        static Dictionary<string, (int index, List<(string key, double number, string variable)> values)> dynamicDefs;
+        // each country's dynamic modifiers by name, in the order it gained them (the political screen's order)
+        static readonly Dictionary<ushort, List<string>> dynamicModifiers = new Dictionary<ushort, List<string>>();
+        // the definitions (common/hoi4_dynamic_modifiers.json5): name -> its index, its keys (a number or the
+        // variable holding it, in the file's order), and how the political screen shows it (picture: null for one
+        // that isn't shown among the national spirits)
+        sealed class DynamicDef
+        {
+            public int Index;
+            public List<(string key, double number, string variable)> Values;
+            public string Name, Desc, Picture;
+        }
+        static Dictionary<string, DynamicDef> dynamicDefs;
         // the modifier sources each country has applied (indices), to take off the ones it lost
         static readonly Dictionary<ushort, HashSet<int>> dynamicApplied = new Dictionary<ushort, HashSet<int>>();
         static readonly HashSet<ushort> dynamicPending = new HashSet<ushort>();
@@ -27,8 +35,32 @@ namespace Hoi4.Scripts
         public static void AddDynamicModifier(ushort country, string name)
         {
             if (country == 0 || name == null) return;
-            if (!dynamicModifiers.TryGetValue(country, out var set)) dynamicModifiers[country] = set = new HashSet<string>();
-            if (set.Add(name)) ApplyDynamicModifiers(country);
+            if (!dynamicModifiers.TryGetValue(country, out var list)) dynamicModifiers[country] = list = new List<string>();
+            if (list.Contains(name)) return;
+            list.Add(name);
+            ApplyDynamicModifiers(country);
+        }
+
+        /// <summary>The country's dynamic modifiers, in the order it gained them.</summary>
+        public static IReadOnlyList<string> DynamicModifiers(ushort country) =>
+            dynamicModifiers.TryGetValue(country, out var list) ? list : (IReadOnlyList<string>)System.Array.Empty<string>();
+
+        /// <summary>How a dynamic modifier is shown: its name, description (bracketed code unfilled; null: none) and
+        /// picture under the data directory (null: it has no icon, so it isn't among the national spirits).</summary>
+        public static (string name, string desc, string picture) DynamicModifierShown(string modifier) =>
+            modifier != null && DynamicDefs().TryGetValue(modifier, out var d)
+                ? (d.Name ?? modifier, d.Desc, d.Picture != null ? $"gfx/interface/ideas/{d.Picture}.png" : null)
+                : (modifier, null, null);
+
+        /// <summary>A dynamic modifier's keys with the values they have for the country now (its variables read),
+        /// in the file's order: its tooltip's lines.</summary>
+        public static List<(string key, double value)> DynamicModifierValues(ushort country, string modifier)
+        {
+            var list = new List<(string, double)>();
+            if (modifier == null || !DynamicDefs().TryGetValue(modifier, out var d)) return list;
+            foreach (var (key, number, variable) in d.Values)
+                list.Add((key, variable != null ? CountryVariable(country, variable).ToDouble() : number));
+            return list;
         }
 
         /// <summary>
@@ -50,11 +82,11 @@ namespace Hoi4.Scripts
                 foreach (string name in names)
                 {
                     if (!defs.TryGetValue(name, out var def)) continue;
-                    keep.Add(def.index);
-                    var values = new List<KeyValuePair<string, FP>>(def.values.Count);
-                    foreach (var (key, number, variable) in def.values)
+                    keep.Add(def.Index);
+                    var values = new List<KeyValuePair<string, FP>>(def.Values.Count);
+                    foreach (var (key, number, variable) in def.Values)
                         values.Add(new KeyValuePair<string, FP>(key, variable != null ? CountryVariable(country, variable) : FP.FromDouble(number)));
-                    changed |= Hoi4Modifiers.SetSource(country, ModifierSource.SourceType.Custom, DynamicSourceBase + (uint)def.index, values);
+                    changed |= Hoi4Modifiers.SetSource(country, ModifierSource.SourceType.Custom, DynamicSourceBase + (uint)def.Index, values);
                 }
             foreach (int gone in applied)
                 if (!keep.Contains(gone))
@@ -77,13 +109,13 @@ namespace Hoi4.Scripts
         /// <summary>A country variable changed: its dynamic modifiers may read it.</summary>
         static void DynamicVariableChanged(ushort country)
         {
-            if (dynamicModifiers.TryGetValue(country, out var set) && set.Count > 0) ApplyDynamicModifiers(country);
+            if (dynamicModifiers.TryGetValue(country, out var list) && list.Count > 0) ApplyDynamicModifiers(country);
         }
 
-        static Dictionary<string, (int index, List<(string key, double number, string variable)> values)> DynamicDefs()
+        static Dictionary<string, DynamicDef> DynamicDefs()
         {
             if (dynamicDefs != null) return dynamicDefs;
-            dynamicDefs = new Dictionary<string, (int, List<(string, double, string)>)>();
+            dynamicDefs = new Dictionary<string, DynamicDef>();
             if (!Core.Modding.DataFileResolver.IsInitialized) return dynamicDefs;
             string path = Core.Modding.DataFileResolver.Resolve(DynamicFile);
             if (!System.IO.File.Exists(path))
@@ -95,13 +127,17 @@ namespace Hoi4.Scripts
             foreach (var p in Core.Loaders.Json5Loader.LoadJson5File(path).Properties())
             {
                 var values = new List<(string, double, string)>();
-                if (p.Value is Newtonsoft.Json.Linq.JObject o)
+                if (p.Value["modifiers"] is Newtonsoft.Json.Linq.JObject o)
                     foreach (var kv in o.Properties())
                     {
                         if (kv.Value.Type == Newtonsoft.Json.Linq.JTokenType.String) values.Add((kv.Name, 0, (string)kv.Value));
                         else values.Add((kv.Name, (double)kv.Value, null));
                     }
-                dynamicDefs[p.Name] = (index++, values);
+                dynamicDefs[p.Name] = new DynamicDef
+                {
+                    Index = index++, Values = values,
+                    Name = (string)p.Value["name"], Desc = (string)p.Value["desc"], Picture = (string)p.Value["picture"],
+                };
             }
             return dynamicDefs;
         }
@@ -127,7 +163,7 @@ namespace Hoi4.Scripts
             {
                 if (Silent) return;
                 ushort id = call.Self<CountryScope>().Id;
-                if (dynamicModifiers.TryGetValue(id, out var set) && set.Remove(ModifierName(ref call))) ApplyDynamicModifiers(id);
+                if (dynamicModifiers.TryGetValue(id, out var list) && list.Remove(ModifierName(ref call))) ApplyDynamicModifiers(id);
             });
         }
 
