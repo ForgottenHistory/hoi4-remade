@@ -46,6 +46,7 @@ namespace Hoi4.Modifiers
         static readonly string[] Keys = { ConsumerGoods, ConsumerGoodsFactor, ConstructionSpeed, ResearchSpeed,
                                           FactoryOutput, MaxEfficiency, StartEfficiency, EfficiencyGain, StabilityFactor,
                                           LineChange, PoliticalPowerGain, PoliticalPowerFactor,
+                                          Hoi4CommandPower.Gain, Hoi4CommandPower.GainMult, Hoi4CommandPower.Cap, Hoi4CommandPower.CapMult,
                                           // daily party popularity drift (Hoi4Politics)
                                           "democratic_drift", "communism_drift", "fascism_drift", "neutrality_drift",
                                           // diplomacy's tension thresholds and justification time (Hoi4Diplomacy)

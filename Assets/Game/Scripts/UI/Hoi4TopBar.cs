@@ -64,6 +64,8 @@ namespace Hoi4.UI
         int shownPower = int.MinValue;
         ushort shownCountry;
         long shownManpower = -1;
+        Label commandPower, armyXp, navyXp, airXp;
+        int shownCommandPower = -1, shownArmyXp = -1, shownNavyXp = -1, shownAirXp = -1;
         int lastLevel = -1;
         bool lastPaused;
         string lastDate;
@@ -139,6 +141,14 @@ namespace Hoi4.UI
             stability = bar.Q<Label>("stability");
             warSupport = bar.Q<Label>("war-support");
             manpower = bar.Q<Label>("manpower");
+            commandPower = bar.Q<Label>("command-power");
+            armyXp = bar.Q<Label>("army-xp");
+            navyXp = bar.Q<Label>("navy-xp");
+            airXp = bar.Q<Label>("air-xp");
+            global::Utils.Tooltips.Set(bar.Q("cp-box"), CommandPowerTooltip, live: true);
+            global::Utils.Tooltips.Set(bar.Q("army-xp-box"), () => ExperienceTooltip(Hoi4.Units.Hoi4Experience.Kind.Army, "ARMY"), live: true);
+            global::Utils.Tooltips.Set(bar.Q("navy-xp-box"), () => ExperienceTooltip(Hoi4.Units.Hoi4Experience.Kind.Navy, "NAVY"), live: true);
+            global::Utils.Tooltips.Set(bar.Q("air-xp-box"), () => ExperienceTooltip(Hoi4.Units.Hoi4Experience.Kind.Air, "AIR"), live: true);
             date = bar.Q<Label>("date");
             globe = bar.Q("threat-globe");
             glow = bar.Q("threat-glow");
@@ -243,6 +253,16 @@ namespace Hoi4.UI
                 if (ws != shownWarSupport) { shownWarSupport = ws; warSupport.text = $"{ws}%"; }
             }
 
+            // command power and the three experiences, whole numbers as HOI4 shows them
+            int cp = Hoi4.Modifiers.Hoi4CommandPower.Of(shownCountry).ToInt();
+            if (cp != shownCommandPower) { shownCommandPower = cp; commandPower.text = cp.ToString(); }
+            int ax = Hoi4.Units.Hoi4Experience.Of(shownCountry, Hoi4.Units.Hoi4Experience.Kind.Army).ToInt();
+            if (ax != shownArmyXp) { shownArmyXp = ax; armyXp.text = ax.ToString(); }
+            int nx = Hoi4.Units.Hoi4Experience.Of(shownCountry, Hoi4.Units.Hoi4Experience.Kind.Navy).ToInt();
+            if (nx != shownNavyXp) { shownNavyXp = nx; navyXp.text = nx.ToString(); }
+            int fx = Hoi4.Units.Hoi4Experience.Of(shownCountry, Hoi4.Units.Hoi4Experience.Kind.Air).ToInt();
+            if (fx != shownAirXp) { shownAirXp = fx; airXp.text = fx.ToString(); }
+
             UpdateTension();
 
             var t = time.GetCurrentGameTime();
@@ -320,6 +340,32 @@ namespace Hoi4.UI
         }
 
         // --- Speed ---------------------------------------------------------------------------
+
+        /// <summary>The command power box's tooltip, from HOI4's texts: the current amount, the cap, the day's gain
+        /// and its base, then what command power is for.</summary>
+        string CommandPowerTooltip()
+        {
+            ushort c = shownCountry;
+            var cp = Hoi4.Modifiers.Hoi4CommandPower.Of(c).ToDouble();
+            string text = "§H" + Hoi4Text.Get("COMMAND_POWER") + "§!\n"
+                + Hoi4Text.Format(Hoi4Text.Get("CURRENT_COMMAND_POWER_TOPBAR"), ("VALUE", cp)) + "\n"
+                + Hoi4Text.Format(Hoi4Text.Get("MAX_COMMAND_POWER_TEXT"), ("VALUE", Hoi4.Modifiers.Hoi4CommandPower.MaxOf(c).ToDouble())) + "\n"
+                + Hoi4Text.Format(Hoi4Text.Get("COMMAND_POWER_GAIN"), ("VALUE", Hoi4.Modifiers.Hoi4CommandPower.DailyGain(c).ToDouble())) + "\n"
+                + "    - " + Hoi4Text.Format(Hoi4Text.Get("COMMAND_POWER_BASE"), ("VALUE", Hoi4.Modifiers.Hoi4CommandPower.BaseGain.ToDouble())) + "\n\n"
+                + Hoi4Text.Get("COMMAND_POWER_DESC");
+            return text.Replace("\\n", "\n");
+        }
+
+        /// <summary>An experience box's tooltip (KEY: ARMY, NAVY, AIR): the amount, its cap, what earns it.</summary>
+        string ExperienceTooltip(Hoi4.Units.Hoi4Experience.Kind kind, string key)
+        {
+            var xp = Hoi4.Units.Hoi4Experience.Of(shownCountry, kind).ToDouble();
+            string text = "§H" + Hoi4Text.Get(key + "_EXPERIENCE") + "§!\n"
+                + Hoi4Text.Format(Hoi4Text.Get("CURRENT_EXPERIENCE_TOPBAR"), ("VALUE", xp))
+                + Hoi4Text.Format(Hoi4Text.Get("MAX_EXPERIENCE_TEXT"), ("VAL", Hoi4.Units.Hoi4Experience.Max.ToDouble())) + "\n\n"
+                + Hoi4Text.Get(key + "_EXPERIENCE_DESC");
+            return text.Replace("\\n", "\n");
+        }
 
         /// <summary>Highest speed step at or below the current game speed (0..4).</summary>
         int CurrentLevel()

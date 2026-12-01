@@ -22,6 +22,7 @@ neither. In play, the newest GER recording's `script` / `missing` notes are the 
 | 2026-11-30 (phase 1: variables, scripted effects and triggers, tooltip-only calls; the audit now also counts the gaps inside scripted effects) | 162 / 439 (37%) | 89 | 243 |
 | 2026-12-01 (claims, cores, transfer_state, the cheap triggers, quiet add_ai_strategy; translator: else_if chains, ELSE_IF) | 252 / 439 (57%) | 39 | 165 |
 | 2026-12-01 (characters: the engine's CharacterSystem, leaders, advisors, traits, roles, character flags) | 275 / 439 (63%) | 26 | 148 |
+| 2026-12-01 (promote_leader, templates and units, tank designs from script, command power) | 286 / 439 (65%) | 26 | 136 |
 
 ## Plan
 
@@ -83,7 +84,9 @@ The order follows what unblocks the most focuses: the shared machinery first, th
 - [ ] Triggers: `strength_ratio`, `ic_ratio`,
       `state_is_fully_controlled_by_root_or_subject` (and the faction member one), the original-tag iterators
       (`any_country_with_original_tag`, `original_tag_to_check`, `any_country_with_original_tag_of`).
-- [ ] Effects: `add_manpower`, `add_command_power`, `add_to_tech_sharing_group`, `add_faction_goal`.
+- [x] Command power (`Hoi4CommandPower`: HOI4's daily gain and cap with their modifiers; promotions cost 40):
+      `add_command_power`, the `command_power` trigger.
+- [ ] Effects: `add_manpower`, `add_to_tech_sharing_group`, `add_faction_goal`.
 
 ### 3. Characters
 - [x] A character system: the engine's `CharacterSystem` (Archon `Docs/Engine/character-system.md`) with HOI4's
@@ -103,7 +106,13 @@ The order follows what unblocks the most focuses: the shared machinery first, th
       portrait and traits from the character.
 
 ### 4. Military content
-- [ ] `create_unit`, `division_template`, `create_equipment_variant`, `add_equipment_production`.
+- [x] `division_template` (a template from script), `has_template`, `create_unit` (ready divisions, equipment and
+      experience shares), `delete_unit_template_and_units`, `create_equipment_variant` (tank designs:
+      `Hoi4TankDesigns.CreateNamed`; planes and ships wait for the air and navy). Not yet: a template's lock,
+      division cap, names group.
+- [ ] Doctrines: `add_doctrine_cost_reduction`, `add_mastery_bonus`, `add_mastery` (a doctrine system first,
+      prototyped).
+- [ ] `add_equipment_production`.
 - [ ] Special projects (`is_special_project_completed`): false until the system exists, but say so in the tooltip.
 
 ### 5. Checking it plays

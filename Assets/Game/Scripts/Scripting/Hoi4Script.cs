@@ -261,6 +261,7 @@ end
             DiplomacyBindings(countryType);
             DynamicModifierBindings(countryType);
             CharacterBindings(countryType, characterType);
+            UnitBindings(countryType, stateType);
             StateBindings(stateType);
             variables.Clear(); tempVariables.Clear();
             VariableBindings(countryType);

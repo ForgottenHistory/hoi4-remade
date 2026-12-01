@@ -24,6 +24,20 @@
         <ui:VisualElement class="spr tb-man-icon" picking-mode="Ignore" />
         <ui:Label name="manpower" class="tb-label center tb-man" picking-mode="Ignore" />
 
+        <!-- command power and army / navy / air experience: boxes with tooltips -->
+        <ui:VisualElement name="cp-box" class="spr tb-box tb-cp-box" picking-mode="Position" />
+        <ui:VisualElement class="spr tb-cp-icon" picking-mode="Ignore" />
+        <ui:Label name="command-power" class="tb-label tb-cp" picking-mode="Ignore" />
+        <ui:VisualElement name="army-xp-box" class="spr tb-box tb-army-xp-box" picking-mode="Position" />
+        <ui:VisualElement class="spr tb-army-xp-icon" picking-mode="Ignore" />
+        <ui:Label name="army-xp" class="tb-label tb-army-xp" picking-mode="Ignore" />
+        <ui:VisualElement name="navy-xp-box" class="spr tb-box tb-navy-xp-box" picking-mode="Position" />
+        <ui:VisualElement class="spr tb-navy-xp-icon" picking-mode="Ignore" />
+        <ui:Label name="navy-xp" class="tb-label tb-navy-xp" picking-mode="Ignore" />
+        <ui:VisualElement name="air-xp-box" class="spr tb-box tb-air-xp-box" picking-mode="Position" />
+        <ui:VisualElement class="spr tb-air-xp-icon" picking-mode="Ignore" />
+        <ui:Label name="air-xp" class="tb-label tb-air-xp" picking-mode="Ignore" />
+
         <ui:VisualElement name="pill" class="spr hoi4-button tb-pill" picking-mode="Position" />
         <ui:VisualElement name="speed-down" class="spr hoi4-button tb-speed-down" picking-mode="Position" />
         <ui:VisualElement name="speed-up" class="spr hoi4-button tb-speed-up" picking-mode="Position" />

@@ -75,6 +75,8 @@
 /* traits_btn (318, 56) and promote_btn (414, 56): GFX_leader_selection_button 90 x 31 */
 .cp-details { left: 318px; top: 56px; width: 90px; height: 31px; }
 .cp-promote { left: 414px; top: 56px; width: 90px; height: 31px; }
+.cp-promote.disabled { -unity-background-image-tint-color: rgb(140, 140, 140); }
+.cp-promote.disabled .cp-button-text { color: rgb(150, 150, 150); }
 .cp-button-text { left: 0; top: 0; width: 100%; height: 100%; font-size: 16px; -unity-font-style: bold; -unity-text-align: middle-center; color: var(--hoi4-text); }
 
 /* bottom: show_divisional_commanders_button (261 x 34) and no_leader_button (221 x 36), centred in the background's bottom band (y 553 to 595) */

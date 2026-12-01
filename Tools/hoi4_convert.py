@@ -3449,6 +3449,9 @@ TOPBAR_KEEP = [
     "button_speedstep1", "button_speedstep2", "button_speedstep3", "button_speedstep4", "button_speedstep5",
     "DateText", "menu_button", "help_button", "threat_button", "threat_value",
     "production_button", "production_button_glow", "construction_button", "deployment_button", "technology_button",
+    # command power and army / navy / air experience, each in a box of GFX_tiled_generic_bg_1 (tiled_generic_bg_1.png)
+    "command_power_icon", "command_power_value", "experience_icon", "experience_value",
+    "navy_experience_icon", "navy_experience_value", "air_experience_icon", "air_experience_value",
 ]
 # Sprite overrides: the extended background has room for DLC menu buttons we don't show
 TOPBAR_SPRITE = {"background": "GFX_topbar_background"}
@@ -3517,6 +3520,20 @@ def convert_topbar(hoi4: Path, out: Path, tag_ideology):
                     names.append(fn)
                 e.update(image=names[0], frames=names, w=frames[0].width, h=frames[0].height)
         elements.append(e)
+
+    # The boxes of command power and the experiences: their containers' rectangles (cp, land, navy, air) and the
+    # 9-sliced background they tile (GFX_tiled_generic_bg_1, border 14)
+    tile = gui.sprite_frames(hoi4, sprites, "GFX_tiled_generic_bg_1")
+    if tile:
+        tile[0].save(dst / "tiled_generic_bg_1.png")
+    for box in ("cp", "land", "navy", "air"):
+        if box in a:
+            _, x, y, block = a[box]
+            size = gui.kv(block, "size") or []
+            w = float(gui.kv(size, "width") or 0) if isinstance(size, list) else 0.0
+            h = float(gui.kv(size, "height") or 0) if isinstance(size, list) else 0.0
+            elements.append({"name": box, "edge": "left", "x": round(x, 1), "y": round(y, 1), "kind": "box",
+                             "image": "tiled_generic_bg_1.png", "slice": 14, "w": w, "h": h})
 
     # Paused date pill: frame 1 of GFX_date_pause_button (striped, pause symbol)
     paused = gui.sprite_frames(hoi4, sprites, "GFX_date_pause_button")
@@ -4338,13 +4355,19 @@ HOI4_TEXT_KEYS = (
     "EFFECT_ADD_COUNTRY_LEADER_TRAIT", "EFFECT_REMOVE_COUNTRY_LEADER_TRAIT", "EFFECT_ADD_TRAIT", "EFFECT_REMOVE_TRAIT",
     "EFFECT_SWAP_RULER_TRAITS_REPLACE", "EFFECT_ASSIGN_ADVISOR", "EFFECT_DEACTIVATE_ADVISOR", "EFFECT_ADD_ADVISOR_ROLE",
     "EFFECT_ADD_ADVISOR_ROLE_APPOINT", "EFFECT_REMOVE_ADVISOR_ROLE", "EFFECT_SET_LEADER_NATIONALITY", "EFFECT_PROMOTE_LEADER",
+    "EFFECT_CREATE_UNIT", "EFFECT_CREATE_UNIT_LOCATION", "EFFECT_CREATE_UNIT_WITH_COUNT", "EFFECT_CREATE_UNIT_LOCATION_WITH_COUNT",
+    "EFFECT_DELETE_UNIT_TEMPLATE_AND_UNITS", "EFFECT_DISBAND_UNIT_TEMPLATE_AND_UNITS", "EFFECT_ADD_COMMAND_POWER", "COMMAND_POWER",
     "START_FOCUS", "FOCUS_REWARD", "FOCUS_MESSAGE_UNLOCKED_TITLE", "BUTTON_DETAILS", "BUTTON_OK",
     "CLICK_TO_ASSIGN", "rank3", "rank4", "ARMY_GROUP_NAME_GENERIC",
     "ARMY_LIST_CLICK_SELECT_DIVISION", "ARMY_LIST_RIGHT_CLICK_PAN", "ARMY_LIST_DOUBLE_CLICK_TEMPLATE",
     "ARMY_LIST_SHIFT_CLICK_RANGE", "ARMY_LIST_CTRL_CLICK_TOGGLE",
     "ASSIGN_LEADER_TITLE", "SHOW_ACTIVE", "UNIT_LEADER_NAME_SORT", "UNIT_LEADER_CAPACITY_SORT", "UNIT_LEADER_SEARCH",
     "UNIT_LEADER_NEW_LEADER_DIVC", "UNASSIGN", "UNIT_LEADER_TRAITS", "UNIT_LEADER_PROMOTE",
-    "UNIT_LEADER_PROMOTE_POPUP_TITLE", "UNIT_LEADER_PROMOTE_POPUP_DESC", "EFFECT_ADD_UNIT_LEADER_TRAIT_WITH_DURATION",
+    "UNIT_LEADER_PROMOTE_POPUP_TITLE", "UNIT_LEADER_PROMOTE_POPUP_DESC", "UNIT_LEADER_PROMOTE_POPUP_DESC_COST",
+    "UNIT_LEADER_PROMOTE_WITH_COST", "UNIT_LEADER_PROMOTE_NEED_CP", "UNIT_LEADER_PROMOTE_BLOCKED",
+    "COMMAND_POWER_DESC", "CURRENT_COMMAND_POWER_TOPBAR", "MAX_COMMAND_POWER_TEXT", "COMMAND_POWER_GAIN", "COMMAND_POWER_BASE",
+    "ARMY_EXPERIENCE", "NAVY_EXPERIENCE", "AIR_EXPERIENCE", "ARMY_EXPERIENCE_DESC", "NAVY_EXPERIENCE_DESC", "AIR_EXPERIENCE_DESC",
+    "CURRENT_EXPERIENCE_TOPBAR", "MAX_EXPERIENCE_TEXT", "EFFECT_ADD_UNIT_LEADER_TRAIT_WITH_DURATION",
     "recently_promoted", "FOCUS_MESSAGE_UNLOCKED_TITLE", "BUTTON_DETAILS", "BUTTON_OK", "FOCUS_STATUS_COST", "FOCUS_STATUS_IN_PROGRESS", "FOCUS_STATUS_COMPLETED",
     "FOCUS_NO_PREREQ", "FOCUS_SINGLE_PREREQ", "FOCUS_SINGLE_PREREQ_HAS", "FOCUS_AND_PREREQ_HEADER", "FOCUS_AND_PREREQ",
     "FOCUS_AND_PREREQ_HAS", "FOCUS_SINGLE_OR_PREREQ_HEADER", "FOCUS_SINGLE_OR_PREREQ", "FOCUS_SINGLE_OR_PREREQ_HAS",

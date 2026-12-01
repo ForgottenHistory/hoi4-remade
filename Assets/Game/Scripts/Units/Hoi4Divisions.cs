@@ -342,7 +342,7 @@ namespace Hoi4.Units
         public void SaveTemplate(GameState gameState, ushort country, string original, Hoi4TemplateDesign design)
         {
             string tag = gameState.Countries.GetCountryTag(country);
-            var templates = templatesByTag[tag];
+            if (!templatesByTag.TryGetValue(tag, out var templates)) templatesByTag[tag] = templates = new JObject(); // no 1936 army
             string name = design.Name.Trim();
             var regiments = design.RegimentTypes();
             var support = design.SupportTypes();
@@ -469,6 +469,22 @@ namespace Hoi4.Units
             var division = Build(0, tag, d, template, tj, subUnitData);
             division.Strength = FP.Zero;
             return division;
+        }
+
+        /// <summary>A ready division of the template (HOI4's create_unit): full manpower, the share of its equipment
+        /// (start_equipment_factor, free, of the country's newest versions) and experience given, not yet on the map
+        /// (Deploy it).</summary>
+        public Hoi4Division NewDivision(string tag, string template, FP equipment, FP experience)
+        {
+            if (!HasTemplate(tag, template) || subUnitData == null) return null;
+            var tj = (JObject)templatesByTag[tag][template];
+            string key = tag + "/" + template;
+            int n = nextNumber.TryGetValue(key, out int v) ? v : ((int?)tj["next_number"] ?? 1);
+            nextNumber[key] = n + 1;
+            string format = (string)tj["name_format"];
+            string name = string.IsNullOrEmpty(format) ? $"{template} {n}" : FormatName(format, n);
+            var d = new JObject { ["name"] = name, ["equipment"] = equipment.ToDouble(), ["experience"] = experience.ToDouble() };
+            return Build(0, tag, d, template, tj, subUnitData);
         }
 
         /// <summary>HOI4 name formats: %d / %s the number, %dth an English ordinal (Tools/hoi4_convert.py format_division_name).</summary>

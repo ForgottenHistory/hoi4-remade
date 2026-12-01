@@ -39,6 +39,23 @@
 .tb-man-icon { --sprite: "gfx/interface/topbar/manpower_icon.png"; left: 317px; top: 2px; width: 27px; height: 27px; }
 .tb-man { left: 348px; top: 7px; width: 57px; }
 
+/* command power and army / navy / air experience (topbar.gui containers cp, land, navy, air): a box of
+   GFX_tiled_generic_bg_1 (9-sliced, border 14), the icon, the value; positions as resolved by the converter */
+.tb-box { --sprite: "gfx/interface/topbar/tiled_generic_bg_1.png"; top: 4px; height: 28px;
+          -unity-slice-left: 14; -unity-slice-right: 14; -unity-slice-top: 14; -unity-slice-bottom: 14; }
+.tb-cp-box { left: 728px; width: 62px; }
+.tb-cp-icon { --sprite: "gfx/interface/topbar/command_power_icon.png"; left: 733px; top: 7px; width: 24px; height: 22px; }
+.tb-cp { left: 758px; top: 8px; width: 30px; }
+.tb-army-xp-box { left: 792px; width: 56px; }
+.tb-army-xp-icon { --sprite: "gfx/interface/topbar/experience_icon.png"; left: 797px; top: 11px; width: 14px; height: 14px; }
+.tb-army-xp { left: 815px; top: 8px; width: 30px; }
+.tb-navy-xp-box { left: 850px; width: 56px; }
+.tb-navy-xp-icon { --sprite: "gfx/interface/topbar/navy_experience_icon.png"; left: 855px; top: 11px; width: 14px; height: 14px; }
+.tb-navy-xp { left: 873px; top: 8px; width: 30px; }
+.tb-air-xp-box { left: 908px; width: 56px; }
+.tb-air-xp-icon { --sprite: "gfx/interface/topbar/air_experience_icon.png"; left: 913px; top: 11px; width: 14px; height: 14px; }
+.tb-air-xp { left: 931px; top: 8px; width: 30px; }
+
 /* date pill: the label sits on it, right of its play/pause symbol */
 .tb-pill { --sprite: "gfx/interface/topbar/pause_button_date.png"; right: 120px; top: 6px; width: 206px; height: 28px; }
 .tb-pill.paused { --sprite: "gfx/interface/topbar/pause_button_date_paused.png"; }

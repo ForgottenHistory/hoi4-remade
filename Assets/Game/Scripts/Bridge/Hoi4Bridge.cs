@@ -196,6 +196,9 @@ namespace Hoi4.Bridge
             sb.Append(Tag(c)).Append(" ").Append(Hoi4Politics.CountryName(c)).Append('\n');
             sb.Append("ruling party: ").Append(Hoi4Politics.Ruling(c)).Append('\n');
             sb.Append("political power: ").Append(Hoi4PoliticalPower.Of(c).ToDouble().ToString("0.##", CultureInfo.InvariantCulture)).Append('\n');
+            sb.Append("command power: ").Append(Hoi4CommandPower.Of(c).ToDouble().ToString("0.##", CultureInfo.InvariantCulture))
+              .Append(" / ").Append(Hoi4CommandPower.MaxOf(c).ToDouble().ToString("0.##", CultureInfo.InvariantCulture))
+              .Append(" (+").Append(Hoi4CommandPower.DailyGain(c).ToDouble().ToString("0.###", CultureInfo.InvariantCulture)).Append(" a day)\n");
             var ideas = new List<string>(Hoi4Modifiers.Ideas(c));
             sb.Append("ideas: ").Append(ideas.Count == 0 ? "-" : string.Join(", ", ideas)).Append('\n');
             var focus = Hoi4Focus.Instance;

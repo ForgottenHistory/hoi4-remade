@@ -260,6 +260,7 @@ namespace Hoi4.Units
                 if (research != null && research.IsReady)
                 {
                     Hoi4.Modifiers.Hoi4PoliticalPower.SimulateDay(research.Countries); // the day's political power
+                    Hoi4.Modifiers.Hoi4CommandPower.SimulateDay(research.Countries);   // and command power
                     Hoi4.Modifiers.Hoi4Politics.Initialize(gs);
                     Hoi4.Modifiers.Hoi4Politics.SimulateDay(research.Countries); // party popularity drift
                 }

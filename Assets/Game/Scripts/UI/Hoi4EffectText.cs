@@ -301,6 +301,18 @@ namespace Hoi4.UI
                 case "remove_advisor_role":
                     return TrimBreak(Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_ADVISOR_ROLE"),
                         ("NAME", Hoi4Script.CharacterName((string)a[0])), ("TYPE", Hoi4Characters.SlotName((string)a[1]))));
+                case "add_command_power":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_COMMAND_POWER"), ("VAL", Num(a[0])));
+                case "create_unit":
+                {
+                    int count = (int)a[1], state = (int)a[2];
+                    string key = "EFFECT_CREATE_UNIT" + (state > 0 ? "_LOCATION" : "") + (count > 1 ? "_WITH_COUNT" : "");
+                    return TrimBreak(Hoi4Text.Format(Hoi4Text.Get(key), ("OWNER", CountryName((ushort)(int)a[0])), ("COUNT", count),
+                        ("STATE", state > 0 ? Hoi4StatePresenter.StateName(state) : "")));
+                }
+                case "delete_unit_template_and_units":
+                    return Hoi4Text.Format(Hoi4Text.Get((bool)a[1] ? "EFFECT_DISBAND_UNIT_TEMPLATE_AND_UNITS" : "EFFECT_DELETE_UNIT_TEMPLATE_AND_UNITS"),
+                        ("NAME", (string)a[0]));
                 case "promote_leader":
                     return Hoi4Text.Yellow(Hoi4Script.CharacterName((string)a[0])) + ": " + Hoi4Text.Get("EFFECT_PROMOTE_LEADER");
                 case "set_nationality":

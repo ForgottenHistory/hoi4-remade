@@ -895,6 +895,26 @@ namespace Hoi4.Production
             Create(gameState, country, archetype, $"designer, {cost} army xp", design, name ?? Hoi4EquipmentCatalog.Name(b.Owner, baseEquipment), true);
         }
 
+        /// <summary>A design a script gives the country (HOI4's create_equipment_variant: Germany's Sturmpanzer,
+        /// Nashorn), named: modules in the chassis' slot order, free, the old design staying current as with the
+        /// designer's. Nothing checks research (HOI4's effect doesn't either). False for a type that is no tank chassis.</summary>
+        public static bool CreateNamed(GameState gameState, ushort country, string name, string type,
+                                       IEnumerable<(string slot, string module)> moduleList, IEnumerable<(string upgrade, int level)> upgradeList)
+        {
+            EnsureLoaded();
+            if (country == 0 || !IsKnownType(type) || Hoi4Production.Instance == null) return false;
+            var d = new Design { Type = type };
+            var given = new Dictionary<string, string>();
+            foreach (var (slot, module) in moduleList) if (slot != null && modules.ContainsKey(module ?? "")) given[slot] = module;
+            foreach (var (slot, _, _, _) in SlotsOf(type))
+                if (given.TryGetValue(slot, out string m)) d.Modules.Add((slot, m));
+            foreach (var (u, level) in upgradeList) if (u != null && level > 0) d.Upgrades.Add((u, level));
+            int archetype = System.Array.IndexOf(Hoi4.Units.Hoi4Divisions.Archetypes, types[type].Archetype);
+            if (archetype < 0) return false;
+            Create(gameState, country, archetype, "script", d, string.IsNullOrWhiteSpace(name) ? null : name.Trim(), keepOld: true);
+            return true;
+        }
+
         /// <summary>Make the design the country's current one of the archetype (CreateTankDesignCommand): a catalogue
         /// entry "TAG:Light Tank II 3" (the fixed design of its chassis names it and gives its picture) for new
         /// lines; the production AI switches its lines to it. A design of the player's designer has its own name

@@ -268,8 +268,8 @@ namespace Hoi4.Units
         }
     }
 
-    /// <summary>Promote a general to field marshal (the commander picker's Promote). HOI4 charges 40 command power
-    /// (PROMOTE_LEADER_CP_COST); there is no command power yet.</summary>
+    /// <summary>Promote a general to field marshal (the commander picker's Promote), for 40 command power
+    /// (PROMOTE_LEADER_CP_COST, Hoi4CommandPower).</summary>
     public sealed class PromoteCommanderCommand : BaseCommand
     {
         public ushort CountryId;
@@ -278,10 +278,15 @@ namespace Hoi4.Units
         public override bool Validate(GameState gameState)
         {
             var c = Hoi4Commanders.Get(CountryId, CommanderId);
-            return c != null && Hoi4Armies.Instance != null && !Hoi4Armies.Instance.IsFieldMarshal(CountryId, c);
+            return c != null && Hoi4Armies.Instance != null && !Hoi4Armies.Instance.IsFieldMarshal(CountryId, c)
+                   && Hoi4.Modifiers.Hoi4CommandPower.CanSpend(CountryId, Hoi4.Modifiers.Hoi4CommandPower.PromoteCost);
         }
 
-        public override void Execute(GameState gameState) => Hoi4Armies.Instance.Promote(CountryId, CommanderId, gameState.Time.CurrentTick);
+        public override void Execute(GameState gameState)
+        {
+            if (!Hoi4.Modifiers.Hoi4CommandPower.Spend(CountryId, Hoi4.Modifiers.Hoi4CommandPower.PromoteCost)) return;
+            Hoi4Armies.Instance.Promote(CountryId, CommanderId, gameState.Time.CurrentTick);
+        }
         public override void Undo(GameState gameState) { }
         public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(CommanderId ?? ""); }
         public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); CommanderId = r.ReadString(); }

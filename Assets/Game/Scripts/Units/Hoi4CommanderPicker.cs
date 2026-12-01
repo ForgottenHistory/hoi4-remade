@@ -262,12 +262,25 @@ namespace Hoi4.Units
             Text(details, "cp-button-text", Hoi4Text.Get("UNIT_LEADER_TRAITS"));
             if (!marshal)
             {
+                // HOI4: the button says Promote, its tooltip the cost ("Promote 40.00"); without the command power
+                // it is greyed out and the tooltip says so instead: "Unable to promote.", a rule, "Need 39.71 more CP."
+                var cp = Hoi4.Modifiers.Hoi4CommandPower.Of(owner);
+                var cost = Hoi4.Modifiers.Hoi4CommandPower.PromoteCost;
+                bool afford = cp >= cost;
                 var promote = Part(e, "cp-promote hoi4-button", Dir + "button_0.png", pick: true);
                 Text(promote, "cp-button-text", Hoi4Text.Get("UNIT_LEADER_PROMOTE"));
+                if (afford)
+                    promote.tooltip = Hoi4Text.Format(Hoi4Text.Get("UNIT_LEADER_PROMOTE_WITH_COST"), ("CP", cost.ToDouble()));
+                else
+                {
+                    promote.AddToClassList("disabled");
+                    promote.tooltip = Hoi4Text.Get("UNIT_LEADER_PROMOTE_BLOCKED") + "\n--------------\n"
+                        + Hoi4Text.Format(Hoi4Text.Get("UNIT_LEADER_PROMOTE_NEED_CP"), ("CP", (cost - cp).ToDouble()));
+                }
                 promote.RegisterCallback<ClickEvent>(evt =>
                 {
                     evt.StopPropagation();
-                    AskPromote(owner, c);
+                    if (afford) AskPromote(owner, c);
                 });
             }
             if (!unavailable)
@@ -279,8 +292,7 @@ namespace Hoi4.Units
         }
 
         /// <summary>HOI4's Promote Leader popup (unit_l_english UNIT_LEADER_PROMOTE_POPUP_*): the skill level lost
-        /// for a while, Recently Promoted for 100 days. Its cost line (40 command power) is left out: there is no
-        /// command power yet, so promoting costs nothing.</summary>
+        /// for a while, Recently Promoted for 100 days, and its cost (40 command power).</summary>
         static void AskPromote(ushort owner, Hoi4Commander c)
         {
             var dialog = Hoi4ConfirmDialog.Instance;
@@ -292,7 +304,9 @@ namespace Hoi4.Units
                 .Replace("$TRAITNAME|H$", "§Y" + Hoi4Text.Get("recently_promoted") + "§!")
                 .Replace("$NUMDAYS|H$", "§Y" + Hoi4Armies.RecentlyPromotedDays + "§!")
                 .Replace("$TRAITMODIFIER$", "").Replace("\\n", "").Replace("\n", "").Trim());
-            dialog.Show(Hoi4Text.Get("UNIT_LEADER_PROMOTE_POPUP_TITLE"), $"<align=center>{desc}\n\n{gains}</align>", run);
+            string cost = Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("UNIT_LEADER_PROMOTE_POPUP_DESC_COST"),
+                ("CP", Hoi4.Modifiers.Hoi4CommandPower.PromoteCost.ToDouble())));
+            dialog.Show(Hoi4Text.Get("UNIT_LEADER_PROMOTE_POPUP_TITLE"), $"<align=center>{desc}\n\n{cost}\n\n{gains}</align>", run);
         }
 
         static void Stat(VisualElement e, string stat, float ix, float iy, float tx, int value, bool grey)
