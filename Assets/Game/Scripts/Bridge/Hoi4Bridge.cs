@@ -67,6 +67,7 @@ namespace Hoi4.Bridge
             });
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
             DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category", State);
+            DebugBridge.Register("supply", "PROVINCE: its controller's hub supply (each source, its flow, hub province and owner), state supply, the divisions there and their ratio", Supply);
             DebugBridge.Register("modifier", "[@TAG] KEY: a modifier's total for the country (Hoi4Modifiers: every idea, technology, dynamic modifier...)", r =>
             {
                 ushort c = Who(r, out string[] w);
@@ -303,6 +304,22 @@ namespace Hoi4.Bridge
             }
             sb.Append(Hoi4Script.ScriptStateText(c));
             r.Reply(sb.ToString());
+        }
+
+        static void Supply(DebugBridge.Request r)
+        {
+            if (r.Words.Length == 0 || !ushort.TryParse(r.Words[0], out ushort p)) { r.Fail("supply PROVINCE"); return; }
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            var sb = new StringBuilder();
+            sb.AppendLine($"{p} controller {Tag(Hoi4.Units.Hoi4Occupation.ControllerOf(gs, p))}, state {Hoi4Regions.State(p)}");
+            sb.AppendLine($"hub supply {Hoi4.Supply.Hoi4Supply.HubSupplyClear(p).ToFloat():0.00} (after weather {Hoi4.Supply.Hoi4Supply.HubSupply(p).ToFloat():0.00})");
+            for (int k = 0; Hoi4.Supply.Hoi4Supply.TryGetSource(p, k, out ushort src, out FP flow); k++)
+                sb.AppendLine($"  source {src} ({Tag(gs.Provinces.GetProvinceController(src))}, state {Hoi4Regions.State(src)}): {flow.ToFloat():0.00}");
+            sb.AppendLine($"state supply {Hoi4.Supply.Hoi4Supply.StateSupply(gs, p).ToFloat():0.00}");
+            var units = gs.Units;
+            foreach (ushort id in units.GetUnitsInProvince(p))
+                sb.AppendLine($"  division {id} {Tag(units.GetUnit(id).countryID)}: ratio {Hoi4.Supply.Hoi4Supply.Ratio(id).ToFloat():0.00}, target {Hoi4.Supply.Hoi4Supply.TargetRatio(id).ToFloat():0.00}");
+            r.Reply(sb.ToString().TrimEnd());
         }
 
         static void State(DebugBridge.Request r)

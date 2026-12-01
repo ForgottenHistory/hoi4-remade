@@ -23,7 +23,7 @@ namespace Hoi4.Supply
     ///               base 3.3, at its rail bottleneck, none when it is supplied by sea)
     ///     step d  = (STARTING (0.5; naval base 0.84) + ADDED (capital 1.2, hub 0.7, naval base 1.1) * falloff(d)
     ///               + terrain penalty of the province entered) * (1 - 0.3 * infrastructure of the state left / 5)
-    ///               + 0.2 over a river
+    ///               + 0.2 over a river, all of it x 1.2 (PenaltyFit: fitted to HOI4's Ruhr and Ethiopian tooltips)
     /// A province with both a supply hub and a naval base spreads as a hub.
     ///     falloff = the defines' logistics curve: max(0.25, 0.9 / (1 + e^(-1.3 (d - 2.3)))), a table below
     /// It stops once below SUPPLY_FLOW_REDUCTION_THRESHOLD (0.1). A province's hub supply is the sum of its three
@@ -62,6 +62,11 @@ namespace Hoi4.Supply
         static readonly FP BonusPerRailLevel = FP.FromFraction(34, 100);  // NODE_FLOW_BONUS_PER_RAIL_LEVEL
         static readonly FP InfraReduction = FP.FromFraction(3, 10);       // SUPPLY_FLOW_DROP_REDUCTION_AT_MAX_INFRA
         static readonly FP RiverPenalty = FP.FromFraction(2, 10);         // SUPPLY_FLOW_PENALTY_CROSSING_RIVERS
+        // Ours, fitted: every step's loss is about a fifth more than our reading of the defines gives. The Ruhr
+        // tooltips (supply_flow.py) only matched with steps 1.1-1.2x dearer, then put down to light rain; a dry
+        // Ethiopia needs the same: from the Asmara hub HOI4 fully supplied Italians at Aksum and Macalle (1 and 2
+        // steps) but gave Wello (3 steps) 0.00 from hubs, where 1.0x gave 0.51 and 1.2x gives none.
+        static readonly FP PenaltyFit = FP.FromFraction(12, 10);
         static readonly FP Threshold = FP.FromFraction(1, 10);            // SUPPLY_FLOW_REDUCTION_THRESHOLD
         static readonly FP InfraToSupply = FP.FromFraction(3, 10);        // INFRA_TO_SUPPLY
         static readonly FP PerMillionPeople = FP.FromFraction(18, 100);   // AVAILABLE_MANPOWER_STATE_SUPPLY
@@ -434,6 +439,7 @@ namespace Hoi4.Supply
                     if (v >= ctrl.Length || ctrl[v] != country || settled[v] == currentStamp) continue;
                     FP pen = (stepBase + Hoi4CombatTerrain.SupplyFlowPenalty(gameState, v)) * keep;
                     if (Hoi4CombatTerrain.River(gameState, u, v) > 0) pen += RiverPenalty;
+                    pen *= PenaltyFit;
                     FP nf = FP.FromRaw(flowRaw) - pen;
                     if (nf < Threshold) continue;
                     if (stamp[v] != currentStamp || nf.RawValue > best[v]

@@ -261,6 +261,9 @@ namespace Hoi4.Units
                 Core.Recording.SessionRecorder.Note("player", "order_refused", country, 0, 0, target, $"{ordered.Count} selected: the target is attacking us");
                 return 0;
             }
+            // Shift: queue the order after the division's current march (HOI4: shift-right-click adds a waypoint,
+            // so the player draws his own path); a division standing still just goes
+            bool queue = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             var paths = new Dictionary<ushort, List<ushort>>(); // per start province
             var railPaths = new Dictionary<ushort, List<ushort>>(); // the same by rail (strategic redeployment)
             int issued = 0, noPath = 0;
@@ -274,7 +277,7 @@ namespace Hoi4.Units
                 if (Hoi4Training.IsTraining(id)) continue; // a division on exercise cannot move (HOI4)
                 if (Hoi4Combat.IsRetreating(id)) continue;  // a forced retreat can't be re-ordered or stopped (HOI4)
                 own.Add(id);
-                if (unit.provinceID == target) stay.Add(id);
+                if (unit.provinceID == target && !(queue && gameState.Units.MovementQueue.IsUnitMoving(id))) stay.Add(id);
             }
             if (own.Count > 0 && Hoi4BattlePlans.Instance != null)
                 gameState.TryExecuteCommand(new ReleaseFromPlanCommand { CountryId = country, UnitIds = own }, out _);
@@ -283,21 +286,32 @@ namespace Hoi4.Units
             foreach (ushort id in own)
             {
                 var unit = gameState.Units.GetUnit(id);
-                if (unit.provinceID == target) continue;
                 bool rail = Hoi4Redeployment.IsFlagged(id); // strategic redeployment (B): by rail
-                var pathKey = (ushort)unit.provinceID;
+                var movement = gameState.Units.MovementQueue;
+                // Queued: the new leg starts where the current march ends (not by rail: a redeployment is one trip)
+                ushort start = queue && !rail && movement.IsUnitMoving(id) ? movement.GetFinalDestination(id) : unit.provinceID;
+                if (start == 0) start = unit.provinceID;
+                if (start == target) continue;
                 var cache = rail ? railPaths : paths;
-                if (!cache.TryGetValue(pathKey, out var path))
-                    cache[pathKey] = path = rail
-                        ? gameState.Pathfinding.FindPathWithOptions(unit.provinceID, target, Hoi4Redeployment.Options(country, true)).Path
-                        : gameState.Pathfinding.FindPath(unit.provinceID, target, country);
+                if (!cache.TryGetValue(start, out var path))
+                    cache[start] = path = rail
+                        ? gameState.Pathfinding.FindPathWithOptions(start, target, Hoi4Redeployment.Options(country, true)).Path
+                        : gameState.Pathfinding.FindPath(start, target, country);
                 if (path == null || path.Count < 2) { noPath++; continue; }
+                var full = new List<ushort>();
+                if (start != unit.provinceID)
+                {
+                    full.Add(unit.provinceID);
+                    full.AddRange(movement.GetRemainingPath(id)); // ends at start
+                    for (int i = 1; i < path.Count; i++) full.Add(path[i]);
+                }
+                else full.AddRange(path);
 
                 var type = unitTypes?.GetUnitType(unit.unitTypeID);
                 var command = new QueueUnitMovementCommand
                 {
                     UnitId = id,
-                    Path = new List<ushort>(path),
+                    Path = full,
                     MovementDays = type?.Speed ?? 3,
                     CountryId = country,
                 };

@@ -30,10 +30,14 @@ namespace Hoi4.Units
     /// </summary>
     public sealed class Hoi4Combat : MonoBehaviour
     {
-        // Tuning: HOI4 keeps organisation in thousands internally; ours is the displayed value, and
-        // these scales make an even infantry fight last a few days.
-        static readonly FP OrgScale = FP.FromInt(10);
-        static readonly FP HpScale = FP.FromInt(3);
+        // Damage scales: 1 is HOI4's own rate (the wiki's 0.053 org and 0.06 hp per hit on the displayed values;
+        // hoi4-custom-ai's battle.py the same). They were 10 and 3 ("an even fight lasts a few days"), which a real
+        // HOI4 game of Ethiopia (hoi4-recorder recording real_ETH_20261201) showed ten to twenty times too fast:
+        // there six Italian divisions took two Ethiopian mountain divisions from 100% to 95% and 81% organisation
+        // in two days in the hills, and Italy's attacks ran for weeks (some all spring); here two broke three in 59
+        // hours.
+        static readonly FP OrgScale = FP.One;
+        static readonly FP HpScale = FP.One;
         static readonly FP RecoveryPerHour = FP.FromFraction(1, 100); // of max organisation, out of battle
         static readonly FP MovingOrgPerHour = FP.FromFraction(2, 10);  // HOURLY_ORG_MOVEMENT_IMPACT: organisation lost every hour on the move
         public static readonly FP ConquerOrgLoss = FP.FromFraction(2, 10); // ORG_LOSS_FACTOR_ON_CONQUER: of max organisation, on taking an enemy province
@@ -51,7 +55,7 @@ namespace Hoi4.Units
         public sealed class Battle
         {
             public ushort From, To;       // the attackers' main province and the one attacked
-            public int AttackerPercent;   // attackers' share of the two sides' remaining organisation
+            public int AttackerPercent;   // HOI4's battle percentage: the defenders' share of the organisation both sides lost (Fight)
             public int Width;             // combat width: the target's terrain, plus support width per extra direction
             public int Directions;        // provinces the attack comes from
             public int River;             // largest river crossed by an attacker: 0 none, 1 small, 2 large
@@ -424,15 +428,24 @@ namespace Hoi4.Units
                 war.CreditDamage(dFront, aFront, aLost, aMen);
             }
 
+            // The battle's percentage, like HOI4's: the attackers' share of the organisation both sides have lost
+            // (each side's lost share of its divisions' max, reserves included). Checked against an HOI4 battle: one
+            // worn Italian attacker against two fresh Ethiopians showed 89 for Ethiopia. A fresh division swings it
+            // hard while losses are small (HOI4: 20 to 80 with a reinforcement). Two earlier tries were off: the
+            // share of organisation left sat at 40-50 in every battle; hours until each side breaks sat at 5-15
+            // through a long mountain battle.
             FP aOrg = FP.Zero, aMax = FP.Zero, dOrg = FP.Zero, dMax = FP.Zero;
             foreach (var d in attackers) { aOrg += d.Organisation; aMax += d.MaxOrganisation; }
             foreach (var d in defending) { dOrg += d.Organisation; dMax += d.MaxOrganisation; }
-            FP af = aMax > FP.Zero ? aOrg / aMax : FP.Zero, df = dMax > FP.Zero ? dOrg / dMax : FP.Zero;
+            FP aSpent = aMax > FP.Zero ? FP.One - aOrg / aMax : FP.One, dSpent = dMax > FP.Zero ? FP.One - dOrg / dMax : FP.One;
+            int percent = aSpent + dSpent > FP.Zero ? FP.Round(FP.Hundred * dSpent / (aSpent + dSpent)).ToInt() : 50;
+            if (dOrg <= FP.Zero) percent = 100;
+            else if (aOrg <= FP.Zero) percent = 0;
             Battles.Add(new Battle
             {
                 From = from,
                 To = target,
-                AttackerPercent = af + df > FP.Zero ? FP.Round(FP.Hundred * af / (af + df)).ToInt() : 50,
+                AttackerPercent = System.Math.Clamp(percent, 0, 100),
                 Width = width.ToInt(),
                 Directions = origins.Count,
                 River = river,

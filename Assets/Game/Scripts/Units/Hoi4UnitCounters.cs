@@ -85,11 +85,11 @@ namespace Hoi4.Units
             public int Action; // 0 idle, 1 moving, 2 defending a battle, 3 attacking
             public bool Rail; // a division in it moves by rail (strategic redeployment): the rail icon instead of the arrow
             public bool NoOrders; // a division of an army that follows no battle plan and no order: red exclamation mark
-            public bool Attrition; // one of the player's divisions in it suffers attrition (Hoi4Supply): the red skull
+            public bool Attrition; // one of its divisions suffers attrition (Hoi4Supply): the red skull
             public Color32 Color; // the country's map colour, the counter's background
             public int Row; // templates of one country stack upwards
             public bool IsBattle; // a battle marker on a border, not a division counter (Count = attacker %)
-            public float LowestSupply = 1f; // the player's divisions: the lowest supply ratio among them
+            public float LowestSupply = 1f; // its divisions: the lowest supply ratio among them
             public int Supply; // the low supply crate: 0 none, 1 yellow, 2 orange, 3 red
         }
 
@@ -468,8 +468,6 @@ namespace Hoi4.Units
             var defended = new HashSet<ushort>();
             foreach (var battle in Hoi4Combat.Battles) defended.Add(battle.To);
             var queue = units.MovementQueue;
-            var viewerState = StarterKit.Initializer.Instance?.PlayerState;
-            ushort viewer = viewerState != null && viewerState.HasPlayerCountry ? viewerState.PlayerCountryId : (ushort)0;
             var groupSize = new Dictionary<(uint, string), int>();
             var groupSelected = new HashSet<(uint, string)>();
             foreach (ushort id in units.GetAllUnits())
@@ -510,8 +508,9 @@ namespace Hoi4.Units
                 var armyOf = Hoi4Armies.Instance?.ArmyOf(id);
                 if (armyOf != null && armyOf.Owner != Hoi4Armies.Player && !Hoi4BattlePlans.ShowAIPlans) armyOf = null; // the AI's armies: not shown
                 if (s.ArmyId == 0) s.ArmyId = armyOf?.Id ?? 0;
-                if (u.countryID == viewer) s.LowestSupply = Mathf.Min(s.LowestSupply, Hoi4.Supply.Hoi4Supply.Ratio(id).ToFloat());
-                if (u.countryID == viewer && Hoi4.Supply.Hoi4Supply.AttritionOf(id) > Core.Data.FixedPoint64.Zero) s.Attrition = true;
+                // every country's counters, the enemy's too (HOI4 screenshot: starving Italian stacks with red crates)
+                s.LowestSupply = Mathf.Min(s.LowestSupply, Hoi4.Supply.Hoi4Supply.Ratio(id).ToFloat());
+                if (Hoi4.Supply.Hoi4Supply.AttritionOf(id) > Core.Data.FixedPoint64.Zero) s.Attrition = true;
                 // Like HOI4: in an army but on no battle plan, and not following a manual order
                 var plans = Hoi4BattlePlans.Instance;
                 if (plans != null && armyOf != null && plans.PlanOf(id) == null && !plans.HasManualOrder(id))
@@ -531,7 +530,7 @@ namespace Hoi4.Units
             var perProvince = new Dictionary<ushort, List<Stack>>();
             foreach (var s in byKey.Values)
             {
-                // HOI4's low supply crate on the player's counters: from LOW_SUPPLY (0.99) yellow, under
+                // HOI4's low supply crate on every counter: from LOW_SUPPLY (0.99) yellow, under
                 // ALERT_LOW_SUPPLY_LEVEL (0.5) orange, under ALERT_VERY_LOW_SUPPLY_LEVEL (0.2) red
                 s.Supply = s.LowestSupply >= 0.99f ? 0 : s.LowestSupply >= 0.5f ? 1 : s.LowestSupply >= 0.2f ? 2 : 3;
                 if (!centers.TryGetProvinceCenter(s.Province, out s.Anchor)) continue;

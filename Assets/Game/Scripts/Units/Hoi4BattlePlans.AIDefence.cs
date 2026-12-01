@@ -122,13 +122,19 @@ namespace Hoi4.Units
             foreach (ushort p in front) if (labels[p] >= 0) frontLabels.Add(labels[p]);
             foreach (int l in new List<int>(st.Defending)) if (!frontLabels.Contains(l)) { st.Defending.Remove(l); st.Defence.Remove(l); }
             var enemies = new HashSet<ushort>(diplomacy.GetEnemies(country));
+            var lands = new Dictionary<int, HashSet<ushort>>();
             foreach (int label in frontLabels)
             {
                 var land = new HashSet<ushort>();
                 foreach (ushort p in landProvinces)
                     if (labels[p] == label && hourCtrl[p] == country && !Hoi4Regions.IsImpassable(p)) land.Add(p);
-                if (land.Count == 0) continue;
-                Forces(country, land, enemies, out var us, out var them);
+                if (land.Count > 0) lands[label] = land;
+            }
+            var nearest = NearestLand(lands);
+            foreach (int label in frontLabels)
+            {
+                if (!lands.TryGetValue(label, out var land)) continue;
+                Forces(country, label, land, nearest, enemies, out var us, out var them);
                 FP ratio = them.Power > FP.Zero ? us.Power / them.Power : FP.FromInt(99);
                 bool was = st.Defending.Contains(label);
                 bool now = was ? ratio <= DefendLeave : ratio < DefendEnter;
@@ -158,33 +164,50 @@ namespace Hoi4.Units
             return new HashSet<int>(st.Defence.Keys);
         }
 
-        /// <summary>Both sides' stats per width: our divisions on LAND, the enemies' within EnemyHops land hops of it.</summary>
-        void Forces(ushort country, HashSet<ushort> land, HashSet<ushort> enemies, out ForceStats us, out ForceStats them)
+        /// <summary>For every province within EnemyHops land hops of the landmasses: the nearest one (fewest hops; on a
+        /// tie the lower label) and the hops. One search from all of them at once, provinces in id order.</summary>
+        Dictionary<ushort, (int label, int hops)> NearestLand(Dictionary<int, HashSet<ushort>> lands)
         {
-            var divisions = Hoi4Divisions.Instance;
-            var units = gameState.Units;
-            var hop = new Dictionary<ushort, int>();
-            var ring = new List<ushort>(land);
-            ring.Sort();
-            foreach (ushort p in ring) hop[p] = 0;
+            var near = new Dictionary<ushort, (int label, int hops)>();
+            var ring = new List<ushort>();
+            var labelsSorted = new List<int>(lands.Keys);
+            labelsSorted.Sort();
+            foreach (int l in labelsSorted)
+                foreach (ushort p in lands[l]) if (!near.ContainsKey(p)) { near[p] = (l, 0); ring.Add(p); }
             for (int h = 1; h <= EnemyHops && ring.Count > 0; h++)
             {
+                ring.Sort((a, b) => near[a].label != near[b].label ? near[a].label.CompareTo(near[b].label) : a.CompareTo(b));
                 var next = new List<ushort>();
                 foreach (ushort p in ring)
                     foreach (ushort n in Neighbours(p))
-                        if (!hop.ContainsKey(n) && !Hoi4Regions.IsImpassable(n)) { hop[n] = h; next.Add(n); }
+                        if (!near.ContainsKey(n) && !Hoi4Regions.IsImpassable(n)) { near[n] = (near[p].label, h); next.Add(n); }
                 ring = next;
             }
+            return near;
+        }
+
+        /// <summary>Both sides' stats per width: our divisions on LAND, the enemies' within EnemyHops land hops of it
+        /// and nearer to it than to our other landmasses (NEAREST). Counting every enemy in reach against each piece
+        /// made a small piece beside a big front look outmatched: Italian Somaliland's 7 divisions were weighed
+        /// against the whole Ethiopian army facing Eritrea, and dug in at Mogadishu with nobody coming.</summary>
+        void Forces(ushort country, int label, HashSet<ushort> land, Dictionary<ushort, (int label, int hops)> nearest,
+                    HashSet<ushort> enemies, out ForceStats us, out ForceStats them)
+        {
+            var divisions = Hoi4Divisions.Instance;
+            var units = gameState.Units;
             var mine = new List<Hoi4Division>();
             var foes = new List<Hoi4Division>();
-            foreach (var kv in hop)
-                foreach (ushort u in units.GetUnitsInProvince(kv.Key))
+            var provinces = new List<ushort>();
+            foreach (var kv in nearest) if (kv.Value.label == label) provinces.Add(kv.Key);
+            provinces.Sort();
+            foreach (ushort p in provinces)
+                foreach (ushort u in units.GetUnitsInProvince(p))
                 {
                     var d = divisions?.Get(u);
                     if (d == null) continue;
                     ushort c = units.GetUnit(u).countryID;
-                    if (c == country && kv.Value == 0) mine.Add(d);
-                    else if (enemies.Contains(c) && kv.Value > 0) foes.Add(d);
+                    if (c == country && land.Contains(p)) mine.Add(d);
+                    else if (enemies.Contains(c) && !land.Contains(p)) foes.Add(d);
                 }
             us = Stats(mine);
             them = Stats(foes);
