@@ -155,6 +155,10 @@ namespace Hoi4.Diplomacy
         }
 
         /// <summary>The summed values of the country's active strategies of the type on each target.</summary>
+        /// <summary>Per target country, the sum of the country's war strategies on (conquer, antagonize, declare_war):
+        /// above 0 it means war on it some day (the peacetime AI watches that border, Hoi4BattlePlans.AIPeace).</summary>
+        public static Dictionary<ushort, double> WarIntents(ushort country) => Values(country, "conquer", "antagonize", "declare_war");
+
         static Dictionary<ushort, double> Values(ushort country, params string[] types)
         {
             var sum = new Dictionary<ushort, double>();

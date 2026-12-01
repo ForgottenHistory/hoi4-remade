@@ -221,8 +221,12 @@ namespace Hoi4.Units
             BeginFrontsMemo();
             foreach (ushort c in countries)
             {
-                if (diplomacy.IsAtWar(c)) RunCountry(c);
-                else if (aiStates.ContainsKey(c)) StandDown(c);
+                if (diplomacy.IsAtWar(c)) { peaceStates.Remove(c); RunCountry(c); }
+                else
+                {
+                    if (aiStates.ContainsKey(c)) StandDown(c);
+                    RunPeace(c);
+                }
             }
             EndFrontsMemo();
         }
