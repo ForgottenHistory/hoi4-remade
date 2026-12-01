@@ -477,6 +477,27 @@ end
             call.ReturnList(passing);
         }
 
+        /// <summary>A country's script state as text, for the debug bridge: flags, variables, dynamic modifiers.</summary>
+        public static string ScriptStateText(ushort country)
+        {
+            var sb = new System.Text.StringBuilder();
+            var flags = new List<string>(Flags(country));
+            flags.Sort(System.StringComparer.Ordinal);
+            sb.Append("flags: ").Append(flags.Count == 0 ? "-" : string.Join(", ", flags)).Append('\n');
+            var dyn = dynamicModifiers.TryGetValue(country, out var set) ? new List<string>(set) : new List<string>();
+            dyn.Sort(System.StringComparer.Ordinal);
+            sb.Append("dynamic modifiers: ").Append(dyn.Count == 0 ? "-" : string.Join(", ", dyn)).Append('\n');
+            sb.Append("variables:");
+            if (variables.TryGetValue((1L << 32) | country, out var vars) && vars.Count > 0)
+            {
+                var names = new List<string>(vars.Keys);
+                names.Sort(System.StringComparer.Ordinal);
+                foreach (string n in names) sb.Append("\n  ").Append(n).Append(" = ").Append(vars[n].ToDouble().ToString("0.####", System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else sb.Append(" -");
+            return sb.ToString();
+        }
+
         static HashSet<string> Flags(ushort country)
         {
             if (!flags.TryGetValue(country, out var set)) flags[country] = set = new HashSet<string>();

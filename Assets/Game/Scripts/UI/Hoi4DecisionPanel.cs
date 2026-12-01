@@ -476,6 +476,18 @@ namespace Hoi4.UI
 
         // ---- tooltip ----------------------------------------------------------------------------------
 
+        /// <summary>A decision's tooltip for a country and target, as the panel shows it (rich text), for the debug
+        /// bridge. Null for an unknown id.</summary>
+        public string TooltipText(ushort country, string id, ushort target)
+        {
+            var decisions = Hoi4Decisions.Instance;
+            var d = decisions?.Decision(decisions.Find(id));
+            if (d == null) return null;
+            var e = new Entry { D = d, Target = target, Running = decisions.RunningOf(country, d.Index, target) };
+            e.CanTake = e.Running == null && decisions.CanTake(country, d.Index, target);
+            return DecisionTooltip(country, e);
+        }
+
         string DecisionTooltip(ushort country, Entry e)
         {
             var d = e.D;

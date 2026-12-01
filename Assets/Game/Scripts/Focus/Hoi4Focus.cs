@@ -207,6 +207,8 @@ namespace Hoi4.Focus
         public bool HasCompleted(ushort country, string focus) => Of(country).Done.Contains(Find(country, focus));
 
         /// <summary>A focus of the country's tree by id, -1 when the tree has none.</summary>
+        public int FocusIndex(ushort country, string id) => Find(country, id);
+
         int Find(ushort country, string id)
         {
             int tree = Of(country).Tree;

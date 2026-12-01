@@ -1,0 +1,269 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Engine;
+using Hoi4.Decisions;
+using Hoi4.Focus;
+using Hoi4.Map;
+using Hoi4.Modifiers;
+using Hoi4.Scripts;
+using Hoi4.UI;
+using Hoi4.War;
+using Scripting;
+using FP = Core.Data.FixedPoint64;
+
+namespace Hoi4.Bridge
+{
+    /// <summary>
+    /// GAME: the HOI4 commands of the engine's debug bridge (Engine.DebugBridge), for testing the game while it plays:
+    /// `python Assets/Archon-Engine/Tools~/bridge/bridge.py "lua c:has_war()" "tooltip decision GER_cancel_mefos"`.
+    /// Commands act for the player's country unless one starts with a tag as `@GER`. Texts come back as plain text
+    /// (colour codes and rich text tags taken out). Effects run between ticks like a player's input; they don't go
+    /// through commands (a debug tool, not for multiplayer). The commands are listed by `help`.
+    /// </summary>
+    public static class Hoi4Bridge
+    {
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Register()
+        {
+            if (!Hoi4Scenes.Active) return;
+            DebugBridge.AdvanceSpeed = 50;     // HOI4's top speed (Hoi4TopBar)
+            DebugBridge.Start();
+
+            DebugBridge.Register("lua", "[@TAG] code: an expression's value (c is the country), or statements run as an effect", Lua);
+            DebugBridge.Register("describe", "[@TAG] statements: an effect's tooltip text, without doing it", Describe);
+            DebugBridge.Register("tooltip", "decision ID [TARGET] | focus ID: the tooltip or detail text the player sees", Tooltip);
+            DebugBridge.Register("focus", "[@TAG] ID: complete a focus (its reward runs)", r =>
+                RunStatements(r, $"c:complete_national_focus(\"{Rest(r)}\")"));
+            DebugBridge.Register("decision", "[@TAG] ID [TARGET]: take a decision through its command", TakeDecision);
+            DebugBridge.Register("event", "[@TAG] ID: fire a country event", r =>
+            {
+                ushort c = Who(r, out string[] w);
+                if (w.Length == 0) { r.Fail("event [@TAG] ID"); return; }
+                Hoi4.Events.Hoi4Events.Instance?.Fire(w[0], c, 0, default);
+                r.Reply($"{w[0]} fired for {Tag(c)}");
+            });
+            DebugBridge.Register("pp", "[@TAG] N: add political power", r =>
+            {
+                ushort c = Who(r, out string[] w);
+                if (w.Length == 0 || !double.TryParse(w[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double n)) { r.Fail("pp [@TAG] N"); return; }
+                Hoi4PoliticalPower.Add(c, FP.FromDouble(n));
+                r.Reply($"{Tag(c)} political power {Hoi4PoliticalPower.Of(c).ToDouble():0.##}");
+            });
+            DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
+            DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category", State);
+            DebugBridge.Register("modifier", "[@TAG] KEY: a modifier's total for the country (Hoi4Modifiers: every idea, technology, dynamic modifier...)", r =>
+            {
+                ushort c = Who(r, out string[] w);
+                if (w.Length == 0) { r.Fail("modifier [@TAG] KEY"); return; }
+                r.Reply($"{Tag(c)} {w[0]} = {Hoi4Modifiers.Sum(c, w[0]).ToDouble().ToString("0.####", CultureInfo.InvariantCulture)}");
+            });
+            DebugBridge.Register("missing", "[N]: script calls the game lacks, as reported so far", r =>
+            {
+                int n = r.Words.Length > 0 && int.TryParse(r.Words[0], out int k) ? k : 50;
+                var list = new List<string>();
+                foreach (var (type, member) in Hoi4Script.Engine.Missing) list.Add(type == null ? member : $"{type}:{member}");
+                list.Sort(System.StringComparer.Ordinal);
+                r.Reply($"{list.Count} missing" + (list.Count == 0 ? "" : ":\n" + string.Join("\n", list.GetRange(0, System.Math.Min(n, list.Count)))));
+            });
+        }
+
+        // ---- lua ------------------------------------------------------------------------------------------------
+
+        static int calls;
+
+        static void Lua(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out _);
+            string code = Rest(r);
+            if (code.Length == 0) { r.Fail("lua [@TAG] code"); return; }
+            // an expression first; else statements, run as an effect
+            if (Compile($"return {code}", out var fn, out _, quiet: true))
+            {
+                if (!Hoi4Script.Engine.Call(fn, Hoi4Script.Country(c), default, out var value)) { r.Fail(Hoi4Script.Engine.LastError); return; }
+                r.Reply(Show(value));
+                return;
+            }
+            RunStatements(r, code);
+        }
+
+        static void RunStatements(DebugBridge.Request r, string code)
+        {
+            ushort c = Who(r, out _);
+            if (!Compile(code, out var fn, out string error)) { r.Fail(error); return; }
+            long missingBefore = Hoi4Script.Engine.MissingCalls;
+            if (!Hoi4Script.RunEffect(fn, c, ++calls)) { r.Fail(Hoi4Script.Engine.LastError); return; }
+            long missing = Hoi4Script.Engine.MissingCalls - missingBefore;
+            r.Reply("done" + (missing > 0 ? $" ({missing} calls the game lacks: missing lists them)" : ""));
+        }
+
+        static void Describe(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out _);
+            if (!Compile(Rest(r), out var fn, out string error)) { r.Fail(error); return; }
+            string text = Hoi4EffectText.Render(Hoi4Script.Describe(fn, c, ++calls));
+            r.Reply(Plain(text.Length == 0 ? "(lists nothing)" : text));
+        }
+
+        // a chunk as a function of the country (c) and FROM
+        static bool Compile(string body, out ScriptFunctionRef fn, out string error, bool quiet = false)
+        {
+            fn = default;
+            error = null;
+            if (!Hoi4Script.Engine.Run($"__bridge = function(c, from)\n{body}\nend", "bridge", quiet))
+            {
+                error = Hoi4Script.Engine.LastError;
+                return false;
+            }
+            fn = Hoi4Script.Engine.GetGlobal("__bridge").Function;
+            return fn.IsValid;
+        }
+
+        static string Show(ScriptValue v)
+        {
+            switch (v.Kind)
+            {
+                case ScriptValueKind.Nil: return "nil";
+                case ScriptValueKind.Boolean: return v.Truthy ? "true" : "false";
+                case ScriptValueKind.Number: return v.Number().ToString("0.######", CultureInfo.InvariantCulture);
+                case ScriptValueKind.String: return v.String;
+                case ScriptValueKind.Object:
+                    if (v.Object<CountryScope>() is CountryScope cs) return $"country {cs.Tag}";
+                    if (v.Object<StateScope>() is StateScope ss) return $"state {ss.Id} ({Hoi4StatePresenter.StateName(ss.Id)})";
+                    if (v.Object<CharacterScope>() is CharacterScope ch) return $"character {ch.Name}";
+                    return v.ToString();
+                case ScriptValueKind.Table:
+                {
+                    var t = v.Table;
+                    var parts = new List<string>();
+                    for (int i = 1; i <= t.Length && i <= 50; i++) parts.Add(Show(t[i]));
+                    var names = new List<string>();
+                    t.FieldNames(names);
+                    foreach (string n in names) parts.Add(n + " = " + Show(t[n]));
+                    return "{ " + string.Join(", ", parts) + (t.Length > 50 ? ", ..." : "") + " }";
+                }
+            }
+            return v.ToString();
+        }
+
+        // ---- tooltips and actions ----------------------------------------------------------------------------
+
+        static void Tooltip(DebugBridge.Request r)
+        {
+            var w = r.Words;
+            if (w.Length < 2) { r.Fail("tooltip decision ID [TARGET] | focus ID"); return; }
+            ushort player = Player;
+            string text = null;
+            if (w[0] == "decision")
+            {
+                if (Hoi4DecisionPanel.Instance == null) { r.Fail("no decision panel in the scene"); return; }
+                ushort target = w.Length > 2 ? Hoi4Script.Country(w[2]).Id : (ushort)0;
+                text = Hoi4DecisionPanel.Instance.TooltipText(player, w[1], target);
+            }
+            else if (w[0] == "focus")
+            {
+                if (Hoi4FocusPanel.Instance == null) { r.Fail("no focus panel in the scene"); return; }
+                text = Hoi4FocusPanel.Instance.DetailText(w[1]);
+            }
+            else { r.Fail("tooltip decision ID [TARGET] | focus ID"); return; }
+            if (text == null) r.Fail($"no {w[0]} {w[1]}");
+            else r.Reply(Plain(text));
+        }
+
+        static void TakeDecision(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out string[] w);
+            var decisions = Hoi4Decisions.Instance;
+            if (w.Length == 0 || decisions == null) { r.Fail("decision [@TAG] ID [TARGET]"); return; }
+            int index = decisions.Find(w[0]);
+            if (index < 0) { r.Fail($"no decision {w[0]}"); return; }
+            ushort target = w.Length > 1 ? Hoi4Script.Country(w[1]).Id : (ushort)0;
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            bool ok = gs.TryExecuteCommand(new TakeDecisionCommand { CountryId = c, Decision = index, Target = target }, out string message);
+            if (ok) r.Reply($"{w[0]} taken by {Tag(c)}");
+            else r.Fail($"{w[0]} not taken: {message}");
+        }
+
+        // ---- queries ------------------------------------------------------------------------------------------
+
+        static void Country(DebugBridge.Request r)
+        {
+            ushort c = r.Words.Length > 0 ? Hoi4Script.Country(r.Words[0].TrimStart('@')).Id : Player;
+            if (c == 0) { r.Fail("no such country"); return; }
+            var sb = new StringBuilder();
+            sb.Append(Tag(c)).Append(" ").Append(Hoi4Politics.CountryName(c)).Append('\n');
+            sb.Append("ruling party: ").Append(Hoi4Politics.Ruling(c)).Append('\n');
+            sb.Append("political power: ").Append(Hoi4PoliticalPower.Of(c).ToDouble().ToString("0.##", CultureInfo.InvariantCulture)).Append('\n');
+            var ideas = new List<string>(Hoi4Modifiers.Ideas(c));
+            sb.Append("ideas: ").Append(ideas.Count == 0 ? "-" : string.Join(", ", ideas)).Append('\n');
+            var focus = Hoi4Focus.Instance;
+            if (focus != null)
+            {
+                int current = focus.Current(c);
+                sb.Append("focus: ").Append(current >= 0 ? $"{focus.Focus(current).Id} ({focus.DaysLeft(c)} days left)" : "-")
+                  .Append(", ").Append(focus.DoneCount(c)).Append(" done\n");
+            }
+            sb.Append(Hoi4Script.ScriptStateText(c));
+            r.Reply(sb.ToString());
+        }
+
+        static void State(DebugBridge.Request r)
+        {
+            if (r.Words.Length == 0 || !int.TryParse(r.Words[0], out int id)) { r.Fail("state ID"); return; }
+            var info = Hoi4StateData.Get(id);
+            if (info == null) { r.Fail($"no state {id}"); return; }
+            var provinces = Engine.ArchonEngine.Instance.GameState.Provinces;
+            var owners = new SortedSet<string>();
+            var controllers = new SortedSet<string>();
+            foreach (ushort p in Hoi4Regions.ProvincesOf(id))
+            {
+                owners.Add(Tag(provinces.GetProvinceOwner(p)));
+                controllers.Add(Tag(provinces.GetProvinceController(p)));
+            }
+            var claims = new List<string>(Hoi4Territory.ClaimsOn(id));
+            claims.Sort(System.StringComparer.Ordinal);
+            r.Reply($"{id} {Hoi4StatePresenter.StateName(id)}\n"
+                    + $"owner: {string.Join(", ", owners)}; controller: {string.Join(", ", controllers)}\n"
+                    + $"cores: {(info.Cores.Count == 0 ? "-" : string.Join(", ", info.Cores))}; claims: {(claims.Count == 0 ? "-" : string.Join(", ", claims))}\n"
+                    + $"continent: {info.Continent}; category: {info.Category}");
+        }
+
+        // ---- helpers -----------------------------------------------------------------------------------------
+
+        static ushort Player
+        {
+            get
+            {
+                var p = StarterKit.Initializer.Instance?.PlayerState;
+                return p != null && p.HasPlayerCountry ? p.PlayerCountryId : (ushort)0;
+            }
+        }
+
+        // the country a command acts for (@TAG first, else the player's) and the words after it
+        static ushort Who(DebugBridge.Request r, out string[] rest)
+        {
+            var w = r.Words;
+            if (w.Length > 0 && w[0].StartsWith("@"))
+            {
+                rest = w.Length > 1 ? w[1..] : System.Array.Empty<string>();
+                return Hoi4Script.Country(w[0].Substring(1)).Id;
+            }
+            rest = w;
+            return Player;
+        }
+
+        // the arguments without a leading @TAG
+        static string Rest(DebugBridge.Request r) =>
+            r.Args.StartsWith("@") ? (r.Args.IndexOf(' ') is int i && i > 0 ? r.Args.Substring(i + 1).Trim() : "") : r.Args;
+
+        static string Tag(ushort c) => c == 0 ? "-" : Engine.ArchonEngine.Instance.GameState.Countries.GetCountryTag(c);
+
+        static readonly Regex Tags = new Regex("<[^>]*>", RegexOptions.Compiled);
+        static readonly Regex Codes = new Regex("§.", RegexOptions.Compiled);
+
+        /// <summary>Text without colour codes and rich text tags; HOI4's \n as line breaks.</summary>
+        static string Plain(string s) =>
+            s == null ? "" : Codes.Replace(Tags.Replace(s.Replace("<noparse><</noparse>", "\u0001"), ""), "").Replace("\u0001", "<").Replace("\\n", "\n");
+    }
+}

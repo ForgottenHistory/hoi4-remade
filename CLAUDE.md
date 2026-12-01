@@ -119,6 +119,24 @@ python Tools/recorder/rows.py [REC] FILE col=val --cols a,b   # filter by column
 
 `rows.py` is the engine's tool (`Assets/Archon-Engine/Tools~/recording/`), pointed at `Recordings/`. `report.py`, `unit.py` and `battles.py` are HOI4-specific. New systems should call `SessionRecorder.Note(system, kind, country, unit, province, target, text)` at their decision points.
 
+## Testing in play (debug bridge)
+
+While the game runs in the editor (someone has pressed Play), it listens on 127.0.0.1:47115 (the engine's `DebugBridge`, `Assets/Archon-Engine/Docs/Engine/debug-bridge.md`). Use it to check a change yourself instead of asking for screenshots:
+
+```
+python Assets/Archon-Engine/Tools~/bridge/bridge.py "time" "tooltip decision GER_cancel_mefos" "advance 30" "log"
+```
+
+Exit code 2 means the game isn't in Play: ask the user to press it. The engine's commands: `help`, `time`, `pause`, `speed N`, `advance N [hours]`, `log [N] [all|warnings|errors]`, `screenshot [path]` (read the PNG it names). The HOI4 ones (`Assets/Game/Scripts/Bridge/Hoi4Bridge.cs`) act for the player's country, or another with a leading `@TAG`:
+
+- `lua [@TAG] code`: an expression's value with `c` the country (`lua c:has_dynamic_modifier{modifier="GER_mefo_bills_modifier"}`), or statements run as an effect;
+- `describe [@TAG] statements`: an effect's tooltip text, without doing it;
+- `tooltip decision ID [TARGET]`, `tooltip focus ID`: the text the player sees;
+- `focus [@TAG] ID` (completes it, the reward runs), `decision [@TAG] ID [TARGET]`, `event [@TAG] ID`, `pp [@TAG] N`;
+- `country [TAG]` (party, political power, ideas, focus, flags, variables, dynamic modifiers), `state ID` (owner, controller, cores, claims), `missing [N]` (script calls the game lacks so far).
+
+Add a command there when a check needs one.
+
 ## Build and test
 
 Work happens in the Unity editor: open `Hoi4Test.unity` and press Play. To catch C# errors without the editor, `python Tools/check_build.py` compiles the game layer with `dotnet build` against the engine DLLs Unity last built (so engine changes need a Unity compile first). `python Tools/check_build.py MapAssembly` (or `Core`, `StarterKit`...) compiles one engine project the same way, for engine changes. `python Tools/check_build.py --with Scripting` (comma-separated) builds those engine projects first and compiles the game against them, so a game change that uses a new engine API can be checked before Unity compiles.

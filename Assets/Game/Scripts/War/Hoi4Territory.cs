@@ -44,6 +44,10 @@ namespace Hoi4.War
         public static bool IsClaimedBy(int state, string tag) =>
             tag != null && claims.TryGetValue(state, out var set) && set.Contains(tag);
 
+        /// <summary>The tags claiming the state.</summary>
+        public static IEnumerable<string> ClaimsOn(int state) =>
+            claims.TryGetValue(state, out var set) ? set : (IEnumerable<string>)System.Array.Empty<string>();
+
         public static void AddClaim(int state, string tag)
         {
             if (string.IsNullOrEmpty(tag) || Hoi4StateData.Get(state) == null) return;

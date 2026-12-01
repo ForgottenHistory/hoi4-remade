@@ -819,6 +819,22 @@ namespace Hoi4.UI
             if (detail != null) detail.style.display = DisplayStyle.None;
         }
 
+        /// <summary>The detail window's text for a focus of the player's tree (name, description, prerequisites and
+        /// requirements, effects), as markup: what the window shows, for the debug bridge. Null for an unknown id.</summary>
+        public string DetailText(string id)
+        {
+            var focus = Hoi4Focus.Instance;
+            if (focus == null) return null;
+            int index = focus.FocusIndex(Player, id);
+            var def = focus.Focus(index);
+            if (def == null) return null;
+            bool done = focus.IsDone(Player, index), current = focus.Current(Player) == index;
+            var shown = def.ShownReward.IsValid ? def.ShownReward : def.Reward;
+            string effects = Hoi4EffectText.Render(Hoi4.Scripts.Hoi4Script.Describe(shown, Player, def.Index), x => FocusName(Player, x));
+            return NameOf(def) + " (" + def.Days + " days" + (done ? ", completed" : current ? ", in progress" : "") + ")\n"
+                   + FocusDesc(Player, def.Id) + "\n\n" + PrerequisiteText(focus, def, done || current) + "\n\n" + effects;
+        }
+
         /// <summary>The parts that change while it is open: status, progress, the Start button, the prerequisites.</summary>
         void RefreshDetail(Hoi4Focus focus)
         {
