@@ -267,8 +267,10 @@ namespace Hoi4.Events
             if (delay.IsValid)
             {
                 uint seed = (uint)(serial * 7919 + index);
-                hours = (ulong)(delay.Number("days") * 24 + delay.Number("hours"));
-                int rd = (int)delay.Number("random_days"), rh = (int)(delay.Number("random_hours") + delay.Number("random"));
+                // a delay may name a variable (days = GER_inner_circle_days_to_start_focus): the country's value
+                hours = (ulong)System.Math.Max(0, Hoi4Script.NumberOf(country, delay, "days") * 24 + Hoi4Script.NumberOf(country, delay, "hours"));
+                int rd = (int)Hoi4Script.NumberOf(country, delay, "random_days"),
+                    rh = (int)(Hoi4Script.NumberOf(country, delay, "random_hours") + Hoi4Script.NumberOf(country, delay, "random"));
                 if (rd > 0) hours += (ulong)(Hoi4Script.Random(seed, rd + 1) * 24);
                 if (rh > 0) hours += (ulong)Hoi4Script.Random(seed + 1, rh + 1);
             }

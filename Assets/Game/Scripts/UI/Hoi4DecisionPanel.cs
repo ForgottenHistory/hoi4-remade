@@ -451,10 +451,10 @@ namespace Hoi4.UI
                     Text(row, "dc-cost", Days(e.Running.End > now ? e.Running.End - now : 0), "dc-gold");
                 else if (d.CustomCostText != null)
                     Text(row, "dc-cost", Hoi4Text.Rich(Hoi4EventText.Decision(d.CustomCostText, country, e.Target) ?? ""));
-                else if (d.Cost != 0)
+                else if (d.CostOf(country) != 0)
                 {
                     bool afford = Hoi4Decisions.Instance.Affordable(country, d, e.Target);
-                    string cost = d.Cost.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                    string cost = d.CostOf(country).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
                     Text(row, "dc-cost", cost, afford ? "dc-gold" : "dc-red");
                     var pp = Part(row, "dc-cost-icon");
                     pp.style.left = 432 - 8 * cost.Length - 26;
@@ -521,9 +521,9 @@ namespace Hoi4.UI
                 sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("DECISION_ACTIVE_FOR_AMOUNT_DAYS"), ("AMOUNT", daysLeft))));
             else
             {
-                if (d.Cost != 0 && !d.CustomCostTrigger.IsValid)
+                if (d.CostOf(country) != 0 && !d.CustomCostTrigger.IsValid)
                     sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get(
-                        decisions.Affordable(country, d, e.Target) ? "DECISION_COST_DESC" : "DECISION_COST_NOT_ENOUGH"), ("VAL", d.Cost))));
+                        decisions.Affordable(country, d, e.Target) ? "DECISION_COST_DESC" : "DECISION_COST_NOT_ENOUGH"), ("VAL", d.CostOf(country)))));
                 AppendTrigger(sb, "DECISION_PREREQUISITES_HEADER", d.AvailableTree, country, e.Target);
                 if (d.DaysRemove > 0)
                     sb.Append("\n\n").Append(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("DECISION_ACTIVE_FOR_AMOUNT_DAYS"), ("AMOUNT", d.DaysRemove))));

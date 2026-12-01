@@ -51,6 +51,20 @@ namespace Hoi4.Bridge
                 Hoi4PoliticalPower.Add(c, FP.FromDouble(n));
                 r.Reply($"{Tag(c)} political power {Hoi4PoliticalPower.Of(c).ToDouble():0.##}");
             });
+            DebugBridge.Register("wars", "[@TAG]: the AI's war strategies on, war goals held and being justified, wars", r =>
+            {
+                ushort c = Who(r, out _);
+                var sb = new System.Text.StringBuilder();
+                sb.Append("strategies: ").Append(string.Join(", ", Hoi4.Diplomacy.Hoi4DiplomacyAI.ActiveStrategies(c))).Append('\n');
+                sb.Append("war goals:");
+                foreach (var g in Hoi4.Diplomacy.Hoi4Diplomacy.Goals) if (g.Holder == c) sb.Append($" {Tag(g.Target)} ({g.Type})");
+                sb.Append("\njustifying:");
+                foreach (var j in Hoi4.Diplomacy.Hoi4Diplomacy.Justifications)
+                    if (j.Holder == c) sb.Append($" {Tag(j.Target)} ({j.Type}, {j.Done}/{j.Days} days)");
+                sb.Append("\nat war with:");
+                foreach (var w in Hoi4.Diplomacy.Hoi4Diplomacy.WarsOf(c)) sb.Append($" [{string.Join(" ", w.Attackers.ConvertAll(Tag))} vs {string.Join(" ", w.Defenders.ConvertAll(Tag))}]");
+                r.Reply(sb.ToString());
+            });
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
             DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category", State);
             DebugBridge.Register("modifier", "[@TAG] KEY: a modifier's total for the country (Hoi4Modifiers: every idea, technology, dynamic modifier...)", r =>

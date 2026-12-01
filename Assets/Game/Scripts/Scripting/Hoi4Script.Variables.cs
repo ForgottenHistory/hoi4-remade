@@ -30,6 +30,21 @@ namespace Hoi4.Scripts
         /// (dynamic modifiers).</summary>
         public static FP CountryVariable(ushort country, string name) => Get((1L << 32) | country, name);
 
+        /// <summary>The value a variable name reads for the country (JAP.x, var:x, x: the country's own): for game
+        /// systems given a variable where a number goes (a decision's cost or days).</summary>
+        public static double VariableOf(ushort country, string name) =>
+            IsReady && name != null ? Read(Country(country), name).ToDouble() : 0;
+
+        /// <summary>A table's number field, or the country's value of the variable it names (days = x_days_var).</summary>
+        public static double NumberOf(ushort country, ScriptTable t, string field)
+        {
+            var v = t[field];
+            if (v.Kind == ScriptValueKind.String && !double.TryParse(v.String, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out _))
+                return VariableOf(country, v.String);
+            return v.Number(0);
+        }
+
         /// <summary>A variable a country's history sets at the start (start_variable): a number, or the value of a
         /// variable named (set above it).</summary>
         public static void StartVariable(string tag, string name, ScriptValue value)

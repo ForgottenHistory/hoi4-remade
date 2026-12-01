@@ -143,7 +143,13 @@ From `NDefines.NAI.DIPLOMACY_*` where they exist, otherwise simple rules (`Hoi4D
 
 ### AI
 - [x] Answers: faction invitations and requests, calls to arms, pacts, access
-- [ ] Its own actions: join a faction when threatened, guarantee, justify on `ai_strategy` conquer targets
+- [x] Its own war goals and declarations (`Hoi4DiplomacyAI`): HOI4's war strategies (`conquer`, `declare_war`,
+  `antagonize` from `common/ai_strategy`, `common/ai_strategies.lua`) on and off by their triggers; weekly, a
+  justification on the target they value most; daily, a declaration on a goal held when the score (50 per goal, the
+  strategies, relative strength, x 0.25 for a non-neighbour) reaches 50. The rules and what they're checked against
+  are in the class's summary; HOI4's own formula is in its code, so the score's shape is ours.
+- [ ] Its other own actions: join a faction when threatened, guarantee, pacts
+- [ ] HOI4's front readiness before declaring; a war goal of its own on weak neighbours without a strategy
 
 ### Later
 - The diplomacy screen (UI)

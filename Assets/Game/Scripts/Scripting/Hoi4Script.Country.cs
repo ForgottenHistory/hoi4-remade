@@ -305,7 +305,7 @@ namespace Hoi4.Scripts
             t.SetMethod("add_idea", (ref ScriptCall call) =>
             {
                 // add_timed_idea comes as add_idea(idea, { days = 60 }): described with its days
-                double days = call[2].Kind == ScriptValueKind.Table ? call.Table(2).Number("days", 0) : 0;
+                double days = call[2].Kind == ScriptValueKind.Table ? NumberOf(call.Self<CountryScope>().Id, call.Table(2), "days") : 0;
                 if (days > 0 ? DescribedOnCountry(ref call, "add_timed_idea", call.String(1), days)
                              : DescribedOnCountry(ref call, "add_idea", call.String(1))) return;
                 GiveIdea(call.Self<CountryScope>().Id, call.String(1), days);   // a timed one runs out (SimulateIdeasDay)

@@ -46,6 +46,7 @@ namespace Hoi4.Diplomacy
             if (attacker == 0 || target == 0 || attacker == target || !Exists(attacker) || !Exists(target)) return "no such country";
             var d = gameState.Diplomacy;
             if (d.IsAtWar(attacker, target)) return "already at war";
+            if (HasCapitulated(attacker)) return "capitulated";
             if (SameFaction(attacker, target) || OverlordOf(attacker) == target || OverlordOf(target) == attacker) return "allies";
             if (OverlordOf(attacker) != 0) return "a subject";
             if (Rule(attacker, "can_not_declare_war", false)) return "may not declare war";

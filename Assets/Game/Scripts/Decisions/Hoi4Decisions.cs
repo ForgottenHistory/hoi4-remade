@@ -41,6 +41,9 @@ namespace Hoi4.Decisions
         public int Category = -1;
         public double Cost;                      // political power (a variable cost: its default)
         public int DaysRemove, DaysReEnable, MissionDays;
+        // a cost or a number of days given as a variable's name (days_mission_timeout = JAP.kwantung_army_timeout_time_var,
+        // cost = BUL_faction_interaction_cost_standard): read for the country when used; null when a number
+        public string CostVar, DaysRemoveVar, DaysReEnableVar, MissionVar;
         public bool FireOnlyOnce, IsGood, SelectableMission, CancelIfNotVisible, StateTarget;
         public string[] Targets = System.Array.Empty<string>();
         public string CustomCostText;
@@ -54,7 +57,11 @@ namespace Hoi4.Decisions
         public Hoi4ScriptGate VisibleGate, AvailableGate; // facts visible and available require, checked in C# first (null: none)
         public double AiBase = 1;
         public List<KeyValuePair<string, FP>> Modifier;
-        public bool IsMission => MissionDays > 0;
+        public bool IsMission => MissionDays > 0 || MissionVar != null;
+        public double CostOf(ushort country) => CostVar != null ? Hoi4Script.VariableOf(country, CostVar) : Cost;
+        public int DaysRemoveOf(ushort country) => DaysRemoveVar != null ? (int)Hoi4Script.VariableOf(country, DaysRemoveVar) : DaysRemove;
+        public int DaysReEnableOf(ushort country) => DaysReEnableVar != null ? (int)Hoi4Script.VariableOf(country, DaysReEnableVar) : DaysReEnable;
+        public int MissionDaysOf(ushort country) => MissionVar != null ? (int)Hoi4Script.VariableOf(country, MissionVar) : MissionDays;
         public bool Targeted => Targets.Length > 0 || TargetTrigger.IsValid || StateTarget;
     }
 
@@ -239,6 +246,8 @@ namespace Hoi4.Decisions
                 Index = decisions.Count, Id = id, Name = t.String("name", id), Icon = t.String("icon"),
                 Cost = Amount(t["cost"]), DaysRemove = (int)Amount(t["days_remove"]),
                 DaysReEnable = (int)Amount(t["days_re_enable"]), MissionDays = (int)Amount(t["mission"]),
+                CostVar = VariableName(t["cost"]), DaysRemoveVar = VariableName(t["days_remove"]),
+                DaysReEnableVar = VariableName(t["days_re_enable"]), MissionVar = VariableName(t["mission"]),
                 FireOnlyOnce = t.Bool("fire_only_once"), IsGood = t.Bool("is_good"),
                 SelectableMission = t.Bool("selectable_mission"), CancelIfNotVisible = t.Bool("cancel_if_not_visible"),
                 StateTarget = t["state_target"].Kind == ScriptValueKind.String || t.Bool("state_target", false), CustomCostText = t.String("custom_cost_text"),
@@ -275,6 +284,11 @@ namespace Hoi4.Decisions
         }
 
         /// <summary>A number, or HOI4's variable?default ({ variable, default }): the default (no variables yet).</summary>
+        /// <summary>The variable a cost or a number of days names (a string that is not a number), else null.</summary>
+        static string VariableName(ScriptValue v) =>
+            v.Kind == ScriptValueKind.String && !double.TryParse(v.String, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out _) ? v.String : null;
+
         static double Amount(ScriptValue v) =>
             v.Kind == ScriptValueKind.Table ? v.Table.Number("default") : v.Number(0);
 
@@ -378,7 +392,7 @@ namespace Hoi4.Decisions
         /// <summary>Whether its cost can be paid: the custom cost trigger, else enough political power.</summary>
         public bool Affordable(ushort country, DecisionDef d, ushort target) =>
             d.CustomCostTrigger.IsValid ? Hoi4Script.Test(d.CustomCostTrigger, country, target)
-                                        : Hoi4PoliticalPower.Of(country).ToDouble() >= d.Cost;
+                                        : Hoi4PoliticalPower.Of(country).ToDouble() >= d.CostOf(country);
 
         /// <summary>Whether the country can take the decision for the target now (a selectable mission: complete it).</summary>
         public bool CanTake(ushort country, int decision, ushort target) => CanTake(country, decision, target, false);
@@ -392,7 +406,7 @@ namespace Hoi4.Decisions
             var running = RunningOf(country, decision, target);
             if (d.IsMission) return running != null && d.SelectableMission && GateAvailable(country, d) && Hoi4Script.Test(d.Available, country, target);
             if (running != null || !GateAvailable(country, d)) return false;
-            if (!d.CustomCostTrigger.IsValid && Hoi4PoliticalPower.Of(country).ToDouble() < d.Cost) return false;
+            if (!d.CustomCostTrigger.IsValid && Hoi4PoliticalPower.Of(country).ToDouble() < d.CostOf(country)) return false;
             if (!Shown(country, d, target)) return false;
             if (d.Targeted && !targetChecked && !TargetValid(country, d, target)) return false;
             return Hoi4Script.Test(d.Available, country, target) && Affordable(country, d, target);
@@ -417,16 +431,18 @@ namespace Hoi4.Decisions
                 if (r != null) End(country, s, r, "completed", d.Complete);
                 return;
             }
-            if (!d.CustomCostTrigger.IsValid && d.Cost != 0) Hoi4PoliticalPower.Add(country, FP.FromDouble(-d.Cost));
+            double cost = d.CostOf(country);
+            if (!d.CustomCostTrigger.IsValid && cost != 0) Hoi4PoliticalPower.Add(country, FP.FromDouble(-cost));
             Core.Recording.SessionRecorder.Note("decision", "taken", country, 0, 0, target, d.Id);
             Hoi4Script.RunEffect(d.Complete, country, target, d.Index * 8 + 1);
-            if (d.DaysRemove > 0)
+            int daysRemove = d.DaysRemoveOf(country);
+            if (daysRemove > 0)
             {
                 ulong now = gameState.Time.CurrentTick;
-                s.Running.Add(new RunningDecision { Decision = decision, Target = target, Start = now, End = now + (ulong)d.DaysRemove * 24 });
+                s.Running.Add(new RunningDecision { Decision = decision, Target = target, Start = now, End = now + (ulong)daysRemove * 24 });
                 SetModifiers(country, s);
             }
-            else Done(s, d, target);
+            else Done(country, s, d, target);
             Changed?.Invoke(country);
         }
 
@@ -437,7 +453,7 @@ namespace Hoi4.Decisions
             if (d == null || country == 0 || RunningOf(country, decision, target) != null) return false;
             var s = Of(country);
             ulong now = gameState.Time.CurrentTick;
-            int days = d.IsMission ? d.MissionDays : Mathf.Max(1, d.DaysRemove);
+            int days = Mathf.Max(1, d.IsMission ? d.MissionDaysOf(country) : d.DaysRemoveOf(country));
             s.Running.Add(new RunningDecision { Decision = decision, Target = target, Start = now, End = now + (ulong)days * 24 });
             Core.Recording.SessionRecorder.Note("decision", "mission", country, 0, 0, target, d.Id);
             Changed?.Invoke(country);
@@ -452,14 +468,15 @@ namespace Hoi4.Decisions
             if (d.Modifier != null) SetModifiers(country, s);
             Core.Recording.SessionRecorder.Note("decision", how, country, 0, 0, r.Target, d.Id);
             Hoi4Script.RunEffect(effect, country, r.Target, d.Index * 8 + 2);
-            Done(s, d, r.Target);
+            Done(country, s, d, r.Target);
             Changed?.Invoke(country);
         }
 
-        void Done(CountryState s, DecisionDef d, ushort target)
+        void Done(ushort country, CountryState s, DecisionDef d, ushort target)
         {
+            int reEnable = d.DaysReEnableOf(country);
             if (d.FireOnlyOnce) s.ReEnable[(d.Index, target)] = ulong.MaxValue;
-            else if (d.DaysReEnable > 0) s.ReEnable[(d.Index, target)] = gameState.Time.CurrentTick + (ulong)d.DaysReEnable * 24;
+            else if (reEnable > 0) s.ReEnable[(d.Index, target)] = gameState.Time.CurrentTick + (ulong)reEnable * 24;
         }
 
         /// <summary>The modifiers of the country's running decisions (one source per decision).</summary>

@@ -132,6 +132,46 @@ namespace Hoi4.Diplomacy
             return w;
         }
 
+        /// <summary>Who would defend if the attacker declared war on the defender now: the defender, its subjects and
+        /// everyone DefenceJoins would bring in (the same rules, nothing changed). For the AI weighing a war.</summary>
+        public static List<ushort> WouldDefend(ushort attacker, ushort defender)
+        {
+            var side = new List<ushort>();
+            if (gameState == null || defender == 0) return side;
+            var attackers = new HashSet<ushort> { attacker };
+            foreach (ushort s in SubjectsOf(attacker)) attackers.Add(s);
+            var queue = new Queue<ushort>();
+            queue.Enqueue(defender);
+            foreach (ushort s in SubjectsOf(defender)) queue.Enqueue(s);
+            var seen = new HashSet<ushort>();
+            while (queue.Count > 0)
+            {
+                ushort d = queue.Dequeue();
+                if (attackers.Contains(d) || !seen.Add(d)) continue;
+                side.Add(d);
+                var candidates = new List<ushort>();
+                ushort overlord = OverlordOf(d);
+                if (overlord != 0) candidates.Add(overlord);
+                var faction = FactionOf(d);
+                if (faction != null) candidates.AddRange(faction.Members);
+                var guarantors = gameState.Diplomacy.GetGuaranteedBy(d);
+                guarantors.Sort();
+                foreach (ushort g in guarantors)
+                {
+                    bool bothSides = false;
+                    foreach (ushort a in attackers)
+                        if (gameState.Diplomacy.IsGuaranteeing(g, a) || SameFaction(g, a) || OverlordOf(a) == g) { bothSides = true; break; }
+                    if (!bothSides) candidates.Add(g);
+                }
+                foreach (ushort c in candidates)
+                {
+                    queue.Enqueue(c);
+                    foreach (ushort s in SubjectsOf(c)) queue.Enqueue(s);
+                }
+            }
+            return side;
+        }
+
         /// <summary>The defending side fills up: the defender's overlord, the faction of anyone on it, guarantors
         /// of anyone on it (a guarantor that also guarantees or is allied with an attacker stays out), and their
         /// subjects; until nobody more joins.</summary>

@@ -319,7 +319,9 @@ def scope_of(key, ctx):
     kl = key.lower()
     if kl.startswith("event_target:"):
         # a saved scope (save_event_target_as); a country unless its name says state
-        return f"event_target({quote(key[13:])})", "state" if "state" in kl else "country"
+        kind = "state" if "state" in kl else "country"
+        extra = ', "state"' if kind == "state" else ""
+        return f"event_target({quote(key[13:])}{extra})", kind
     word = ctx.scope_word(key) if key.upper() in ("ROOT", "THIS", "PREV", "FROM") else None
     if word:
         u = key.upper()
@@ -537,8 +539,10 @@ def scoped(expr, kind, body_items, ctx, ind, name=None):
         return lines
 
     if expr.startswith("event_target("):
-        # a saved scope may not be set (nil): its effects only when it is
+        # a saved scope may not be set: saved_target gives nil then, and its effects are skipped (event_target, for
+        # triggers, gives an empty scope instead)
         var = ctx.fresh(kind)
+        expr = "saved_target(" + expr[len("event_target("):]
         return ([f"{ind}do", f"{ind}  local {var} = {expr}", f"{ind}  if {var} then"] + body(var, ind + "    ")
                 + [f"{ind}  end", f"{ind}end"])
     direct = body(expr, ind)

@@ -9,9 +9,10 @@ namespace Hoi4.Scripts
     /// countries or states (a scope is kept as its variable key, so a country and a state of the same id differ).
     /// HOI4's built-in owned_states_at_game_start (RAJ.owned_states_at_game_start) is the states the country owned
     /// when the script world started.
-    /// Event targets: save_event_target_as / save_global_event_target_as keep a scope under a name, event_target(name)
-    /// gives it back (nil when never saved: the translator only runs effects on a set one), clear_global_event_target
-    /// forgets it. HOI4 keeps a plain event target only along the chain of events that saved it; here every target is
+    /// Event targets: save_event_target_as / save_global_event_target_as keep a scope under a name; event_target(name
+    /// [, "state"]) gives it back in triggers and values (an empty country or state when never saved, so a check on it
+    /// is simply false), saved_target(name) in effects (nil when never saved: the translator skips the effects then);
+    /// has_event_target asks whether it is saved, clear_global_event_target forgets it. HOI4 keeps a plain event target only along the chain of events that saved it; here every target is
     /// kept until it is saved again or cleared (the names are unique to their chains, so it reads the same).
     /// Collections: any_ / all_ / every_ / random_collection_element { collection = "game:all_majors" }, over HOI4's
     /// game collections (game:all_majors, game:all_countries, game:all_states, game:scope); a named one
@@ -30,6 +31,12 @@ namespace Hoi4.Scripts
         {
             eventTargets.Clear();
             Engine.SetFunction("event_target", (ref ScriptCall call) =>
+            {
+                if (call.String(0) is string n && eventTargets.TryGetValue(n, out var o)) call.Return(o);
+                else if (call.String(1) == "state") call.Return(noState);
+                else call.Return(noCountry);
+            });
+            Engine.SetFunction("saved_target", (ref ScriptCall call) =>
             {
                 if (call.String(0) is string n && eventTargets.TryGetValue(n, out var o)) call.Return(o);
             });
@@ -60,6 +67,8 @@ namespace Hoi4.Scripts
                     ArrayOf(call.Self<ScriptObject>(), call.String(1) ?? call.Table(1).String("array"), false)?.Clear();
                 });
                 t.SetMethod("save_event_target_as", (ref ScriptCall call) => SaveTarget(ref call));
+                t.SetMethod("has_event_target", (ref ScriptCall call) =>
+                    call.Return(call.String(1) is string n && eventTargets.ContainsKey(n)));
                 t.SetMethod("save_global_event_target_as", (ref ScriptCall call) => SaveTarget(ref call));
                 t.SetMethod("any_collection_element", (ref ScriptCall call) =>
                     call.Return(Any(ref call, Collection(ref call, 2), call.Function(1))));

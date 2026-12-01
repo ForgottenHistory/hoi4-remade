@@ -121,6 +121,23 @@ namespace Hoi4.Scripts
 
         static ScriptType character => characterType;
 
+        /// <summary>Whether a province of the state borders one the country owns (for the AI's war goal states).</summary>
+        public static bool BordersCountry(int state, ushort country)
+        {
+            foreach (var s in StateNeighbours(state)) if (StateOwner(s.Id) == country) return true;
+            return false;
+        }
+
+        /// <summary>Whether the two countries own provinces next to each other (land or sea link).</summary>
+        public static bool AreNeighbours(ushort a, ushort b)
+        {
+            foreach (var c in Neighbours(a)) if (c.Id == b) return true;
+            return false;
+        }
+
+        /// <summary>A country's army strength: the sum of its divisions' strength (strength_ratio's measure).</summary>
+        public static double ArmyStrengthOf(ushort country) => ArmyStrength(country);
+
         static bool SizeHolds(ScriptTable t, double have)
         {
             var size = t.Table("size");
