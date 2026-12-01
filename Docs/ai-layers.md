@@ -120,6 +120,66 @@ Measured: a section's centre moves a mean 47–64 km per step when carried, agai
 10. [x] **Secondary theatres attack** (2026-11-27, compiles, not yet play-tested): from `Recordings/20261127_122243_CUB`, 1938-06: Germany against Italy had its main effort on a 2-province front with 9 divisions while 51 and 40 divisions on its two other Italian fronts held for months, and empty provinces touching the line with one province were never entered. Now a theatre that isn't the main effort attacks once it has `OverwhelmRatio` (2) times the enemy divisions facing it, and a holding front walks into any undefended province (`Hoi4EnemyAI`), not only into bulges.
 8. [x] **Supply awareness** (2026-11-24): theatre budgets capped by what the front's supply feeds (hub supply plus state pools over the average division need; HOI4's AI_FRONT_DIVISIONS_PER_SUPPLY_POINT 1.0, at least one per province), the excess to theatres with room, then reserve; starving reserve divisions walk daily to fed provinces off the front (`RestReserves`). Found in `Recordings/20261124_163531_CUB`: the Soviets put 33 divisions in Qandahar (0.3 supply) with no cap. hoi4-custom-ai learned each area's limit from its divisions' supply; here the game knows the supply, so the cap is computed.
 
+## Defensive stance (2026-12-01, prototype)
+
+Why: Ethiopia against Italy capitulates in 2-5 months in every recording (`Recordings/20261201_163001_CUB`: 1936-03-15).
+It never digs in (entrenchment 0 in nearly every battle: the front re-planned every few days, up to 5 of 7 divisions
+marching), walks single divisions into empty provinces and weeks-long hopeless attacks, loses 8 of 13 divisions to
+"no friendly neighbour to retreat to" (4 at once stacked in 7944), and its only theatre is a "MAIN" attack effort
+with score 0.
+
+Plan: a country badly outmatched in a theatre stops holding the border and holds a chosen line.
+
+- [x] Prototype `Tools/prototypes/defence/lines.py`, ported from hoi4-custom-ai's `hoi4ai/defence.py` / `defend.py`
+  (tested there once: Poland against the game AI's Germany, 33.5 days). Candidate lines are minimum cuts over our
+  land: a crossing costs the divisions holding it needs (terrain attack, river, forts, combat width), a province given
+  up its victory points, factories and a little land, swept over prices and depths; Pareto on VP, factories, need. Main
+  line: the most VP our divisions hold, above the surrender limit + 0.15 after losing its best front city; fallback
+  inside it. Per line province its need, smoothed by the enemy that can attack it; a city whose loss leaves no buffer a
+  full stack; a fifth in reserve. Added here: a line needs at least one division per front province.
+  - Ethiopia at the start (13 divisions, 25 Italian within reach): gives up the Ogaden, holds the highlands on 5
+    provinces for 12.7 divisions, keeping 84% VP; fallback a last stand at 22%. By 1936-01-20 (5 divisions left, the
+    east lost) no line can be held.
+  - Poland at 1939-04-21 (44 against 125): a Vistula-San line keeping 69% VP for 73 (not holdable), Warsaw on it
+    with 1 division.
+  - Found: need is division for division (no army stats), so weak armies look stronger than they are; the capital
+    can sit on the line under-held (critical only when its loss alone breaks the buffer).
+- [x] Need from army stats (prototype): soft attack, defence and breakthrough per width from the templates (OOB
+  sub-units include their equipment) times how full the divisions are; the line dug in (+10% defence). Ethiopia:
+  1.80 / 6.60 / 0.93 against Italy's 3.26 / 11.23 / 1.78 in Africa, so no line is fully held (35 needed for 13);
+  the highland line is still the cheapest. A capital or a city with 10% of the victory points on the line is
+  critical (Warsaw now 5 divisions).
+- [x] C# (2026-12-01, compiles, not yet play-tested): `Hoi4BattlePlans.AIDefence.cs`, the engine's
+  `Core.Graph.MinCut` (Dinic). Stance per landmass at each plan: our power (strength share x (soft attack +
+  defence)) against the enemy's within 10 land hops, defend below 0.6, back to the border above 0.85 (notes
+  `ai_defence` / `defend`, `stand_up`). The line: the prototype's cut over our land within 15 hops of the enemy
+  (land further back is kept and joins the source), 16 prices x 9 depths, need from the divisions' real stats;
+  chosen again when a quarter of its front is lost or after 28 days (note `ai_defence` / `line` with each front
+  province's want, `!` critical). The landmass's border makes no theatre; one defence theatre of the line's front
+  takes every division there, no main effort, never attacking; its armies hold their stretch as AI fallback lines
+  (`Hoi4BattlePlan.Want`: `Distribute` spreads by it). Forts are left out (not in our combat yet).
+- [x] Defending armies, tactical: `Hoi4EnemyAI.Attack` takes only targets inside the line's kept land (a
+  breakthrough), at good odds or empty; never out past it; pockets still break out.
+- [ ] Not yet: a reserve behind the line (the mod's fastest fifth, counterattacking a breach at 1.5x or blocking
+  around it); dig-in kept explicitly (fallback lines don't move with the border, and holders keep their slot);
+  no stack in a province with one way out; pulling back early from a closing pocket.
+- [x] First play tests (2026-12-01, Ethiopia against Italy from the start, one run each, no errors):
+
+  | run | capitulated | provinces lost (fought for) | battles | dig-in at battle start | ETH destroyed | Italian strength dips (sum) |
+  |---|---|---|---|---|---|---|
+  | old AI (`20261201_163001_CUB`) | 03-15 | 33 (24) | 37 | 0.22 | 8 | 90 |
+  | defence v1 (`20261201_183646_CUB`) | 02-13 | 26 (15) | 20 | 0.59 | 3 | 80 |
+  | defence v2 (`20261201_183938_CUB`) | 03-29 | 33 (21) | 34 | 0.80 | 5 | 105 |
+
+  v1 chose the cheapest line when none held (need 35-41 for 13 divisions): each new line gave up more (84%, 78%,
+  63%, 53%, 28% of the victory points kept), Italy walked into 11 provinces unopposed and Ethiopia surrendered with
+  10 divisions alive. Fixed (v2): no line held, the most victory points among the lines with a division per front
+  province, within 3% the cheapest (Ethiopia: the border, weighted to where Italy masses). Still: 3 of the 6 border
+  provinces fall in the first 5 days (Ethiopian divisions at 50-70% strength, not yet dug in), and cut-off pieces
+  became 1-province "landmasses" with a line of their own. Old AI runs ranged 03-05 to 06-11, so one run each is
+  only a first read.
+- [ ] Measure more: several runs per version (a bridge command to restart from the start would help).
+
 ## Invariants to keep
 
 - **Determinism:** game time only, id-ordered loops, integer or FixedPoint maths, no float positions in decisions (the drawn path is presentation and must never feed the simulation; see the note in `Hoi4Offensive`).

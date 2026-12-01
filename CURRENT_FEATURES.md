@@ -104,6 +104,7 @@ One line per feature. The details are in the code, `Docs/` and the prototypes un
 ## AI
 
 - **War AI** - Theatres, budgets and 24-division armies holding front sections; reserves shipped by sea; supply caps; long marches by rail (see `Docs/ai-layers.md`)
+- **AI defensive stance** - a landmass whose divisions' power is under 0.6 of the enemy's near it (back above 0.85) holds a chosen line instead of the border: a minimum cut over its land by terrain, rivers, victory points and factories, the main line keeping the most victory points its divisions hold above the surrender limit; divisions per line province by need from both armies' stats and the enemy massing there, critical cities stacked; held as AI fallback lines; attacks only to take back land inside it; chosen again when a quarter is lost or after 28 days (`Hoi4BattlePlans.AIDefence`, notes `ai_defence`)
 - **AI offensives** - HOI4's force concentration: per attacking theatre a target (supply hub, port, victory points, capital) along the cheapest path by terrain, rivers, forts and rail; freshness, activation, at most 4; drawn with HOI4 > Show AI Plans
 - **Attacks** - Daily, from the line, odds-based, with reserves; along an active offensive's path first (uneven fights only there); called off when going badly; pockets break out
 - **Other AI** - Production, construction, recruitment, army templates and production plan, research (HOI4's weights), tank designs, focuses, decisions, event options

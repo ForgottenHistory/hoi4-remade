@@ -722,9 +722,10 @@ namespace Hoi4.Units
             var icon = Icon(type) ?? Icon("infantry");
             if (icon != null) Blit(icon, 0, 0, icon.Width, icon.Height, ox + 3, oy + 2);
 
-            if (s.Action >= 2 && s.ArmyId != 0)
+            if (s.ArmyId != 0)
             {
-                // The strip shows which army the division belongs to, not what it is doing
+                // The strip shows which army the division belongs to, not what it is doing: always there, idle and
+                // marching too (it was drawn only in battle, so a counter lost its army colour when the fight ended)
                 var army = Hoi4Armies.ColorOf(s.ArmyId);
                 var fill = (Color32)army;
                 var edgeCol = (Color32)(army * 0.4f);

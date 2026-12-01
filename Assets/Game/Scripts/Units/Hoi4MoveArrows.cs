@@ -227,8 +227,9 @@ namespace Hoi4.Units
                 if (points.Count < 2) continue;
                 // Like HOI4: the arrow starts at the division's province and the stretch already
                 // travelled toward the next province fills in
-                // the arrow's kind (the shader's colour): 2 retreat (grey), 1 attack (red), 0 a move
-                attack = Hoi4Combat.IsRetreating(id) ? 2f
+                // the arrow's kind (the shader's colour): 2 retreat (grey; a defender ordered out of its battle too),
+                // 1 attack (red), 0 a move
+                attack = Hoi4Combat.IsRetreating(id) || Hoi4Combat.Instance != null && Hoi4Combat.Instance.IsWithdrawing(id) ? 2f
                     : Hoi4Combat.Instance != null && Hoi4Combat.Instance.IsAttacking(id) ? 1f : 0f;
                 AddArrow(points, counters.WorldPerMapPixel, progress);
             }

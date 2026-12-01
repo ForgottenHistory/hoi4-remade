@@ -1091,6 +1091,38 @@ def collect_oob_names(items, out, dlc_here=False, dlc_outside=False):
                 collect_oob_names(v, out, dlc_outside or dlc, dlc_outside)
 
 
+def active_oob_names(items, out, chain=None):
+    """The set_oob / oob a country history file runs at the start with the DLC we count as owned (hoi4_dlc), in
+    order: top level and if / else_if / else blocks (not date blocks). An if whose limit can't hold with our DLC
+    (has_dlc of a missing one, NOT = { has_dlc = <owned> }) is skipped and its alternative runs: the next else_if /
+    else beside it, or one nested inside it (`if = { limit = ... set_oob = A else = { set_oob = B } }`). A limit
+    that doesn't depend on DLC alone counts as true. Ethiopia with By Blood Alone runs ETH_1936_bba (21 divisions,
+    irregulars), not the base ETH_1936 (13)."""
+    import hoi4_dlc
+
+    def run(block, unconditional):
+        ok = unconditional or hoi4_dlc.evaluate(get(block, "limit") or []) is not False
+        body = [e for e in block if not (isinstance(e[0], str) and e[0].lower() == "limit")]
+        if ok:
+            active_oob_names([e for e in body if e[0].lower() not in ("else", "else_if")], out)
+        else:  # its alternatives nested inside it
+            active_oob_names([e for e in body if e[0].lower() in ("else", "else_if")], out, chain=False)
+        return ok
+
+    for k, _, v in items:
+        key = k.lower() if isinstance(k, str) else ""
+        if key in ("oob", "set_oob") and isinstance(v, str):
+            out.append(v)
+            chain = None
+        elif key == "if" and isinstance(v, list):
+            chain = run(v, False)
+        elif key in ("else_if", "else") and isinstance(v, list):
+            if chain is False:
+                chain = run(v, key == "else")
+        else:
+            chain = None
+
+
 def ordinal_en(n):
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
@@ -1881,8 +1913,9 @@ def convert_oob(hoi4: Path, out: Path, existing_tags, ruling_party):
     divisions with resolved names, regiment stats) plus one engine unit type per division main
     regiment type (units/<type>.json5, the format the StarterKit unit system loads).
 
-    Uses each country's base-game land OOB (the no-DLC branch; DLC variants only add officers
-    and equipment variants). Naval and air OOBs are not converted. Countries that own no land
+    Uses the land OOB each country's history runs with the DLC we count as owned (active_oob_names:
+    Ethiopia's By Blood Alone OOB has 21 divisions with irregulars, the base one 13); tank designs come
+    from the No Step Back OOB. Naval and air OOBs are not converted. Countries that own no land
     at the start (releasables) are skipped."""
     names = load_division_name_groups(hoi4)
     subs = load_sub_units(hoi4)
@@ -1935,7 +1968,12 @@ def convert_oob(hoi4: Path, out: Path, existing_tags, ruling_party):
         found = []
         country_root = parse_pdx(read_text(f))
         collect_oob_names(country_root, found)
-        base = [o for o, dlc in found if not dlc and o.startswith(f"{tag}_{OOB_START}")]
+        # the OOB HOI4 runs with the DLC we own (Ethiopia's By Blood Alone OOB, Shanxi's, the Raj's...); then the
+        # base one
+        active = []
+        active_oob_names(country_root, active)
+        base = [o for o in active if o.startswith(f"{tag}_{OOB_START}")]
+        base += [o for o, dlc in found if not dlc and o.startswith(f"{tag}_{OOB_START}")]
         base += [o for o, _ in found if o == f"{tag}_{OOB_START}"]  # fallback: plain TAG_1936
         path = hoi4 / "history" / "units" / f"{base[0]}.txt" if base else None
         if path is None or not path.exists():
@@ -3948,7 +3986,8 @@ def convert_army_cards(hoi4: Path, out: Path):
                       ("exec_anim", "GFX_active_battleplan_anim"),
                       # an army on exercise: the turning cog (20 frames, 7 fps) and the stop-when-trained mark
                       ("exercise", "GFX_exercise_icon_anim_strip"), ("exercise_stop_at_max", "GFX_exercise_stop_at_max"),
-                      ("plan_value", "GFX_plan_value_strip")):   # plan grade over the play button: -, !, :, tick
+                      ("plan_value", "GFX_plan_value_strip"),    # plan grade over the play button: -, !, :, tick
+                      ("expand", "GFX_LG_expand_group_btn")):    # army group card: expand (0, >) / collapse (1, <)
         for i, fr in enumerate(gui.sprite_frames(hoi4, sprites, spr)):
             save(f"{name}_{i}", fr)
     (dst / "armies.json5").write_text(

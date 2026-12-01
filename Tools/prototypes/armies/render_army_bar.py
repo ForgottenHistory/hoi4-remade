@@ -1,6 +1,8 @@
 """Prototype of HOI4's army bar with army groups (interface/leadergroups.gui), checked against HOI4 screenshots of
-Germany's: the add-army-group card, an army group (field marshal Blomberg, 2/5 armies), its two armies (one
-selected) and the add-army card.
+Germany's (field marshal Blomberg, 2/5 armies) and, 2026-12-01, of an army group with no field marshal: its count
+is the armies alone ("2"); the boxes above its card and its armies' are tinted in the group's colour and join into
+one block; every card has the empty stop / play box (GFX_execute_stop_small_bg) above it; the group card shows the
+collapse arrow (GFX_LG_expand_group_btn) where the disband cross is.
 
 Positions are the gui's, relative to each portrait window's origin:
 - army (leader_groups_portrait_window, 68 x 97): background (army_mid_bg / army_end_bg, 2 frames: plain, in a
@@ -56,8 +58,25 @@ def text(d, x, y, w, s, size=17):
     d.text((x + w / 2, y + 11), s, font=f, fill=WHITE, anchor="mm")
 
 
-def army(img, d, x, y, colour, count, selected, last):
-    img.alpha_composite(spr("GFX_LG_army_end_bg" if last else "GFX_LG_army_mid_bg", 1), (x + 1, y - 46))
+def bg(img, name, colour, x, y, width):
+    """A box above a card: the half transparent grey sprite tinted (the group's colour in a group, as HOI4's
+    screenshot of an unassigned group: one teal block behind the marshal and his armies), stretched to the card's
+    slot so a group's boxes join without gaps."""
+    sp = spr(name, 1)
+    sp = sp.resize((width, sp.height))
+    r, g, b, a = sp.split()
+    lum = Image.merge("RGB", (r, g, b)).convert("L")
+    tint = Image.merge("RGB", [lum.point(lambda v, c=c: v * c // 255) for c in colour])
+    tint.putalpha(a)
+    img.alpha_composite(tint, (x, y))
+
+
+def army(img, d, x, y, colour, count, selected, last, group=None, slot=84):
+    if group:
+        bg(img, "GFX_LG_army_end_bg" if last else "GFX_LG_army_mid_bg", group, x, y - 46, slot)
+    else:
+        img.alpha_composite(spr("GFX_LG_army_end_bg" if last else "GFX_LG_army_mid_bg", 1), (x + 1, y - 46))
+    img.alpha_composite(spr("GFX_execute_stop_small_bg"), (x + 4, y - 34))  # small_button_bg: always there
     img.alpha_composite(portrait(DATA / "gfx/leaders/army/unknown.png", 0.39), (x + 8, y - 5))
     img.alpha_composite(spr("GFX_LG_group_frame", 1 if selected else 0), (x - 1, y - 12))
     img.alpha_composite(tinted(spr("GFX_group_marker2"), colour), (x + 2, y + 24))
@@ -65,25 +84,28 @@ def army(img, d, x, y, colour, count, selected, last):
     text(d, x, y + 75, 80, str(count))
 
 
+GROUP = (0, 150, 120)
+YELLOW = (150, 110, 0)
+
+
 def main():
-    img = Image.new("RGBA", (620, 230), (58, 66, 52, 255))
+    img = Image.new("RGBA", (300, 260), (58, 66, 52, 255))
     d = ImageDraw.Draw(img)
     y = 120
-    # the add-army-group card
-    img.alpha_composite(spr("GFX_group_add_marshal_bg"), (20, y - 15))
-    img.alpha_composite(spr("GFX_LG_select_group_marshal_btn"), (20, y - 15))
-    # the army group: Blomberg
-    x = 110
-    img.alpha_composite(spr("GFX_LG_army_group_bg", 1), (x - 1, y - 46))
-    img.alpha_composite(portrait(DATA / "gfx/leaders/army/GER_werner_von_blomberg.png", 0.45), (x + 8, y - 15))
+    # the army group, no field marshal assigned (HOI4 screenshot 2026-12-01): its count is the armies alone ("2";
+    # "armies/cap" only with a marshal, whose skill sets the cap); the collapse arrow (GFX_LG_expand_group_btn,
+    # frame 1 while open) where the disband cross is (that shows on hover)
+    x = 20
+    bg(img, "GFX_LG_army_group_bg", GROUP, x - 1, y - 46, 90)
+    img.alpha_composite(spr("GFX_execute_stop_small_bg"), (x + 8, y - 44))
+    img.alpha_composite(portrait(DATA / "gfx/leaders/army/unknown.png", 0.45), (x + 8, y - 15))
     img.alpha_composite(spr("GFX_LG_army_group_frame", 0), (x - 1, y - 21))
-    img.alpha_composite(spr("GFX_LG_disband_group_btn"), (x + 68, y - 15))
-    text(d, x + 4, y + 75, 80, "2/5")
-    army(img, d, 200, y, RED, 4, False, False)
-    army(img, d, 290, y, TEAL, 6, True, True)
-    # the add-army card
-    img.alpha_composite(spr("GFX_group_add_leader_bg"), (390, y - 6))
-    img.alpha_composite(spr("GFX_LG_select_group_btn"), (390, y - 6))
+    img.alpha_composite(tinted(spr("GFX_group_marker4"), GROUP), (x + 0, y + 18))
+    img.alpha_composite(spr("GFX_LG_expand_group_btn", 1), (x + 73, y - 15))
+    text(d, x + 4, y + 75, 80, "2")
+    # its armies follow at the card pitch (a group card 90, an army 84)
+    army(img, d, x + 90, y, RED, 11, False, False, GROUP)
+    army(img, d, x + 90 + 84, y, YELLOW, 6, False, True, GROUP)
     img.save(OUT / "army_bar.png")
     print(OUT / "army_bar.png")
 

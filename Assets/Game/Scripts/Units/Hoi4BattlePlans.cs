@@ -49,6 +49,9 @@ namespace Hoi4.Units
         // A line dragged over part of a stretch (right-drag): the stretch's other front provinces, which it keeps out
         // as the border moves (new front provinces next to it join, these never do). Null: it holds whole stretches.
         public HashSet<ushort> Outside;
+        // An AI defence line's divisions per province (Hoi4BattlePlans.AIDefence): spread by these instead of evenly.
+        // Null: evenly.
+        public Dictionary<ushort, int> Want;
         public readonly Dictionary<ushort, ushort> Slot = new Dictionary<ushort, ushort>(); // unit -> the front province it holds
         public readonly Dictionary<(ushort, int), bool> Reach = new Dictionary<(ushort, int), bool>(); // (province, front) reachable by land; cleared with the fronts
         public readonly Dictionary<ushort, int> FrontIndex = new Dictionary<ushort, int>(); // front province -> its front
@@ -2140,25 +2143,48 @@ namespace Hoi4.Units
 
             // Within a front: evenly spaced provinces along it, every province its share when there are more
             var planned = new List<(int index, int front)>(ids.Count);
-            var cap = new int[fronts.Count]; // most divisions a province of the front holds
             for (int f = 0; f < fronts.Count; f++)
             {
                 var front = fronts[f];
                 int m = alloc[f], p = front.Count;
                 if (m == 0 || p == 0) continue;
+                if (plan.Want != null)
+                {
+                    // An AI defence line: each province its share of the front's divisions by its Want (largest
+                    // remainder, ties the earlier along the line)
+                    long sum = 0;
+                    foreach (ushort q in front) sum += plan.Want.TryGetValue(q, out int w) ? Math.Max(1, w) : 1;
+                    var share = new int[p];
+                    var rem = new List<(long r, int i)>(p);
+                    int handed = 0;
+                    for (int i = 0; i < p; i++)
+                    {
+                        long w = plan.Want.TryGetValue(front[i], out int wi) ? Math.Max(1, wi) : 1;
+                        share[i] = (int)(w * m / sum);
+                        handed += share[i];
+                        rem.Add((w * m % sum, i));
+                    }
+                    rem.Sort((x, y) => x.r != y.r ? y.r.CompareTo(x.r) : x.i.CompareTo(y.i));
+                    for (int k = 0; k < m - handed && k < rem.Count; k++) share[rem[k].i]++;
+                    for (int i = 0; i < p; i++)
+                    {
+                        for (int k = 0; k < share[i]; k++) planned.Add((i, f));
+                    }
+                    continue;
+                }
                 int each = m / p, extra = m % p;
-                cap[f] = each + (extra > 0 ? 1 : 0);
                 for (int i = 0; i < p; i++)
                     for (int k = 0; k < each; k++) planned.Add((i, f));
                 for (int k = 0; k < extra; k++)
                     planned.Add((Math.Min((2 * k + 1) * p / (2 * extra), p - 1), f)); // (k + 0.5) * p / extra
             }
 
-            // Stable lines: a division keeps its slot while that province is still on the same front and the
-            // front has room (allotment, and no more on one province than an even spread puts there); each kept
-            // division takes the place of the nearest planned slot of its front. Only the rest is handed out
-            // again, so a province won or lost moves a division or two, not the whole line (re-spacing every
-            // slot each time a front changed kept most divisions marching between slots they never reached).
+            // Stable lines: a division keeps its slot while that province is still on the same front and the plan
+            // still has a slot free on that very province; it takes that slot. Only the rest is handed out again,
+            // so a province won or lost moves a division or two, not the whole line (re-spacing every slot each
+            // time a front changed kept most divisions marching between slots they never reached). Keeping up to
+            // the fullest province's count and taking any slot of the front instead let stacks stay where they
+            // stood: 10 divisions on 4 provinces kept 3-3-3 and left 1 for the fourth instead of 2-3-2-3.
             var frontIndex = new Dictionary<ushort, (int front, int index)>();
             for (int f = 0; f < fronts.Count; f++)
                 for (int i = 0; i < fronts[f].Count; i++) frontIndex[fronts[f][i]] = (f, i);
@@ -2179,12 +2205,10 @@ namespace Hoi4.Units
                 if (kept[f] >= alloc[f] || !Reaches(u, f)) continue;
                 if (pinned.TryGetValue(u, out int pinFront) && pinFront != f) continue;
                 onProvince.TryGetValue(had, out int there);
-                if (there >= Math.Max(1, cap[f])) continue;
                 int best = -1;
-                for (int s = 0; s < planned.Count; s++)
-                    if (plannedLeft[s] && planned[s].front == f
-                        && (best < 0 || Math.Abs(planned[s].index - at.index) < Math.Abs(planned[best].index - at.index))) best = s;
-                if (best < 0) continue;
+                for (int s = 0; s < planned.Count && best < 0; s++)
+                    if (plannedLeft[s] && planned[s].front == f && planned[s].index == at.index) best = s;
+                if (best < 0) continue; // its province is full: it goes where the plan is short
                 plannedLeft[best] = false;
                 kept[f]++;
                 onProvince[had] = there + 1;

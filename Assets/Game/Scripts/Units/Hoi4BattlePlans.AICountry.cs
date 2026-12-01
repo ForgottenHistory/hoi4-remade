@@ -110,6 +110,7 @@ namespace Hoi4.Units
             public bool Overseas, Main, Attacking;            // Overseas: not on the landmass with the capital
             public Dictionary<ushort, int> ArmyOf;            // province -> army id
             public List<int> Armies = new List<int>();        // in order along the front
+            public DefenceLine Defence;                       // a defended landmass's line (Hoi4BattlePlans.AIDefence): held as fallback lines
         }
 
         sealed class AIState
@@ -136,6 +137,9 @@ namespace Hoi4.Units
             public readonly Dictionary<ushort, int> OffZone = new Dictionary<ushort, int>();    // province -> provinces to go on an active path
             public readonly Dictionary<int, bool> OffArmies = new Dictionary<int, bool>();      // army running an offensive -> active
             public long OffDrawKey;                                                             // the drawn offensives (ShowAIPlans)
+            // Defensive stance (Hoi4BattlePlans.AIDefence.cs): landmasses (walk labels) that defend, and their lines
+            public readonly HashSet<int> Defending = new HashSet<int>();
+            public readonly Dictionary<int, DefenceLine> Defence = new Dictionary<int, DefenceLine>();
         }
 
         readonly Dictionary<ushort, AIState> aiStates = new Dictionary<ushort, AIState>();
@@ -273,11 +277,24 @@ namespace Hoi4.Units
             }
             Spent("ai_scan", t);
             if (front.Count == 0) { StandDown(country); return; }
+            string lineWhy = null;
+            if (aiStates.TryGetValue(country, out var defs) && defs.Defence.Count > 0)
+            {
+                // a defended landmass's front is its line (what it still holds of it), not the border
+                int[] lab = Landmasses(country);
+                front.RemoveAll(p => lab[p] >= 0 && defs.Defence.ContainsKey(lab[p]));
+                foreach (var kv in defs.Defence)
+                {
+                    front.AddRange(HeldLineFront(country, kv.Value));
+                    if (lineWhy == null && LineBroken(country, kv.Value, out string why)) lineWhy = why;
+                }
+            }
             if (aiStates.TryGetValue(country, out var was)) NoteLosses(country, was);
             t = CostStart();
             string reason = null;
             if (!aiStates.TryGetValue(country, out var st)) reason = "first plan";
             else if (Today - st.LastPlan >= PlanDays) reason = "weekly";
+            else if (lineWhy != null) reason = lineWhy;
             else if (!enemies.SetEquals(st.Enemies)) reason = "other enemies";
             else if (Math.Abs(front.Count - st.FrontSize) * 4 > st.FrontSize) reason = $"front {st.FrontSize} -> {front.Count} provinces";
             else foreach (int a in st.Budget.Keys) if (armies.Get(a) == null) { reason = "an army is gone"; break; }
@@ -623,7 +640,7 @@ namespace Hoi4.Units
             {
                 int have = 0;
                 foreach (int a in th.Armies) have += armies.Get(a)?.Units.Count ?? 0;
-                th.Attacking = have > 0 && FP.FromInt(have) >= FP.FromInt(th.Facing) * (th.Main ? AttackRatio : OverwhelmRatio);
+                th.Attacking = th.Defence == null && have > 0 && FP.FromInt(have) >= FP.FromInt(th.Facing) * (th.Main ? AttackRatio : OverwhelmRatio);
                 if (th.Attacking) foreach (int a in th.Armies) st.AttackArmies.Add(a);
             }
         }
@@ -648,6 +665,14 @@ namespace Hoi4.Units
                     if (Land(n) && IsEnemy(C(n))) { front.Add(p); break; }
             }
             if (front.Count == 0) { StandDown(country); return; }
+            int[] labels;
+            Dictionary<ushort, FP> homeCost;
+            using (Cost(LandmassesMarker, "ai_landmasses")) labels = Landmasses(country);
+            using (Cost(HomeCostsMarker, "ai_home_costs")) homeCost = HomeCosts(country);
+            // Defending landmasses hold a chosen line instead of the border (AIDefence): their border provinces make
+            // no theatre; the line's theatre is added below
+            var defending = UpdateDefence(country, st, front, labels);
+            if (defending.Count > 0) front.RemoveAll(p => labels[p] >= 0 && defending.Contains(labels[p]));
             var frontSet = new HashSet<ushort>(front);
             var root = new Dictionary<ushort, ushort>();
             foreach (ushort p in front) root[p] = p;
@@ -667,10 +692,6 @@ namespace Hoi4.Units
             // Facing the same enemy province joins fronts only on the same landmass: a cut-off piece facing the
             // main front's enemy took the main front onto its landmass (its label came from whichever province
             // was first) and starved it of divisions
-            int[] labels;
-            Dictionary<ushort, FP> homeCost;
-            using (Cost(LandmassesMarker, "ai_landmasses")) labels = Landmasses(country);
-            using (Cost(HomeCostsMarker, "ai_home_costs")) homeCost = HomeCosts(country);
             foreach (var l in faced.Values)
                 for (int i = 1; i < l.Count; i++) if (labels[l[i]] == labels[l[0]]) Union(l[0], l[i]);
             var groups = Groups(front, Find);
@@ -795,6 +816,14 @@ namespace Hoi4.Units
                 theatres.Add(t);
             }
 
+            foreach (int label in new SortedSet<int>(defending))
+            {
+                var dt = DefenceTheatre(country, st.Defence[label], home);
+                if (dt == null) continue;
+                using (Cost(FacingMarker, "ai_facing")) dt.Facing = FacingDivisions(dt.Provinces, new SortedSet<ushort>(gameState.Diplomacy.GetEnemies(country)));
+                theatres.Add(dt);
+            }
+
             // --- Carry yesterday's sections by nearness; whose armies are where --------------------------
             var near = CarrySections(st, CarryHops);
             var mine = new Dictionary<int, int>(); // army -> theatre holding most of its carried provinces
@@ -835,6 +864,12 @@ namespace Hoi4.Units
             {
                 var open = kv.Value;
                 int total = divisionsByLabel.TryGetValue(kv.Key, out int on) ? on : 0;
+                if (defending.Contains(kv.Key))
+                {
+                    // a defended landmass: no main effort; its line takes every division there (its only theatre)
+                    foreach (int i in open) theatres[i].Budget = theatres[i].Defence != null ? total : 0;
+                    continue;
+                }
                 int best = open[0];
                 foreach (int i in open) if (theatres[i].Score > theatres[best].Score) best = i;
                 // the old main effort here: the theatre holding most of the main armies
@@ -1071,7 +1106,7 @@ namespace Hoi4.Units
                     foreach (var kv in t.ArmyOf) if (kv.Value == a) n++;
                     parts.Add($"{army?.Name ?? a.ToString()} {army?.Units.Count ?? 0}/{st.Budget[a]} on {n}p");
                 }
-                summary.Add($"{TheatreName(t)}{(t.Main ? " MAIN" : "")}{(t.Attacking ? " ATTACK" : "")}{(t.Overseas ? " OVERSEAS" : "")} {t.Provinces.Count}p danger {t.Danger.ToFloat():0.00} momentum {t.Momentum.ToFloat():0.00} pressure {t.Pressure.ToFloat():0.00} need {t.Need} supply {t.Supply.ToFloat():0.0} (cap {t.SupplyCap}) budget {t.Budget}: {string.Join(", ", parts)}");
+                summary.Add($"{TheatreName(t)}{(t.Defence != null ? " DEFENCE" : "")}{(t.Main ? " MAIN" : "")}{(t.Attacking ? " ATTACK" : "")}{(t.Overseas ? " OVERSEAS" : "")} {t.Provinces.Count}p danger {t.Danger.ToFloat():0.00} momentum {t.Momentum.ToFloat():0.00} pressure {t.Pressure.ToFloat():0.00} need {t.Need} supply {t.Supply.ToFloat():0.0} (cap {t.SupplyCap}) budget {t.Budget}: {string.Join(", ", parts)}");
             }
             Core.Recording.SessionRecorder.Note("ai_country", "theatres", country, 0, 0, st.MainEnemy,
                 $"plan ({reason}): {own.Count} divisions, reserve target {reserve}; {string.Join(" | ", summary)}");
@@ -1204,7 +1239,20 @@ namespace Hoi4.Units
         void UpdateArmyLines(ushort country, List<Theatre> theatres)
         {
             var want = new Dictionary<(int army, ushort enemy), HashSet<ushort>>();
+            // a defended landmass's armies hold their stretch of its line as a fallback line (AIDefence), in line order
+            var lineWant = new SortedDictionary<int, (List<ushort> line, DefenceLine def)>();
             foreach (var t in theatres)
+            {
+                if (t.Defence == null) continue;
+                foreach (ushort p in t.Order)
+                {
+                    if (!t.ArmyOf.TryGetValue(p, out int a)) continue;
+                    if (!lineWant.TryGetValue(a, out var w)) lineWant[a] = w = (new List<ushort>(), t.Defence);
+                    w.line.Add(p);
+                }
+            }
+            foreach (var t in theatres)
+                if (t.Defence == null)
                 foreach (var kv in t.ArmyOf)
                     foreach (ushort n in Neighbours(kv.Key))
                     {
@@ -1220,9 +1268,16 @@ namespace Hoi4.Units
                 return f;
             }
             var have = new Dictionary<(int, ushort), Hoi4BattlePlan>();
+            var haveLine = new Dictionary<int, Hoi4BattlePlan>();
             foreach (var plan in new List<Hoi4BattlePlan>(plans))
             {
                 if (!plan.IsAI || plan.Owner != country) continue;
+                if (plan.IsFallback)
+                {
+                    if (!lineWant.ContainsKey(plan.ArmyId) || haveLine.ContainsKey(plan.ArmyId)) { RemovePlan(plan); if (IsDrawn(plan)) simMeshDirty = true; }
+                    else haveLine[plan.ArmyId] = plan;
+                    continue;
+                }
                 if (!want.ContainsKey((plan.ArmyId, plan.Country)) || have.ContainsKey((plan.ArmyId, plan.Country)))
                 {
                     RemovePlan(plan);
@@ -1253,6 +1308,29 @@ namespace Hoi4.Units
                     Core.Recording.SessionRecorder.Note("plans", "created", country, 0, 0, key.enemy, $"plan {plan.Id} (AI) army {key.army}: fronts {FrontSizes(plan)}");
                 }
                 if (IsDrawn(plan)) { plan.TraceDirty = true; simMeshDirty = true; }
+                dirtyPlans.Add(plan);
+            }
+            foreach (var kv in lineWant)
+            {
+                var (line, def) = kv.Value;
+                line.RemoveAll(p => !CanHoldAt(country, p));
+                bool fresh = !haveLine.TryGetValue(kv.Key, out var plan);
+                if (line.Count == 0) { if (!fresh) RemovePlan(plan); continue; }
+                var wantOf = new Dictionary<ushort, int>();
+                foreach (ushort p in line) wantOf[p] = def.Want.TryGetValue(p, out int n) ? n : 1;
+                bool same = !fresh && plan.Line.Count == line.Count && plan.Want != null;
+                if (same) for (int i = 0; i < line.Count; i++) if (plan.Line[i] != line[i] || plan.Want[line[i]] != wantOf[line[i]]) { same = false; break; }
+                if (same) continue;
+                if (fresh) plan = new Hoi4BattlePlan { Id = nextId++, Owner = country, IsAI = true, ArmyId = kv.Key, Line = line };
+                else plan.Line = line;
+                plan.Want = wantOf;
+                SetFronts(plan, FallbackFronts(plan));
+                if (fresh)
+                {
+                    plans.Add(plan);
+                    Core.Recording.SessionRecorder.Note("plans", "created", country, 0, line[0], 0, $"plan {plan.Id} (AI defence line) army {kv.Key}: {line.Count} provinces");
+                }
+                if (IsDrawn(plan)) { TraceLine(plan); simMeshDirty = true; }
                 dirtyPlans.Add(plan);
             }
         }

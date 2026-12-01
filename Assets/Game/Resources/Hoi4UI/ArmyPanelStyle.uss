@@ -34,6 +34,10 @@
 .ag-frame { position: absolute; left: 0; top: 0; width: 90px; height: 126px; }
 .ag-count { position: absolute; left: 5px; top: 96px; width: 80px; height: 18px; font-size: 15px; -unity-text-align: middle-center; color: rgb(235, 235, 225); }
 .ag-disband { position: absolute; left: 69px; top: 6px; width: 16px; height: 16px; }
+/* expand at (73, -15) of the portrait window: (74, 6) of the laurel frame, 14 x 20 */
+.ag-expand { position: absolute; left: 74px; top: 6px; width: 14px; height: 20px; }
+/* small_button_bg at (8, -44) of the group's portrait window, whose origin is (1, 21) of the frame: (9, -10) */
+.ag-exec-bg { position: absolute; left: 9px; top: -10px; width: 78px; height: 26px; }
 /* group_marker at (0, 18) of the portrait window: (1, 39) of the laurel frame */
 .ag-marker { position: absolute; left: 1px; top: 39px; width: 85px; height: 29px; }
 /* the add-army-group card: GFX_group_add_marshal_bg under GFX_LG_select_group_marshal_btn, 70 x 96 */
@@ -42,12 +46,15 @@
 /* its frame: the laurel frame's third state, without the count box */
 .ag-add-frame { position: absolute; left: 0; top: 13px; width: 90px; height: 126px; --sprite: "gfx/interface/armies/group_frame_2.png"; }
 
-/* The boxes above the cards (army_group_bg, army_mid_bg, army_end_bg at y -46 of the portrait window): a group's
-   field marshal and its armies form one block. HOI4 draws them dark: the half transparent grey is tinted. */
+/* The boxes above the cards (army_group_bg, army_mid_bg, army_end_bg at y -46 of the portrait window). An army
+   alone: dark (the half transparent grey tinted). In a group: tinted in the group's colour (Hoi4ArmyPanel) and
+   stretched over the whole slot, so the field marshal and his armies form one coloured block (HOI4 screenshot). */
 .ac-bg { position: absolute; top: -12px; -unity-background-image-tint-color: rgb(95, 95, 95); }
 .ac-bg-group { left: 0; width: 87px; height: 151px; }
 .ac-bg-mid { left: 2px; width: 80px; height: 149px; }
 .ac-bg-end { left: 2px; width: 84px; height: 150px; }
+.ac-bg-group { left: 0; width: 90px; }
+.ac-bg-in-group { left: 0; width: 84px; }
 /* group_marker: GFX_group_marker2 (two bars at the frame's side gaps) in the army's colour, at (2, 24) of the
    portrait window: (3, 36) of the frame */
 .ac-marker { position: absolute; left: 3px; top: 36px; width: 73px; height: 23px; }

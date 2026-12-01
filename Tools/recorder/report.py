@@ -523,6 +523,22 @@ def main():
         plans = ", ".join(f"{k} {n}" for k, n in why.get(c, Counter()).most_common(4))
         print(f"{c:6} plans {sum(why.get(c, Counter()).values())} ({plans}); joined {joined[c]}, to reserve {reserved[c]}, armies disbanded {disbanded[c]}; last {r['date']}: {r['text'][:600]}")
 
+    # --- war AI defensive stance (Hoi4BattlePlans.AIDefence, Docs/ai-layers.md "Defensive stance") ----
+    print("\n## War AI defence (stance changes; lines chosen per country, the first and last)")
+    aid = [r for r in notes if r["system"] == "ai_defence" and (not only or r["country"] == only)]
+    if not aid:
+        print("none")
+    for r in [r for r in aid if r["kind"] in ("defend", "stand_up")][:30]:
+        print(f"{r['date']}  {r['country']:6} {r['kind']:8} {r['text'][:300]}")
+    lines_by = defaultdict(list)
+    for r in aid:
+        if r["kind"] == "line":
+            lines_by[r["country"]].append(r)
+    for c, ls in sorted(lines_by.items(), key=lambda kv: -len(kv[1]))[:a.top + 8]:
+        print(f"{c:6} {len(ls)} lines; first {ls[0]['date']}: {ls[0]['text'][:500]}")
+        if len(ls) > 1:
+            print(f"{'':6} last {ls[-1]['date']}: {ls[-1]['text'][:500]}")
+
     # --- war AI offensives (Hoi4BattlePlans.AIOffensives, Docs/ai-layers.md step 4) ---------------
     print("\n## War AI offensives (picked; reached with median days; stale; out of reach; ended by others; picked waiting)")
     aio = [r for r in notes if r["system"] == "ai_offensive" and (not only or r["country"] == only)]

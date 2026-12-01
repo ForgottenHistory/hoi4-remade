@@ -71,7 +71,11 @@ namespace Hoi4.Units
         readonly List<ushort> destroyed = new List<ushort>();
         int lastBattleCount;
         readonly HashSet<ushort> retreating = new HashSet<ushort>(); // broken divisions marching to safety
-        System.IDisposable arrivedSub;
+        // Defenders given a move order while in their battle (HOI4: a withdrawal, the grey arrow): they leave when
+        // the march gets there. A march already under way when the attack came stays a march: the division stays
+        // in the battle (ArrivalBlocker) and walks on when it is over
+        readonly HashSet<ushort> withdrawing = new HashSet<ushort>();
+        System.IDisposable arrivedSub, startedSub;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
@@ -102,8 +106,9 @@ namespace Hoi4.Units
             gameState.Units.MovementQueue.TicksPerDay = 24; // HOI4 divisions advance every hour
             var gs = gameState;
             gameState.Units.MovementQueue.LegTicks = (unit, from, to) => Hoi4Movement.LegHours(gs, unit, from, to); // hours
-            gameState.Units.MovementQueue.ArrivalBlocker = EnemyHolds;
+            gameState.Units.MovementQueue.ArrivalBlocker = Blocks;
             arrivedSub = gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(e => OnArrived(e.UnitID, e.DestinationProvinceID));
+            startedSub = gameState.EventBus.Subscribe<UnitMovementStartedEvent>(e => OnOrdered(e.UnitID));
         }
 
         void OnDestroy()
@@ -111,10 +116,11 @@ namespace Hoi4.Units
             if (Instance == this) Instance = null;
             if (gameState != null)
             {
-                if (gameState.Units?.MovementQueue != null && gameState.Units.MovementQueue.ArrivalBlocker == (System.Func<ushort, ushort, bool>)EnemyHolds)
+                if (gameState.Units?.MovementQueue != null && gameState.Units.MovementQueue.ArrivalBlocker == (System.Func<ushort, ushort, bool>)Blocks)
                     gameState.Units.MovementQueue.ArrivalBlocker = null;
             }
             arrivedSub?.Dispose();
+            startedSub?.Dispose();
             Battles.Clear();
         }
 
@@ -128,6 +134,38 @@ namespace Hoi4.Units
             foreach (var b in Battles)
                 if (b.From == province && Hoi4Occupation.ControllerOf(gameState, b.To) == country) return true;
             return false;
+        }
+
+        /// <summary>Presentation (grey move arrow, like a retreat): a division ordered to move while it defended in a
+        /// battle. It fights on until the march gets it out of the province.</summary>
+        public bool IsWithdrawing(ushort unitId) =>
+            gameState != null && withdrawing.Contains(unitId) && gameState.Units.MovementQueue.IsUnitMoving(unitId);
+
+        /// <summary>The division stands in a province under attack (it defends there).</summary>
+        bool Defending(ushort unitId)
+        {
+            if (!gameState.Units.HasUnit(unitId)) return false;
+            ushort at = gameState.Units.GetUnit(unitId).provinceID;
+            foreach (var b in Battles) if (b.To == at) return true;
+            return false;
+        }
+
+        /// <summary>A move order: given to a defender in its battle, it is a withdrawal (not an attack: a defender
+        /// attacking out of its province is fighting another battle).</summary>
+        void OnOrdered(ushort unitId)
+        {
+            if (gameState == null || retreating.Contains(unitId)) return;
+            if (fighting.Contains(unitId) && Defending(unitId) && !IsAttacking(unitId)) withdrawing.Add(unitId);
+            else withdrawing.Remove(unitId);
+        }
+
+        /// <summary>Engine arrival gate: no entering a province an enemy holds (EnemyHolds), and a defender whose
+        /// march was under way when the attack came stays in its battle until it is over (HOI4: only an order given
+        /// in battle withdraws).</summary>
+        bool Blocks(ushort unitId, ushort province)
+        {
+            if (EnemyHolds(unitId, province)) return true;
+            return fighting.Contains(unitId) && !withdrawing.Contains(unitId) && !retreating.Contains(unitId) && Defending(unitId);
         }
 
         /// <summary>Presentation (red move arrow, attack counter): this division's move is an attack, its next
@@ -170,6 +208,7 @@ namespace Hoi4.Units
 
             foreach (var l in byProvince.Values) l.Clear();
             retreating.RemoveWhere(id => !units.MovementQueue.IsUnitMoving(id));
+            withdrawing.RemoveWhere(id => !units.MovementQueue.IsUnitMoving(id));
             foreach (ushort id in units.GetAllUnits())
             {
                 if (retreating.Contains(id)) continue; // retreating divisions take no part
@@ -192,6 +231,7 @@ namespace Hoi4.Units
             Battles.Clear();
             fighting.Clear();
             destroyed.Clear();
+            RedirectRetreats(diplomacy); // byProvince is this hour's: a destination an enemy took or stands in
             // Battles in province order: a division can take part in one and be destroyed in another
             var targets = new List<ushort>();
             foreach (var kv in attackersOf) if (kv.Value.Count > 0) targets.Add(kv.Key);
@@ -259,6 +299,7 @@ namespace Hoi4.Units
         /// <summary>A retreating division that arrives where an enemy stands is overrun: gone at once.</summary>
         void OnArrived(ushort unitId, ushort province)
         {
+            withdrawing.Remove(unitId); // out of the battle it left
             if (!retreating.Remove(unitId) || Hoi4Divisions.Instance == null) return;
             if (!EnemyPresent(unitId, province)) return;
             Core.Recording.SessionRecorder.Note("combat", "overrun", gameState.Units.GetUnit(unitId).countryID, unitId, province, 0, "retreated into an enemy");
@@ -408,33 +449,72 @@ namespace Hoi4.Units
                 if (d.Organisation <= FP.Zero && d.Strength > FP.Zero) Retreat(d, target, attackerCountries, diplomacy, divisions);
         }
 
-        /// <summary>Move a broken division to a friendly neighbouring province free of enemies; destroyed when there is none.</summary>
-        void Retreat(Hoi4Division d, ushort from, HashSet<ushort> enemies, Core.Diplomacy.DiplomacySystem diplomacy, Hoi4Divisions divisions)
+        /// <summary>A province a division of the country can retreat to: passable land it or an ally controls (occupied
+        /// ground is not friendly) with no enemy division in it.</summary>
+        bool SafeForRetreat(ushort country, ushort p, Core.Diplomacy.DiplomacySystem diplomacy)
         {
-            var units = gameState.Units;
-            if (!units.HasUnit(d.UnitId)) return;
-            ushort country = units.GetUnit(d.UnitId).countryID;
+            if (Hoi4Regions.IsWater(p) || Hoi4Regions.IsImpassable(p)) return false;
+            ushort owner = Hoi4Occupation.ControllerOf(gameState, p);
+            if (owner != country && !diplomacy.AreAllied(country, owner)) return false;
+            if (byProvince.TryGetValue(p, out var list))
+                foreach (ushort other in list)
+                {
+                    ushort c = gameState.Units.GetUnit(other).countryID;
+                    if (c != country && diplomacy.IsAtWar(country, c)) return false;
+                }
+            return true;
+        }
+
+        /// <summary>The neighbour of FROM to retreat to: a safe one (SafeForRetreat), the country's own before an
+        /// ally's, the lowest id first; 0 when there is none.</summary>
+        ushort RetreatTarget(ushort country, ushort from, Core.Diplomacy.DiplomacySystem diplomacy, ushort except = 0)
+        {
             ushort best = 0;
             bool bestOwn = false;
-            var neighbours = gameState.Adjacencies.GetNeighborsWhere(from, p =>
-            {
-                if (Hoi4Regions.IsWater(p) || Hoi4Regions.IsImpassable(p)) return false;
-                ushort owner = Hoi4Occupation.ControllerOf(gameState, p); // occupied ground is not friendly
-                if (owner != country && !diplomacy.AreAllied(country, owner)) return false;
-                if (byProvince.TryGetValue(p, out var list))
-                    foreach (ushort other in list)
-                    {
-                        ushort c = units.GetUnit(other).countryID;
-                        if (c != country && diplomacy.IsAtWar(country, c)) return false;
-                    }
-                return true;
-            });
+            var neighbours = gameState.Adjacencies.GetNeighborsWhere(from, p => p != except && SafeForRetreat(country, p, diplomacy));
             neighbours.Sort(); // the engine's adjacency map has no fixed order
             foreach (ushort p in neighbours)
             {
                 bool own = Hoi4Occupation.ControllerOf(gameState, p) == country;
                 if (best == 0 || (own && !bestOwn)) { best = p; bestOwn = own; }
             }
+            return best;
+        }
+
+        /// <summary>Hourly: a retreat whose destination an enemy took (or stepped into) on the way turns to the next
+        /// safe neighbour of the province it is leaving; with none, the division is trapped and destroyed. It used
+        /// to walk on into the enemy and be overrun on arrival. Retreating divisions in id order.</summary>
+        void RedirectRetreats(Core.Diplomacy.DiplomacySystem diplomacy)
+        {
+            if (retreating.Count == 0) return;
+            var units = gameState.Units;
+            var ids = new List<ushort>(retreating);
+            ids.Sort();
+            foreach (ushort id in ids)
+            {
+                if (!units.HasUnit(id) || !units.MovementQueue.TryGetMovementState(id, out var st)) continue;
+                ushort country = units.GetUnit(id).countryID;
+                if (SafeForRetreat(country, st.destinationProvinceID, diplomacy)) continue;
+                ushort from = units.GetUnit(id).provinceID;
+                ushort next = RetreatTarget(country, from, diplomacy, st.destinationProvinceID);
+                if (next == 0)
+                {
+                    Core.Recording.SessionRecorder.Note("combat", "trapped", country, id, from, st.destinationProvinceID, "retreat cut off and no other friendly neighbour: destroyed");
+                    destroyed.Add(id);
+                    continue;
+                }
+                Core.Recording.SessionRecorder.Note("combat", "retreat_redirect", country, id, from, next, $"{st.destinationProvinceID} fell to the enemy on the way");
+                units.MovementQueue.StartMovement(id, next, RetreatDays); // still retreating (the set keeps it)
+            }
+        }
+
+        /// <summary>Move a broken division to a friendly neighbouring province free of enemies; destroyed when there is none.</summary>
+        void Retreat(Hoi4Division d, ushort from, HashSet<ushort> enemies, Core.Diplomacy.DiplomacySystem diplomacy, Hoi4Divisions divisions)
+        {
+            var units = gameState.Units;
+            if (!units.HasUnit(d.UnitId)) return;
+            ushort country = units.GetUnit(d.UnitId).countryID;
+            ushort best = RetreatTarget(country, from, diplomacy);
 
             if (best == 0)
             {

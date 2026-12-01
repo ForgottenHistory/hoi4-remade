@@ -17,6 +17,7 @@ namespace Hoi4.Units
     /// - Details, the Officer Corps button and Show Field Officers open windows we don't have: shown, inactive;
     /// - the sort buttons sort by skill, advisor role, name, the four stats or capacity (again: the other way);
     ///   the search box filters by name.
+    /// - Escape closes it first, before the screen under it (EscapeFirst reads it early and consumes the press).
     /// Prototype: Tools/prototypes/armies/render_leader_select.py. Look: Resources/Hoi4UI/CommanderPickerStyle.uss.
     /// </summary>
     public static class Hoi4CommanderPicker
@@ -47,6 +48,7 @@ namespace Hoi4.Units
         public static void Open(VisualElement root, Hoi4Army forArmy, Hoi4ArmyGroup forGroup)
         {
             Close();
+            EscapeFirst.Ensure();
             army = forArmy;
             group = forGroup;
             Build(root);
@@ -61,6 +63,30 @@ namespace Hoi4.Units
             window = null;
             army = null;
             group = null;
+        }
+
+        /// <summary>Escape closes the picker before anything else reads it this frame (the political screen under it
+        /// stays open until the next press). Spawned with the first Open, so only where the picker is used.</summary>
+        [DefaultExecutionOrder(-1000)]
+        sealed class EscapeFirst : MonoBehaviour
+        {
+            static EscapeFirst instance;
+
+            public static void Ensure()
+            {
+                if (instance != null) return;
+                var go = new GameObject("Hoi4CommanderPicker.Escape");
+                DontDestroyOnLoad(go);
+                instance = go.AddComponent<EscapeFirst>();
+            }
+
+            void Update()
+            {
+                // the search box has focus while typing: Escape still closes (not KeyboardFocus.KeyDown)
+                if (!IsOpen || !Input.GetKeyDown(KeyCode.Escape) || global::Utils.KeyboardFocus.IsConsumed(KeyCode.Escape)) return;
+                global::Utils.KeyboardFocus.Consume(KeyCode.Escape);
+                Close();
+            }
         }
 
         static ushort Owner => group != null ? group.Owner : army != null ? army.Owner : (ushort)0;

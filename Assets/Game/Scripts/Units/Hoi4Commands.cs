@@ -54,6 +54,7 @@ namespace Hoi4.Units
             foreach (ushort id in UnitIds)
             {
                 if (ReleasePlan) Hoi4BattlePlans.Instance?.Unassign(id);
+                if (Hoi4Combat.IsRetreating(id)) continue; // a forced retreat goes on (HOI4: no orders while retreating)
                 queue.CancelMovement(id);
                 if (gameState.Units.HasUnit(id) && Hoi4.Map.Hoi4Regions.IsWater(gameState.Units.GetUnit(id).provinceID))
                     SailToNearestPort(gameState, id); // a division can't wait at sea
