@@ -585,7 +585,7 @@ namespace Hoi4.Units
                 pieces.Add(list);
             }
             if (pieces.Count < 2) return pocketOf;
-            ushort capital = Hoi4Regions.Capital(gameState.Countries.GetCountryTag(country));
+            ushort capital = Hoi4.Map.Hoi4Capitals.Of(gameState.Countries.GetCountryTag(country));
             int main = piece.TryGetValue(capital, out int cp) ? cp : -1;
             if (main < 0)
                 for (int i = 0; i < pieces.Count; i++)

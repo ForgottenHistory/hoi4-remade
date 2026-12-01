@@ -235,7 +235,7 @@ namespace Hoi4.Scripts
 
             // ---- its states and other countries
             t.SetMethod("capital", (ref ScriptCall call) =>
-                call.Return(StateOrNone(Hoi4Regions.State(Hoi4Regions.Capital(call.Self<CountryScope>().Tag)))));
+                call.Return(StateOrNone(Hoi4Regions.State(Hoi4.Map.Hoi4Capitals.Of(call.Self<CountryScope>().Tag)))));
             Iterators(t, "owned_state", id => OwnedStates(id));
             Iterators(t, "controlled_state", id => ControlledStates(id));
             Iterators(t, "owned_controlled_state", OwnedAndControlled);

@@ -112,7 +112,7 @@ namespace Hoi4.UI
             }
             if (Is(part, "Capital") && scope.Kind == Kind.Country)
             {
-                ushort capital = Hoi4Regions.Capital(Hoi4Script.Country(scope.Country).Tag);
+                ushort capital = Hoi4.Map.Hoi4Capitals.Of(Hoi4Script.Country(scope.Country).Tag);
                 return capital != 0 ? new Scope { Kind = Kind.State, State = Hoi4Regions.State(capital), Province = capital } : default;
             }
             if ((Is(part, "Owner") || Is(part, "Controller")) && scope.Kind == Kind.State)

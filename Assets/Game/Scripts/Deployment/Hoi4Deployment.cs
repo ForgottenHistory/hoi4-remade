@@ -211,7 +211,7 @@ namespace Hoi4.Deployment
         }
 
         /// <summary>Where a country's new orders deploy: its capital (HOI4's default).</summary>
-        public ushort DefaultProvince(ushort country) => Hoi4.Map.Hoi4Regions.Capital(Tag(country));
+        public ushort DefaultProvince(ushort country) => Hoi4.Map.Hoi4Capitals.Of(Tag(country));
 
         /// <summary>Men in training (lines that have started).</summary>
         public FP MenInTraining(ushort country)

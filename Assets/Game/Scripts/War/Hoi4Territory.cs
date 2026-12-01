@@ -118,7 +118,7 @@ namespace Hoi4.War
 
         static ushort HomeOf(GameState gameState, ushort country)
         {
-            ushort capital = Hoi4Regions.Capital(gameState.Countries.GetCountryTag(country));
+            ushort capital = Hoi4.Map.Hoi4Capitals.Of(gameState.Countries.GetCountryTag(country));
             if (capital != 0 && gameState.Provinces.GetProvinceOwner(capital) == country) return capital;
             foreach (int s in Hoi4Regions.States)
                 foreach (ushort p in Hoi4Regions.ProvincesOf(s))

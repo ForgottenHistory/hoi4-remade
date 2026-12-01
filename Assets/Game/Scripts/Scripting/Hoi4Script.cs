@@ -685,7 +685,7 @@ end
             if (!homeArea.TryGetValue(country, out var area))
             {
                 homeArea[country] = area = new HashSet<ushort>();
-                ushort capital = Hoi4Regions.Capital(Country(country).Tag);
+                ushort capital = Hoi4.Map.Hoi4Capitals.Of(Country(country).Tag);
                 Hoi4.Units.Hoi4Occupation.Snapshot(gameState, 0, out _, out var owner);
                 gameState.Adjacencies.GetCompactGraph(out int[] offsets, out ushort[] links);
                 if (capital != 0 && capital < owner.Length && owner[capital] == country)

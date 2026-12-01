@@ -320,7 +320,7 @@ namespace Hoi4.Supply
                 ushort p = hubProvinces[i];
                 ushort c = p < ctrl.Length ? ctrl[p] : (ushort)0;
                 int portLevel = Hoi4Ports.Level(p);
-                if (c != 0 && !listedHub[i] && portLevel == 0 && Hoi4Regions.Capital(gameState.Countries.GetCountryTag(c)) != p) c = 0;
+                if (c != 0 && !listedHub[i] && portLevel == 0 && Hoi4.Map.Hoi4Capitals.Of(gameState.Countries.GetCountryTag(c)) != p) c = 0;
                 next[i] = new Hub { Province = p, Country = c, IsPort = !listedHub[i] && portLevel > 0 };
                 if (c == 0) continue;
                 if (!hubsByCountry.TryGetValue(c, out var list)) hubsByCountry[c] = list = new List<int>();
@@ -345,7 +345,7 @@ namespace Hoi4.Supply
             System.Func<ushort, bool> usable = p => p < ctrl.Length && ctrl[p] == current && converted[p];
             foreach (ushort country in countries)
             {
-                ushort capital = Hoi4Regions.Capital(gameState.Countries.GetCountryTag(country));
+                ushort capital = Hoi4.Map.Hoi4Capitals.Of(gameState.Countries.GetCountryTag(country));
                 if (capital == 0 || capital >= ctrl.Length || ctrl[capital] != country) continue; // capital lost: nothing connects
                 civ.TryGetValue(country, out int nc);
                 mil.TryGetValue(country, out int nm);

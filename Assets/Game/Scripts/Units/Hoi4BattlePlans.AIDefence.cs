@@ -148,18 +148,30 @@ namespace Hoi4.Units
                 if (land.Count > 0) lands[label] = land;
             }
             var nearest = NearestLand(lands);
+            // Divisions on our landmasses without a front can come by sea (ShipReserves): they count for every
+            // landmass's stance (not for its line, which is held by those there). Without them Japan's 30 divisions in
+            // Korea weighed alone against all 87 Chinese ones (ratio 0.59) and dug in for a year, with 60 more at home
+            var spare = new List<Hoi4Division>();
+            var divisionsAll = Hoi4Divisions.Instance;
+            foreach (ushort u in gameState.Units.GetCountryUnits(country))
+            {
+                ushort at = gameState.Units.GetUnit(u).provinceID;
+                if (Hoi4Regions.IsWater(at) || at >= labels.Length || labels[at] < 0 || frontLabels.Contains(labels[at])) continue;
+                var d = divisionsAll?.Get(u);
+                if (d != null) spare.Add(d);
+            }
             foreach (int label in frontLabels)
             {
                 if (!lands.TryGetValue(label, out var land)) continue;
-                Forces(country, label, land, nearest, enemies, out var us, out var them);
-                FP ratio = them.Power > FP.Zero ? us.Power / them.Power : FP.FromInt(99);
+                Forces(country, label, land, nearest, enemies, out var us, out var them, spare, out var usAll);
+                FP ratio = them.Power > FP.Zero ? usAll.Power / them.Power : FP.FromInt(99);
                 bool was = st.Defending.Contains(label);
                 bool now = was ? ratio <= DefendLeave : ratio < DefendEnter;
                 if (now != was)
                 {
                     if (now) st.Defending.Add(label); else { st.Defending.Remove(label); st.Defence.Remove(label); }
                     Core.Recording.SessionRecorder.Note("ai_defence", now ? "defend" : "stand_up", country, 0, 0, 0,
-                        $"landmass {label} ({land.Count} provinces): power {us.Power.ToFloat():0} ({us.Count} divisions) against {them.Power.ToFloat():0} ({them.Count}), ratio {ratio.ToFloat():0.00}");
+                        $"landmass {label} ({land.Count} provinces): power {usAll.Power.ToFloat():0} ({us.Count} divisions there with allies, {usAll.Count - us.Count} spare elsewhere) against {them.Power.ToFloat():0} ({them.Count}), ratio {ratio.ToFloat():0.00}");
                 }
                 if (!now) continue;
                 string why = null;
@@ -207,9 +219,22 @@ namespace Hoi4.Units
         /// and nearer to it than to our other landmasses (NEAREST). Counting every enemy in reach against each piece
         /// made a small piece beside a big front look outmatched: Italian Somaliland's 7 divisions were weighed
         /// against the whole Ethiopian army facing Eritrea, and dug in at Mogadishu with nobody coming.</summary>
+        /// Allies (fighting one of the same enemies) standing on land no enemy holds there count as ours; SPARE (our
+        /// divisions that can come by sea) are added in USALL only.
         void Forces(ushort country, int label, HashSet<ushort> land, Dictionary<ushort, (int label, int hops)> nearest,
-                    HashSet<ushort> enemies, out ForceStats us, out ForceStats them)
+                    HashSet<ushort> enemies, out ForceStats us, out ForceStats them, List<Hoi4Division> spare, out ForceStats usAll)
         {
+            var diplomacy = gameState.Diplomacy;
+            var ally = new Dictionary<ushort, bool>();
+            bool Ally(ushort c)
+            {
+                if (ally.TryGetValue(c, out bool a)) return a;
+                a = false;
+                if (!enemies.Contains(c) && !diplomacy.IsAtWar(country, c))
+                    foreach (ushort e in enemies) if (diplomacy.IsAtWar(c, e)) { a = true; break; }
+                ally[c] = a;
+                return a;
+            }
             var divisions = Hoi4Divisions.Instance;
             var units = gameState.Units;
             var mine = new List<Hoi4Division>();
@@ -225,9 +250,12 @@ namespace Hoi4.Units
                     ushort c = units.GetUnit(u).countryID;
                     if (c == country && land.Contains(p)) mine.Add(d);
                     else if (enemies.Contains(c) && !land.Contains(p)) foes.Add(d);
+                    else if (c != country && c != 0 && !enemies.Contains(hourCtrl[p]) && Ally(c)) mine.Add(d);
                 }
             us = Stats(mine);
             them = Stats(foes);
+            if (spare != null && spare.Count > 0) { var all = new List<Hoi4Division>(mine); all.AddRange(spare); usAll = Stats(all); }
+            else usAll = us;
         }
 
         static ForceStats Stats(List<Hoi4Division> list)
@@ -606,7 +634,7 @@ namespace Hoi4.Units
                     totalVp += v;
                     if (hourCtrl[p] == country) held += v;
                 }
-            ushort capital = Hoi4Regions.Capital(Tag(country));
+            ushort capital = Hoi4.Map.Hoi4Capitals.Of(Tag(country));
             FP floor = FP.One - Hoi4.War.Hoi4War.SurrenderLimit;
             foreach (ushort p in line.Front)
             {

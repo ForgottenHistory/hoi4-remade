@@ -309,6 +309,16 @@ namespace Hoi4.Scripts
                 if (DescribedOnCountry(ref call, "set_cosmetic_tag", cos)) return;
                 Hoi4.Modifiers.Hoi4Cosmetic.Set(call.Self<CountryScope>().Id, cos);
             });
+            // ---- the capital (Hoi4Capitals): set_capital = { state = X remember_old_capital = ... }
+            t.SetMethod("set_capital", (ref ScriptCall call) =>
+            {
+                var v = call[1];
+                int s = v.Kind == ScriptValueKind.Table
+                    ? call.Table(1)["state"].Object<StateScope>()?.Id ?? (int)call.Table(1).Number("state", -1)
+                    : StateArg(ref call, 1);
+                if (DescribedOnCountry(ref call, "set_capital", s)) return;
+                if (s > 0) Hoi4.Map.Hoi4Capitals.SetState(gameState, call.Self<CountryScope>().Tag, s);
+            });
             t.SetMethod("drop_cosmetic_tag", (ref ScriptCall call) =>
             {
                 if (Silent) return;   // HOI4 lists nothing for it

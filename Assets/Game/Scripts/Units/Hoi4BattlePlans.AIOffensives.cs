@@ -224,7 +224,7 @@ namespace Hoi4.Units
             foreach (ushort e in enemies)
             {
                 foreach (ushort a in diplomacy.GetEnemies(e)) if (a != country && !enemies.Contains(a)) allies.Add(a);
-                ushort cap = Hoi4Regions.Capital(Tag(e));
+                ushort cap = Hoi4.Map.Hoi4Capitals.Of(Tag(e));
                 if (cap != 0) enemyCapitals.Add(cap);
             }
             var walk = new HashSet<ushort>(enemies);   // paths cross the land of these countries

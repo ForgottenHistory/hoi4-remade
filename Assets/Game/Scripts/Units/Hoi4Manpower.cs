@@ -139,6 +139,7 @@ namespace Hoi4.Units
                         if (pool <= FP.Zero) break;
                         FP manpower = FP.FromInt(d.Manpower);
                         if (d.Men >= manpower) continue;
+                        if (Hoi4Encirclement.IsCutOff(gameState, d.UnitId)) continue; // encircled: no men reach it (HOI4)
                         // low supply slows the men reaching it (Hoi4Supply.ReinforceFactor)
                         FP men = FP.Min(pool, FP.Min(manpower * (ReinforceChunk + Hoi4CommanderEffects.For(d.UnitId).ReinforceRate) * Hoi4.Supply.Hoi4Supply.ReinforceFactor(d.UnitId), manpower - d.Men));
                         d.Men += men;

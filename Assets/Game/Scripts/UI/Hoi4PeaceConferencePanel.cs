@@ -149,7 +149,7 @@ namespace Hoi4.UI
         /// <summary>The loser's capital's province name (HOI4: "Treaty of Brussels"), else its state's name.</summary>
         static string CapitalName(string tag)
         {
-            ushort capital = Hoi4Regions.Capital(tag);
+            ushort capital = Hoi4.Map.Hoi4Capitals.Of(tag);
             return Hoi4Names.Province(capital) ?? StateName(Hoi4Regions.State(capital));
         }
 

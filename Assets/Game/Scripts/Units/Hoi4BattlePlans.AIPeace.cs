@@ -95,7 +95,7 @@ namespace Hoi4.Units
             var threatsOn = new Dictionary<int, SortedDictionary<ushort, int>>(); // landmass -> threat country -> provinces
             var places = new Dictionary<int, SortedDictionary<ushort, int>>(); // landmass -> province -> garrison weight
             var war = Hoi4.War.Hoi4War.Instance;
-            ushort capital = Hoi4Regions.Capital(Tag(country));
+            ushort capital = Hoi4.Map.Hoi4Capitals.Of(Tag(country));
             var ports = new HashSet<ushort>();
             if (Hoi4.Supply.Hoi4Ports.Available) foreach (ushort p in Hoi4.Supply.Hoi4Ports.Ports) ports.Add(p);
             foreach (ushort p in landProvinces)

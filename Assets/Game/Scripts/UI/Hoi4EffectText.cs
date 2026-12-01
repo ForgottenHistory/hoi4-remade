@@ -472,6 +472,8 @@ namespace Hoi4.UI
                     string t = Hoi4Text.Format(Hoi4Text.Get("EFFECT_COUNTRY_EVENT"), ("EVENT", title));
                     return t.Replace("\\n", "").TrimEnd();     // the template ends in a line break (\n written out)
                 }
+                case "set_capital":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_SET_CAPITAL"), ("STATE", Hoi4StatePresenter.StateName((int)Num(a[0]))));
                 case "set_cosmetic_tag":
                 {
                     string ruling = Hoi4.Modifiers.Hoi4Politics.IsReady ? Hoi4.Modifiers.Hoi4Politics.Ruling(country) : null;

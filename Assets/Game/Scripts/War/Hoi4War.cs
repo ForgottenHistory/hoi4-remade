@@ -354,7 +354,7 @@ namespace Hoi4.War
         /// participation (ties: the lower id).</summary>
         ushort CapitulatesTo(ushort loser, List<(ushort country, FP share)> participation)
         {
-            ushort capital = Hoi4Regions.Capital(gameState.Countries.GetCountryTag(loser));
+            ushort capital = Hoi4.Map.Hoi4Capitals.Of(gameState.Countries.GetCountryTag(loser));
             if (capital != 0)
             {
                 ushort holder = Hoi4Occupation.ControllerOf(gameState, capital);

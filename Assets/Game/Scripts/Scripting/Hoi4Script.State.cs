@@ -98,7 +98,7 @@ namespace Hoi4.Scripts
             {
                 // the capital of the country that owns it
                 int id = call.Self<StateScope>().Id;
-                ushort capital = Hoi4Regions.Capital(Country(StateOwner(id)).Tag);
+                ushort capital = Hoi4.Map.Hoi4Capitals.Of(Country(StateOwner(id)).Tag);
                 call.Return((capital != 0 && Hoi4Regions.State(capital) == id) == call.Bool(1));
             });
             t.SetMethod("is_in_home_area", (ref ScriptCall call) =>

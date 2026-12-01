@@ -142,7 +142,7 @@ namespace Hoi4.War
             var info = Hoi4StateData.Get(state);
             if (info == null || !info.HasCenter) return FP.One;
             string tag = Tag(negotiator);
-            int capitalState = Hoi4Regions.State(Hoi4Regions.Capital(tag));
+            int capitalState = Hoi4Regions.State(Hoi4.Map.Hoi4Capitals.Of(tag));
             long capital = long.MaxValue, core = long.MaxValue, controlled = long.MaxValue;
             if (capitalState > 0) capital = Dist2(info, Hoi4StateData.Get(capitalState));
             // the states the negotiator owns or holds (Reach), then the ones it has demanded: a demanded state counts

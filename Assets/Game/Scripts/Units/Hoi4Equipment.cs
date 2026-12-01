@@ -226,7 +226,9 @@ namespace Hoi4.Units
                 int fieldPriority = deployment != null ? deployment.ReinforcementPriority(country) : Hoi4.Deployment.Hoi4Deployment.Normal;
                 var divisions = Hoi4Divisions.Instance;
                 if (byCountry.TryGetValue(country, out var list))
-                    foreach (var d in list) consumers.Add((d, fieldPriority * 3 + divisions.TemplatePriority(d.Tag, d.Template)));
+                    foreach (var d in list)
+                        if (!Hoi4Encirclement.IsCutOff(gameState, d.UnitId)) // an encircled division gets nothing (HOI4)
+                            consumers.Add((d, fieldPriority * 3 + divisions.TemplatePriority(d.Tag, d.Template)));
                 int lines = consumers.Count;
                 deployment?.StartedLines(country, consumers);
                 for (int i = lines; i < consumers.Count; i++)

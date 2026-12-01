@@ -729,7 +729,7 @@ namespace Hoi4.Units
             }
             if (bridges.Count > 0) groups = Groups(front, Find);
 
-            ushort capital = Hoi4.Map.Hoi4Regions.Capital(Tag(country));
+            ushort capital = Hoi4.Map.Hoi4Capitals.Of(Tag(country));
             int home = capital != 0 && capital < labels.Length ? labels[capital] : -1;
             if (home < 0)
             {
@@ -786,7 +786,7 @@ namespace Hoi4.Units
                 foreach (ushort p in g) foreach (ushort n in Neighbours(p)) if (Land(n) && IsEnemy(C(n))) t.Enemies.Add(C(n));
                 t.Label = labels[g[0]];
                 t.Overseas = t.Label != home;
-                using (Cost(FacingMarker, "ai_facing")) t.Facing = FacingDivisions(g, t.Enemies);
+                using (Cost(FacingMarker, "ai_facing")) t.Facing = FacingDivisions(country, g, t.Enemies);
                 // How many it takes: enough to fill the line (one per front province) and to match the enemy
                 // divisions facing it, whichever is more (the main effort: AttackRatio times them, below)
                 // Weighted by the danger to the homeland: an enemy here with a cheap route to our core victory
@@ -824,7 +824,7 @@ namespace Hoi4.Units
             {
                 var dt = DefenceTheatre(country, st.Defence[label], home);
                 if (dt == null) continue;
-                using (Cost(FacingMarker, "ai_facing")) dt.Facing = FacingDivisions(dt.Provinces, new SortedSet<ushort>(gameState.Diplomacy.GetEnemies(country)));
+                using (Cost(FacingMarker, "ai_facing")) dt.Facing = FacingDivisions(country, dt.Provinces, new SortedSet<ushort>(gameState.Diplomacy.GetEnemies(country)));
                 theatres.Add(dt);
             }
 
@@ -1398,6 +1398,58 @@ namespace Hoi4.Units
                 Core.Recording.SessionRecorder.Note("ai_country", "reserve", country, 0, 0, 0, $"{released.Count} divisions over their theatre's budget to reserve: {string.Join(" ", released)}");
             }
 
+            // Within a theatre: an army clearly over its share (more than a quarter, at least 2) hands divisions to an
+            // army of the same theatre clearly under its own, the ones nearest the taker's section first. Without it a
+            // theatre that wasn't over as a whole kept its armies as they were: China held 32 divisions on 2 provinces
+            // in one army and 3 on the next 2 in its neighbour for months. The margin keeps a section a province longer
+            // or shorter from swinging divisions back and forth
+            var moves = new List<string>();
+            for (int ti = 0; ti < theatres.Count; ti++)
+            {
+                var th = theatres[ti];
+                if (th.Armies.Count < 2) continue;
+                int Gap(int a) { var army = armies.Get(a); return army != null && st.Budget.TryGetValue(a, out int b) ? b - army.Units.Count : 0; }
+                int Margin(int a) => Math.Max(2, (st.Budget.TryGetValue(a, out int b) ? b : 0) / 4);
+                var takers = new List<int>(th.Armies);
+                takers.Sort((x, y) => Gap(x) != Gap(y) ? Gap(y).CompareTo(Gap(x)) : x.CompareTo(y));
+                foreach (int taker in takers)
+                {
+                    if (Gap(taker) <= Margin(taker)) continue;
+                    var takerSection = new List<ushort>();
+                    foreach (var kv in st.Section) if (kv.Value == taker) takerSection.Add(kv.Key);
+                    if (takerSection.Count == 0) continue;
+                    takerSection.Sort();
+                    ushort toward = takerSection[takerSection.Count / 2];
+                    var givers = new List<int>(th.Armies);
+                    givers.Sort((x, y) => Gap(x) != Gap(y) ? Gap(x).CompareTo(Gap(y)) : x.CompareTo(y));
+                    foreach (int giver in givers)
+                    {
+                        if (giver == taker || -Gap(giver) <= Margin(giver)) continue;
+                        int n = Math.Min(-Gap(giver), Gap(taker));
+                        if (n <= 0) break;
+                        var near = new List<(long km, ushort u)>();
+                        foreach (ushort u in armies.Get(giver).Units)
+                        {
+                            if (!units.HasUnit(u) || Busy(u) || (Hoi4Combat.Instance != null && Hoi4Combat.Instance.IsHoldingInBattle(u))) continue;
+                            ushort at = units.GetUnit(u).provinceID;
+                            if (at >= labels.Length || labels[at] != labels[toward]) continue; // only those that can walk there
+                            near.Add((Hoi4Movement.TryDistanceKm(at, toward, out FP d) ? d.RawValue : long.MaxValue, u));
+                        }
+                        near.Sort((x, y) => x.km != y.km ? x.km.CompareTo(y.km) : x.u.CompareTo(y.u));
+                        var take = new List<ushort>();
+                        for (int i = 0; i < near.Count && take.Count < n; i++) take.Add(near[i].u);
+                        if (take.Count == 0) continue;
+                        foreach (ushort u in take) if (queue.IsUnitMoving(u)) queue.CancelMovement(u);
+                        armies.Release(take);
+                        armies.Add(armies.Get(taker), take);
+                        moves.Add($"{armies.Get(giver).Name} -> {armies.Get(taker).Name} {take.Count}");
+                        if (Gap(taker) <= 0) break;
+                    }
+                }
+            }
+            if (moves.Count > 0)
+                Core.Recording.SessionRecorder.Note("ai_country", "transfer", country, 0, 0, 0, $"between armies of a theatre: {string.Join(", ", moves)}");
+
             // reserve divisions by province
             var reserveAt = new Dictionary<ushort, List<ushort>>();
             int reserveCount = 0;
@@ -1616,9 +1668,41 @@ namespace Hoi4.Units
             return result;
         }
 
-        /// <summary>Enemy divisions within FacingHops of the front provinces, on the enemies' side.</summary>
-        int FacingDivisions(List<ushort> frontProvinces, SortedSet<ushort> enemies)
+        /// <summary>A division's fighting power for counting forces: attack, defence and breakthrough, times its
+        /// strength left and (half to all of it) its organisation left.</summary>
+        static FP Power(Hoi4Division d)
         {
+            FP s = d.MaxStrength > FP.Zero ? FP.Min(FP.One, d.Strength / d.MaxStrength) : FP.One;
+            FP o = d.MaxOrganisation > FP.Zero ? FP.Min(FP.One, d.Organisation / d.MaxOrganisation) : FP.One;
+            return (d.SoftAttack + d.HardAttack + d.Defense + d.Breakthrough) * s * (FP.Half + FP.Half * o);
+        }
+
+        /// <summary>The average Power of the country's divisions (0: none).</summary>
+        FP AveragePower(ushort country)
+        {
+            var divs = Hoi4Divisions.Instance;
+            FP sum = FP.Zero;
+            int n = 0;
+            if (divs != null)
+                foreach (ushort u in gameState.Units.GetCountryUnits(country))
+                {
+                    var d = divs.Get(u);
+                    if (d == null) continue;
+                    sum += Power(d);
+                    n++;
+                }
+            return n > 0 ? sum / n : FP.Zero;
+        }
+
+        /// <summary>Enemy divisions within FacingHops of the front provinces, on the enemies' side, counted in the
+        /// country's own divisions' worth (Power against its average): China's many weak divisions, or a starving
+        /// pocket, count for less than their number. Counted by number, 94 Japanese divisions held for months against
+        /// a Chinese front they beat at odds of 23 to 1 where they attacked.</summary>
+        int FacingDivisions(ushort country, List<ushort> frontProvinces, SortedSet<ushort> enemies)
+        {
+            FP ours = AveragePower(country);
+            var divs = Hoi4Divisions.Instance;
+            FP power = FP.Zero;
             var seen = new HashSet<ushort>(frontProvinces);
             var ring = new List<ushort>();
             foreach (ushort p in frontProvinces)
@@ -1631,14 +1715,19 @@ namespace Hoi4.Units
                 foreach (ushort p in ring)
                 {
                     foreach (ushort u in gameState.Units.GetUnitsInProvince(p))
-                        if (enemies.Contains(gameState.Units.GetUnit(u).countryID)) count++;
+                        if (enemies.Contains(gameState.Units.GetUnit(u).countryID))
+                        {
+                            count++;
+                            var d = divs?.Get(u);
+                            if (d != null) power += Power(d);
+                        }
                     if (hop < FacingHops)
                         foreach (ushort n in Neighbours(p))
                             if (enemies.Contains(hourCtrl[n]) && seen.Add(n)) next.Add(n);
                 }
                 ring = next;
             }
-            return count;
+            return ours > FP.Zero && divs != null ? FP.Ceiling(power / ours).ToInt() : count;
         }
 
         string Tag(ushort country) => gameState.Countries.GetCountryTag(country);

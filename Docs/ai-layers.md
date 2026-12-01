@@ -317,3 +317,15 @@ Plan: a country badly outmatched in a theatre stops holding the border and holds
   never while paused; a gone army's lines stayed drawn. `Hoi4Armies.PruneGroups` (every army change) now calls
   `PruneArmyless`: a gone army's plans and offensives go, and the player's divisions that changed army leave the
   old lines and join the new army's at once (the AI's still at the hour).
+- 2026-12-01, from a run to 1939 (`Recordings/20261201_230506_CUB`), compiles, not yet play-tested:
+  - Japan defended a 3-province line in Korea for a year with 94 divisions: its stance weighed the 30 divisions on
+    that landmass alone against all 87 Chinese ones (ratio 0.59). The stance now also counts allies fighting the same
+    enemy there and the country's divisions on landmasses without a front (they can come by sea); the line itself is
+    still planned for those on the spot.
+  - The posture counted the enemy facing a theatre by number: 94 Japanese divisions held a front they beat at odds of
+    23 to 1. Facing enemies are now counted in our divisions' worth (attack, defence, breakthrough, times strength
+    and organisation left, against our average).
+  - Divisions moved between armies only when a whole theatre was over budget: China kept 32 divisions on 2 provinces
+    in one army and 3 on the next 2. An army more than a quarter (at least 2) over its share now hands divisions to
+    one of the same theatre as far under it, the ones nearest its section first (`ai_country` / `transfer`).
+  - Peacetime: `Hoi4BattlePlans.AIPeace.cs` (borders of likely enemies, garrisons; `ai_peace` notes).

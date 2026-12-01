@@ -234,6 +234,7 @@ namespace Hoi4.Units
         void OnDay(int day)
         {
             Measure(19, () => Hoi4.Weather.Hoi4Weather.SimulateDay(Engine.ArchonEngine.Instance.GameState)); // weather, snow and mud: before supply reads them
+            Hoi4.Map.Hoi4Capitals.SimulateDay(Engine.ArchonEngine.Instance.GameState); // a capital in enemy hands moves (before the railways' connections to it)
             Measure(17, () => Hoi4.Supply.Hoi4Railways.SimulateDay(Engine.ArchonEngine.Instance.GameState)); // rail conversion, hub connections to the capital
             Hoi4Occupation.SettleStanding(Engine.ArchonEngine.Instance.GameState); // a division left standing on enemy land takes it
             Hoi4ReturnHome.SimulateDay(Engine.ArchonEngine.Instance.GameState); // divisions on a non-enemy's land go home (cheap: no column)
