@@ -66,7 +66,7 @@ namespace Hoi4.Bridge
                 r.Reply(sb.ToString());
             });
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
-            DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category", State);
+            DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category, shared slots, dynamic modifiers", State);
             DebugBridge.Register("supply", "PROVINCE: its controller's hub supply (each source, its flow, hub province and owner), state supply, the divisions there and their ratio", Supply);
             DebugBridge.Register("modifier", "[@TAG] KEY: a modifier's total for the country (Hoi4Modifiers: every idea, technology, dynamic modifier...)", r =>
             {
@@ -418,7 +418,28 @@ namespace Hoi4.Bridge
             r.Reply($"{id} {Hoi4StatePresenter.StateName(id)}\n"
                     + $"owner: {string.Join(", ", owners)}; controller: {string.Join(", ", controllers)}\n"
                     + $"cores: {(info.Cores.Count == 0 ? "-" : string.Join(", ", info.Cores))}; claims: {(claims.Count == 0 ? "-" : string.Join(", ", claims))}\n"
-                    + $"continent: {info.Continent}; category: {info.Category}");
+                    + $"continent: {info.Continent}; category: {info.Category}; shared slots: {Hoi4.Construction.Hoi4Buildings.SharedSlots(id)}\n"
+                    + $"dynamic modifiers: {DynamicLine(id)}");
+        }
+
+        static string DynamicLine(int state)
+        {
+            var names = Hoi4.Scripts.Hoi4Script.StateDynamicModifiers(state);
+            if (names.Count == 0) return "-";
+            var parts = new List<string>();
+            foreach (string n in names)
+            {
+                var keys = new List<string>();
+                foreach (string k in new[] { "state_production_speed_buildings_factor", "state_resources_factor", "local_building_slots",
+                                             "local_building_slots_factor", "local_supplies" })
+                {
+                    var v = Hoi4.Scripts.Hoi4Script.StateModifier(state, k);
+                    if (v != Core.Data.FixedPoint64.Zero) keys.Add($"{k} {v.ToDouble():0.##}");
+                }
+                parts.Add(n);
+                if (parts.Count == names.Count && keys.Count > 0) parts.Add("(sums: " + string.Join(", ", keys) + ")");
+            }
+            return string.Join(", ", parts);
         }
 
         static void Character(DebugBridge.Request r)

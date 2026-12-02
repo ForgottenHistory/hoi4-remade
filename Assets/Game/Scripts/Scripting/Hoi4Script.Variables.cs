@@ -62,6 +62,7 @@ namespace Hoi4.Scripts
             if (!variables.TryGetValue(key, out var vars)) variables[key] = vars = new Dictionary<string, FP>();
             if (vars.TryGetValue(name, out var old) && old == value) return;
             vars[name] = value;
+            variableVersion++;   // state dynamic modifiers may read it (StateModifier)
             if ((key >> 32) == 1) DynamicVariableChanged((ushort)(key & 0xFFFF));   // a country's: its dynamic modifiers
         }
 

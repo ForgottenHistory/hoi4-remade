@@ -3,6 +3,7 @@ using Hoi4.Construction;
 using Hoi4.Map;
 using Hoi4.Modifiers;
 using Scripting;
+using FP = Core.Data.FixedPoint64;
 
 namespace Hoi4.Scripts
 {
@@ -65,10 +66,14 @@ namespace Hoi4.Scripts
         /// <summary>A trigger's value for a country: a number, or the variable it names (for tooltips).</summary>
         public static double ValueFor(ushort country, ScriptValue v) => Value(Country(country), v).ToDouble();
 
+        /// <summary>The state's amount of a resource, scaled by its state_resources_factor (a state's dynamic
+        /// modifiers), rounded down.</summary>
         static int StateResource(int state, string resource)
         {
             var info = Hoi4StateData.Get(state);
-            return info != null && info.Resources.TryGetValue(resource, out int n) ? n : 0;
+            if (info == null || !info.Resources.TryGetValue(resource, out int n)) return 0;
+            var factor = StateModifier(state, "state_resources_factor");
+            return factor == FP.Zero ? n : System.Math.Max(0, FP.Floor(FP.FromInt(n) * (FP.One + factor)).ToInt());
         }
 
         static int Factories(ushort country) => country == 0 ? 0 : Civilian(country) + Military(country) + Dockyards(country);

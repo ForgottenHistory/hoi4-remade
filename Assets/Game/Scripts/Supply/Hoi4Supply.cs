@@ -137,7 +137,7 @@ namespace Hoi4.Supply
 
         static bool loaded, available, flowsReady;
         static GameState lastState;
-        static int lastControl = -1, lastRail = -1, lastBuildings = -1;
+        static int lastControl = -1, lastRail = -1, lastBuildings = -1, lastStateModifiers = -1;
 
         /// <summary>Hub searches the last recompute ran (all connected hubs at first, then only changed countries').</summary>
         public static int LastSearched { get; private set; }
@@ -163,7 +163,7 @@ namespace Hoi4.Supply
         {
             loaded = available = flowsReady = false;
             lastState = null;
-            lastControl = lastRail = lastBuildings = -1;
+            lastControl = lastRail = lastBuildings = lastStateModifiers = -1;
             off = null; nbr = null; size = 0;
             topFlow = null; topSource = null; hubSupply = null;
             statePool.Clear(); capacity.Clear(); sourceOrder.Clear();
@@ -301,7 +301,8 @@ namespace Hoi4.Supply
             return true;
         }
 
-        /// <summary>Province supply again when what it depends on changed (control, rail, buildings).</summary>
+        /// <summary>Province supply again when what it depends on changed (control, rail, buildings); the state pools
+        /// alone when a state's dynamic modifiers changed.</summary>
         static void UpdateFlows(GameState gameState, ushort[] ctrl)
         {
             var provinces = gameState.Provinces;
@@ -326,6 +327,14 @@ namespace Hoi4.Supply
                                      + $"province 495 hub {HubSupply(495).ToDouble():0.00} state {StateSupply(gameState, 495).ToDouble():0.0} ({sw.ElapsedMilliseconds} ms)", "game_units");
                 }
                 flowsReady = true;
+                lastStateModifiers = Hoi4.Scripts.Hoi4Script.StateModifierVersion;
+                FlowVersion++;
+            }
+            else if (lastStateModifiers != Hoi4.Scripts.Hoi4Script.StateModifierVersion)
+            {
+                // a state's dynamic modifiers changed (local_supplies): the state pools only
+                lastStateModifiers = Hoi4.Scripts.Hoi4Script.StateModifierVersion;
+                RecomputePools(gameState, ctrl);
                 FlowVersion++;
             }
         }
@@ -525,7 +534,7 @@ namespace Hoi4.Supply
                 if (info == null || provs.Count == 0) continue;
                 FP shared = InfraToSupply * FP.FromInt(Hoi4Buildings.Level(state, "infrastructure"))
                             + PerMillionPeople * FP.FromInt(info.Manpower) / 1000000
-                            + LocalMult * FP.FromDouble(info.LocalSupplies);
+                            + LocalMult * (FP.FromDouble(info.LocalSupplies) + Hoi4.Scripts.Hoi4Script.StateModifier(state, "local_supplies"));
                 held.Clear();
                 foreach (ushort p in provs)
                 {

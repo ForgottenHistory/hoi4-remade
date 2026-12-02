@@ -301,13 +301,17 @@ namespace Hoi4.Construction
         }
 
         /// <summary>IC a day one civilian factory gives an item: base x (1 + construction speed + the building's
-        /// speed) x (1 + infrastructure / 5) when infrastructure speeds the building up.</summary>
+        /// speed + the state's) x (1 + infrastructure / 5) when infrastructure speeds the building up.</summary>
         public FP SpeedPerFactory(ushort country, int state, string building)
         {
             if (!buildingSpeedIds.TryGetValue(building, out ushort ownId))
                 buildingSpeedIds[building] = ownId = Hoi4Modifiers.BuildingSpeedId(building);
             FP own = Hoi4Modifiers.Sum(country, ownId);
-            FP speed = CivilianOutput * FP.Max(FP.Zero, FP.One + ConstructionSpeed(country) + own);
+            // the state's dynamic modifiers: state_production_speed_buildings_factor and the building's own
+            // (state_production_speed_rail_way_factor for railways)
+            FP local = Hoi4.Scripts.Hoi4Script.StateModifier(state, "state_production_speed_buildings_factor")
+                       + Hoi4.Scripts.Hoi4Script.StateModifier(state, "state_production_speed_" + (building == "railway" ? "rail_way" : building) + "_factor");
+            FP speed = CivilianOutput * FP.Max(FP.Zero, FP.One + ConstructionSpeed(country) + own + local);
             var def = Hoi4StateData.Def(building);
             if (def != null && def.InfraSpeed)
                 speed = speed * (FP.One + FP.FromInt(Hoi4Buildings.Level(state, "infrastructure")) / MaxInfrastructure);

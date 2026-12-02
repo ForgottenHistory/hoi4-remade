@@ -279,6 +279,7 @@ end
             CivilWarBindings(countryType);
             DiplomacyBindings(countryType);
             DynamicModifierBindings(countryType);
+            StateDynamicBindings(stateType);
             CharacterBindings(countryType, characterType);
             UnitBindings(countryType, stateType);
             EconomyBindings(countryType, stateType);
