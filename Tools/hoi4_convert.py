@@ -8,7 +8,21 @@ The output is derived from game files you own; it's meant for local engine testi
 and is gitignored. Do not redistribute it.
 
 Usage:
-    python Tools/hoi4_convert.py [--hoi4 PATH] [--out PATH]
+    python Tools/hoi4_convert.py [--hoi4 PATH] [--out PATH] [--only STAGE,...]
+
+A full run clears the output and writes every stage. --only writes just those stages over the existing output
+(files a stage no longer writes stay: run it whole now and then). The stages (STAGES):
+    map      provinces, states, countries, localisation, terrain, map images, regions, weather, railways, ports,
+             the terrain shader's textures and style, the template data the StarterKit needs
+    units    the 1936 land armies (oob_1936, unit types) and their counters
+    gfx      the screens' sprites (unit panel, production, research, focus, politics, top bar...)
+    scripts  focus trees, events, decisions, on_actions (Lua and their texts)
+    data     country stats, ideas and laws, politics, characters and advisors, doctrines, diplomacy, cosmetic tags,
+             commanders, technologies, tech sharing, AI strategies, game rules
+After scripts, data or gfx, the scripted localisation the texts call, the scripted effects and triggers the scripts
+call and the rename texts are written again (they read what the stages wrote).
+What every stage reads (localisation, provinces, states, countries) is read each run. Each stage's time is
+printed at the end.
 """
 import argparse
 import filecmp
@@ -215,12 +229,28 @@ def copy_if_changed(src: Path, dst: Path):
         sys.exit(f"{dst} is in use and changed; close the program holding it (Unity?) and run again.")
 
 
-def convert(hoi4: Path, out: Path):
+STAGES = ("map", "units", "gfx", "scripts", "data")
+
+
+def convert(hoi4: Path, out: Path, only=None):
+    """Write the data directory: every stage (the output cleared first), or only those named (STAGES)."""
+    import time
     hmap = hoi4 / "map"
     if not (hmap / "provinces.bmp").exists():
         sys.exit(f"provinces.bmp not found under {hmap}")
+    unknown = set(only or ()) - set(STAGES)
+    if unknown:
+        sys.exit(f"unknown stage {', '.join(sorted(unknown))}: the stages are {', '.join(STAGES)}")
+    if only and not (out / "map" / "default.json5").exists():
+        sys.exit(f"--only needs the output of a full run in {out} first")
+    stages = set(only) if only else set(STAGES)
+    started, timing = time.perf_counter(), []
 
-    if out.exists():
+    def stage_done(name, since):
+        timing.append((name, time.perf_counter() - since))
+        return time.perf_counter()
+
+    if out.exists() and not only:
         # Preserve nothing: caches (.pixels/.adjacency) are tied to the old images anyway.
         clear_output(out)
     (out / "map").mkdir(parents=True, exist_ok=True)
@@ -390,8 +420,8 @@ def convert(hoi4: Path, out: Path):
         stats["conscription"] = conscription_of.get(law, 0.015)
         country_stats[tag] = stats
 
-    (out / "common" / "countries").mkdir(parents=True)
-    (out / "common" / "country_tags").mkdir(parents=True)
+    (out / "common" / "countries").mkdir(parents=True, exist_ok=True)
+    (out / "common" / "country_tags").mkdir(parents=True, exist_ok=True)
     tag_lines = ["# Generated from HOI4 common/country_tags/00_countries.txt"]
     country_loc = ["\ufeffl_english:"]
     for tag, rel in tags.items():
@@ -419,6 +449,127 @@ def convert(hoi4: Path, out: Path):
     (out / "common" / "country_tags" / "00_countries.txt").write_text("\n".join(tag_lines) + "\n", encoding="utf-8")
     print(f"Countries: {len(tags)}")
 
+    import hoi4_focus   # the Lua translator's characters (scopes like character("BEL_albert_deveze")), for every stage
+    hoi4_focus.load_characters(hoi4)
+    t = stage_done("shared", started)   # what every stage reads: localisation, provinces, states, countries
+
+    if "map" in stages:
+        write_map_texts(hoi4, out, hmap, loc, provinces, province_state, province_owner, impassable_states, capitals,
+                        vp_names, state_names, country_loc)
+    if stages & {"map", "gfx"}:   # the state view (gfx) wants the state centres, from the province map
+        size, state_centers = convert_map_images(hoi4, out, hmap, provinces, province_state, impassable_states,
+                                                 write="map" in stages)
+    if "map" in stages:
+        (out / "map" / "default.json5").write_text(
+            f'{{\n  // Generated from HOI4 map\n  "width": {size[0]},\n  "height": {size[1]},\n'
+            f'  "max_provinces": {max(p[0] for p in provinces) + 1},\n'
+            f'  "sea_starts": [],\n  "lake_starts": [],\n  "ocean_starts": []\n}}\n', encoding="utf-8")
+
+        # --- carry over StarterKit-required template data ---------------------------
+        # (units, buildings, UI strings, visual style) so the StarterKit game layer runs. A file already there is
+        # kept: the units stage writes our own unit types over the template's (--only map must not undo them)
+        def keep_existing(src_file, dst_file):
+            if not Path(dst_file).exists():
+                shutil.copy2(src_file, dst_file)
+        for rel in ["units", "common/buildings", "localisation/english/ui_l_english.yml"]:
+            src = TEMPLATE / rel
+            dst = out / rel
+            if src.is_dir():
+                shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.meta"), dirs_exist_ok=True,
+                                copy_function=keep_existing)
+            elif src.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                keep_existing(src, dst)
+        # HOI4 visual style data for the GAME terrain shader
+        shutil.copy2(Path(__file__).with_name("hoi4_visual_style.json5"), out / "map" / "visual_style.json5")
+        # Map label font (OFL; see Tools/fonts/OFL.txt)
+        (out / "gfx" / "fonts").mkdir(parents=True, exist_ok=True)
+        for font in Path(__file__).with_name("fonts").glob("*.ttf"):
+            copy_if_changed(font, out / "gfx" / "fonts" / font.name)
+        t = stage_done("map", t)
+
+    write_dlc(out)
+    tag_ruling = {tag: ruling_party.get(tag) or "neutrality" for tag in tags}
+    if stages & {"units", "gfx"}:   # the screens (gfx) draw the armies' equipment and sub-units
+        # 1936 land armies (after the template copy: our unit types replace the template infantry)
+        oob_countries, main_types, land_subs = convert_oob(hoi4, out, {o for o, _ in province_owner.values()}, ruling_party)
+    if "units" in stages:
+        convert_counter_gfx(hoi4, out, {tag: c["ideology"] for tag, c in oob_countries.items()}, main_types)
+        t = stage_done("units", t)
+    if "scripts" in stages:
+        focus_lua = write_focus_trees(hoi4, out)
+        focus_lua += "\n" + write_events(hoi4, out, loc)     # ideas the events add go to hoi4_ideas.json5 too
+        focus_lua += "\n" + write_decisions(hoi4, out, loc)  # and those decisions add
+        import hoi4_on_actions
+        print(f"on_actions: {hoi4_on_actions.write(hoi4, out)} entries")
+        t = stage_done("scripts", t)
+    else:   # the scripts a run wrote before: the ideas they name
+        focus_lua = "\n".join(f.read_text(encoding="utf-8") for sub in ("focus", "events", "decisions")
+                              for f in sorted((out / "common" / sub).glob("*.lua")))
+    if "data" in stages:
+        write_country_stats(out, tags, country_stats, owner_manpower, ruling_party)
+        write_game_rules(hoi4, out)
+        idea_categories, spirit_categories = write_idea_categories(hoi4, out, loc)
+        write_country_economy(hoi4, out, tags, focus_lua, loc, spirit_categories)
+        write_stability(hoi4, out)
+        write_dynamic_modifiers(hoi4, out, loc)
+        write_modifier_text(hoi4, out, loc)
+        write_politics(hoi4, out, tags, loc)
+        from hoi4_characters import write_characters
+        write_characters(hoi4, out, tags, loc)  # every character, roles, leader traits, who each country starts with
+        from hoi4_doctrines import write_doctrines
+        write_doctrines(hoi4, out, tags, loc)   # grand doctrines, tracks, subdoctrines, what each gives, who starts with which
+        from hoi4_diplomacy import write_diplomacy
+        write_diplomacy(hoi4, out, tags, loc)   # factions, subjects, pacts and the rules (Docs/diplomacy.md)
+        write_cosmetic(hoi4, out, loc)          # cosmetic tags: names, colours (Hoi4Cosmetic)
+        write_commanders(hoi4, out, tags, loc)
+        write_leader_traits(hoi4, out, loc)
+        write_technologies(hoi4, out, tags, loc)
+        write_tech_sharing(hoi4, out, tags, loc)   # research sharing groups, who starts in which
+        write_ai_strategies(hoi4, out)             # the AI's war strategies: conquer, declare_war, antagonize
+        t = stage_done("data", t)
+    if "gfx" in stages:   # after data: the tech tree reads the technologies, the politics screen the idea slots
+        convert_unit_panel(hoi4, out, main_types)
+        convert_army_cards(hoi4, out)
+        convert_leader_select(hoi4, out)
+        convert_battleplan_gfx(hoi4, out)
+        convert_peace_gfx(hoi4, out)
+        convert_production_gfx(hoi4, out, oob_countries)
+        convert_research_gfx(hoi4, out)
+        convert_construction_gfx(hoi4, out)
+        convert_deployment_gfx(hoi4, out)
+        convert_designer_gfx(hoi4, out, land_subs)
+        convert_tank_designer_gfx(hoi4, out)
+        convert_front_line(hoi4, out)
+        convert_state_view(hoi4, out, state_centers, tag_ruling)
+        convert_move_arrow(hoi4, out)
+        convert_politics_gfx(hoi4, out, write_idea_categories(hoi4, out, loc)[0])
+        convert_techtree_gfx(hoi4, out, loc)
+        convert_focus_gfx(hoi4, out, loc)
+        convert_scrollbar_gfx(hoi4, out)
+        convert_loading_gfx(hoi4, out, loc)
+        convert_topbar(hoi4, out, tag_ruling)
+        t = stage_done("gfx", t)
+
+    if stages & {"scripts", "data", "gfx"}:   # each writes texts, scripts or both
+        import hoi4_scripted_loc               # after every text file: the defined_texts they call, as Lua
+        used, total = hoi4_scripted_loc.write(hoi4, out, loc)
+        print(f"Scripted localisation: {used} of {total} defined texts")
+        import hoi4_scripted                  # after every script: the scripted effects and triggers they call
+        n_eff, n_trig = hoi4_scripted.write(hoi4, out)
+        print(f"Scripted effects and triggers: {n_eff} effects, {n_trig} triggers")
+        write_rename_texts(out, loc)          # after every script: the names set_state_name and set_province_name give
+        t = stage_done("scripted", t)
+
+    print(f"Done -> {out}")
+    print("Time: " + ", ".join(f"{n} {sec:.0f}s" for n, sec in timing)
+          + f"; total {time.perf_counter() - started:.0f}s")
+
+
+def write_map_texts(hoi4: Path, out: Path, hmap: Path, loc, provinces, province_state, province_owner,
+                    impassable_states, capitals, vp_names, state_names, country_loc):
+    """The map stage's texts: definition.csv, the province history files, regions, weather, adjacencies, the
+    country, province, terrain and state names, terrain.json5."""
     # --- province names, definition, history -----------------------------------
     def province_name(pid):
         if pid in vp_names:
@@ -431,7 +582,7 @@ def convert(hoi4: Path, out: Path):
     def_lines = ["province;red;green;blue;name;x"]
     prov_loc = ["\ufeffl_english:"]
     hist_dir = out / "history" / "provinces"
-    hist_dir.mkdir(parents=True)
+    hist_dir.mkdir(parents=True, exist_ok=True)
     unmapped_terrain = set()
     for pid, r, g, b, ptype, terr in provinces:
         is_water = ptype in ("sea", "lake")
@@ -460,7 +611,7 @@ def convert(hoi4: Path, out: Path):
 
     # --- localisation --------------------------------------------------------
     loc_out = out / "localisation" / "english"
-    loc_out.mkdir(parents=True)
+    loc_out.mkdir(parents=True, exist_ok=True)
     (loc_out / "countries_l_english.yml").write_text("\n".join(country_loc) + "\n", encoding="utf-8")
     (loc_out / "provinces_l_english.yml").write_text("\n".join(prov_loc) + "\n", encoding="utf-8")
     terr_loc = ["\ufeffl_english:"] + [f' {k}:0 "{k.replace("_", " ").title()}"' for k in TERRAIN]
@@ -487,11 +638,18 @@ def convert(hoi4: Path, out: Path):
     tj += ["  }", "}"]
     (out / "map" / "terrain.json5").write_text("\n".join(tj) + "\n", encoding="utf-8")
 
+
+def convert_map_images(hoi4: Path, out: Path, hmap: Path, provinces, province_state, impassable_states, write=True):
+    """The map stage's images (provinces, terrain, heightmap, normals), the river crossings, province centres,
+    railways, ports, impassable borders and the terrain shader's textures (write: the map stage runs); returns the
+    map size and each state's centre (the mean pixel of its land: the state view's), which the gfx stage needs too."""
     # --- images ----------------------------------------------------------------
-    print("Converting images...")
+    if write:
+        print("Converting images...")
     prov_img = Image.open(hmap / "provinces.bmp").convert("RGB")
     w, h = prov_img.size
-    prov_img.save(out / "map" / "provinces.png", optimize=False, compress_level=1)
+    if write:
+        prov_img.save(out / "map" / "provinces.png", optimize=False, compress_level=1)
 
     # terrain.png: each province painted with its gameplay terrain color
     px = np.asarray(prov_img, dtype=np.uint32)
@@ -504,27 +662,33 @@ def convert(hoi4: Path, out: Path):
     found = keys[idx] == packed
     terrain_px = np.where(found[..., None], cols[idx], np.array(TERRAIN["ocean"][0], dtype=np.uint8))
     missing = int((~found).sum())
-    if missing:
+    if missing and write:
         print(f"WARNING: {missing} pixels in provinces.bmp have no definition.csv entry")
-    Image.fromarray(terrain_px.astype(np.uint8), "RGB").save(out / "map" / "terrain.png", compress_level=1)
+    if write:
+        Image.fromarray(terrain_px.astype(np.uint8), "RGB").save(out / "map" / "terrain.png", compress_level=1)
 
-    Image.open(hmap / "heightmap.bmp").convert("L").convert("RGB").save(out / "map" / "heightmap.png", compress_level=1)
-
-    normal = Image.open(hmap / "world_normal.bmp").convert("RGB")
-    if normal.size != (w, h):
-        normal = normal.resize((w, h), Image.BILINEAR)
-    normal.save(out / "map" / "world_normal.png", compress_level=1)
+    if write:
+        Image.open(hmap / "heightmap.bmp").convert("L").convert("RGB").save(out / "map" / "heightmap.png", compress_level=1)
+        normal = Image.open(hmap / "world_normal.bmp").convert("RGB")
+        if normal.size != (w, h):
+            normal = normal.resize((w, h), Image.BILINEAR)
+        normal.save(out / "map" / "world_normal.png", compress_level=1)
 
     water_keys = np.array([t in ("sea", "lake") for _, _, _, _, t, _ in provinces], dtype=bool)[order]
     water_px = found & water_keys[idx]
     prov_ids = np.array([p[0] for p in provinces], dtype=np.int32)[order]
-    write_river_crossings(hoi4, out, np.where(found & ~water_px, prov_ids[idx], 0))
+    if write:
+        write_river_crossings(hoi4, out, np.where(found & ~water_px, prov_ids[idx], 0))
     # State centres (mean pixel of their land, map px, y down): the peace conference's influence distances
     land_ids = np.where(found & ~water_px, prov_ids[idx], 0)
-    write_province_centres(out, land_ids)
-    write_railways(hoi4, out, land_ids)
-    write_ports(hoi4, out, np.where(found, prov_ids[idx], 0), land_ids, province_state)
-    write_impassable_borders(out, land_ids, {pid for pid, sid in province_state.items() if sid in impassable_states})
+    if write:
+        write_province_centres(out, land_ids)
+    if write:
+        write_railways(hoi4, out, land_ids)
+    if write:
+        write_ports(hoi4, out, np.where(found, prov_ids[idx], 0), land_ids, province_state)
+    if write:
+        write_impassable_borders(out, land_ids, {pid for pid, sid in province_state.items() if sid in impassable_states})
     state_lut = np.zeros(int(land_ids.max()) + 1, dtype=np.int64)
     for pid, sid in province_state.items():
         if pid < len(state_lut):
@@ -537,90 +701,9 @@ def convert(hoi4: Path, out: Path):
         mx = np.bincount(sv, weights=sx) / n_px
         my = np.bincount(sv, weights=sy) / n_px
     state_centers = {int(s): [int(round(mx[s])), int(round(my[s]))] for s in np.nonzero(n_px)[0]}
-    convert_gfx(hoi4, out, water_px)
-
-    (out / "map" / "default.json5").write_text(
-        f'{{\n  // Generated from HOI4 map\n  "width": {w},\n  "height": {h},\n'
-        f'  "max_provinces": {max(p[0] for p in provinces) + 1},\n'
-        f'  "sea_starts": [],\n  "lake_starts": [],\n  "ocean_starts": []\n}}\n', encoding="utf-8")
-
-    # --- carry over StarterKit-required template data ---------------------------
-    # (units, buildings, UI strings, visual style) so the StarterKit game layer runs.
-    for rel in ["units", "common/buildings", "localisation/english/ui_l_english.yml"]:
-        src = TEMPLATE / rel
-        dst = out / rel
-        if src.is_dir():
-            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("*.meta"), dirs_exist_ok=True)
-        elif src.exists():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
-
-    # 1936 land armies (after the template copy: our unit types replace the template infantry)
-    oob_countries, main_types, land_subs = convert_oob(hoi4, out, {o for o, _ in province_owner.values()}, ruling_party)
-    convert_counter_gfx(hoi4, out, {t: c["ideology"] for t, c in oob_countries.items()}, main_types)
-    convert_unit_panel(hoi4, out, main_types)
-    convert_army_cards(hoi4, out)
-    convert_leader_select(hoi4, out)
-    convert_battleplan_gfx(hoi4, out)
-    convert_peace_gfx(hoi4, out)
-    write_dlc(out)
-    convert_production_gfx(hoi4, out, oob_countries)
-    convert_research_gfx(hoi4, out)
-    convert_construction_gfx(hoi4, out)
-    convert_deployment_gfx(hoi4, out)
-    convert_designer_gfx(hoi4, out, land_subs)
-    convert_tank_designer_gfx(hoi4, out)
-    convert_front_line(hoi4, out)
-    convert_state_view(hoi4, out, state_centers, {t: ruling_party.get(t) or "neutrality" for t in tags})
-    convert_move_arrow(hoi4, out)
-    write_country_stats(out, tags, country_stats, owner_manpower, ruling_party)
-    focus_lua = write_focus_trees(hoi4, out)
-    focus_lua += "\n" + write_events(hoi4, out, loc)     # ideas the events add go to hoi4_ideas.json5 too
-    focus_lua += "\n" + write_decisions(hoi4, out, loc)  # and those decisions add
-    write_game_rules(hoi4, out)
-    idea_categories, spirit_categories = write_idea_categories(hoi4, out, loc)
-    write_country_economy(hoi4, out, tags, focus_lua, loc, spirit_categories)
-    write_stability(hoi4, out)
-    write_dynamic_modifiers(hoi4, out, loc)
-    write_modifier_text(hoi4, out, loc)
-    write_politics(hoi4, out, tags, loc)
-    from hoi4_characters import write_characters
-    write_characters(hoi4, out, tags, loc)  # every character, roles, leader traits, who each country starts with
-    from hoi4_doctrines import write_doctrines
-    write_doctrines(hoi4, out, tags, loc)   # grand doctrines, tracks, subdoctrines, what each gives, who starts with which
-    from hoi4_diplomacy import write_diplomacy
-    write_diplomacy(hoi4, out, tags, loc)   # factions, subjects, pacts and the rules (Docs/diplomacy.md)
-    write_cosmetic(hoi4, out, loc)          # cosmetic tags: names, colours (Hoi4Cosmetic)
-    write_commanders(hoi4, out, tags, loc)
-    write_leader_traits(hoi4, out, loc)
-    convert_politics_gfx(hoi4, out, idea_categories)
-    write_technologies(hoi4, out, tags, loc)
-    write_tech_sharing(hoi4, out, tags, loc)   # research sharing groups, who starts in which
-    write_ai_strategies(hoi4, out)             # the AI's war strategies: conquer, declare_war, antagonize
-    convert_techtree_gfx(hoi4, out, loc)
-    convert_focus_gfx(hoi4, out, loc)
-    convert_scrollbar_gfx(hoi4, out)
-    convert_loading_gfx(hoi4, out, loc)
-    convert_topbar(hoi4, out, {t: ruling_party.get(t) or "neutrality" for t in tags})
-    import hoi4_scripted_loc               # after every text file: the defined_texts they call, as Lua
-    used, total = hoi4_scripted_loc.write(hoi4, out, loc)
-    print(f"Scripted localisation: {used} of {total} defined texts")
-    import hoi4_on_actions
-    print(f"on_actions: {hoi4_on_actions.write(hoi4, out)} entries")
-    import hoi4_scripted                  # after every script: the scripted effects and triggers they call
-    n_eff, n_trig = hoi4_scripted.write(hoi4, out)
-    print(f"Scripted effects and triggers: {n_eff} effects, {n_trig} triggers")
-    write_rename_texts(out, loc)          # after every script: the names set_state_name and set_province_name give
-
-    # HOI4 visual style data for the GAME terrain shader
-    shutil.copy2(Path(__file__).with_name("hoi4_visual_style.json5"), out / "map" / "visual_style.json5")
-
-    # Map label font (OFL; see Tools/fonts/OFL.txt)
-    (out / "gfx" / "fonts").mkdir(parents=True, exist_ok=True)
-    for font in Path(__file__).with_name("fonts").glob("*.ttf"):
-        copy_if_changed(font, out / "gfx" / "fonts" / font.name)
-
-    print(f"Done -> {out}")
+    if write:
+        convert_gfx(hoi4, out, water_px)
+    return (w, h), state_centers
 
 
 WATER_SLOT = 255  # terrain index value for sea/lake pixels (rendered as water by the GAME shader)
@@ -5635,5 +5718,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--hoi4", default=DEFAULT_HOI4)
     ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument("--only", help=f"comma-separated stages to write over the existing output: {', '.join(STAGES)}")
     a = ap.parse_args()
-    convert(Path(a.hoi4), Path(a.out))
+    convert(Path(a.hoi4), Path(a.out), [x.strip() for x in a.only.split(",") if x.strip()] if a.only else None)

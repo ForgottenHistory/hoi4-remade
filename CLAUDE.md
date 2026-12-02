@@ -49,12 +49,12 @@ Engine-level findings like this belong in the Archon docs (`Docs/Log/learnings/`
 ## Data pipeline
 
 ```
-python Tools/hoi4_convert.py [--hoi4 "<HOI4 install>"] [--out Hoi4Data]
+python Tools/hoi4_convert.py [--hoi4 "<HOI4 install>"] [--out Hoi4Data] [--only STAGE,...]
 ```
 
 The default `--hoi4` path is the Steam install under `C:\Program Files (x86)`. The script needs `numpy`, `scipy` and `Pillow`. It reads HOI4 map, state, country, localisation and gfx files and writes an Archon-format data directory (the same layout as `Assets/Archon-Engine/Template-Data`). That covers provinces, definitions, terrain (with HOI4 combat width and attack penalty), heightmap, rivers, `hoi4_regions.json5`, `hoi4_river_crossings.json5` and the converted terrain atlases and colormaps under `gfx/map/`. It contains its own small Paradox-script parser (`parse_pdx`).
 
-Rerun the converter after changing it. The engine caches decoded images next to them as `*.pixels` and `*.adjacency` files.
+Rerun the converter after changing it. A full run (about 1.5 minutes) clears `Hoi4Data` and writes everything; `--only` rewrites just the stages named, over the existing output: `map` (provinces, states, map images, terrain textures), `units` (the 1936 armies), `gfx` (the screens' sprites), `scripts` (focus trees, events, decisions, on_actions), `data` (ideas and laws, characters and advisors, politics, doctrines, diplomacy, technologies...). Scripted localisation, effects and triggers are rewritten after any of scripts, data or gfx, since they read what those wrote. A stage alone gives the same files as a full run; files a stage no longer writes stay until the next full run. The engine caches decoded images next to them as `*.pixels` and `*.adjacency` files.
 
 The formats `Hoi4Data` uses (JSON5 for data, Lua for logic, PNG, CSV), why, and where each HOI4 source ends up are in `Docs/data-formats.md`. Add a row there when the converter writes a new kind of file.
 
