@@ -352,13 +352,16 @@ def trig_list(items, ctx, shown):
             lifted = _lift_else([items[i - 1]])
             chain = [lifted[0][2]] + [t[2] for t in lifted[1:] if t[0].lower() == "else_if"]
             other = next((t[2] for t in lifted[1:] if t[0].lower() == "else"), None)
+            rest = []     # the else_if / else after it; an else_if's own else moves out after it
             while other is None and i < len(items) and (items[i][0] or "").lower() in ("else_if", "else") \
                     and isinstance(items[i][2], list):
-                if items[i][0].lower() == "else":
-                    other = items[i][2]
-                else:
-                    chain.append(items[i][2])
+                rest.append(items[i])
                 i += 1
+            for t in (_lift_else(rest) if other is None else []):
+                if t[0].lower() == "else":
+                    other = t[2]
+                    break
+                chain.append(t[2])
             node = combine("all", trig_list(other, ctx, shown), shown) if isinstance(other, list) else None
             for branch in reversed(chain):
                 args = [combine("all", trig_list(get(branch, "limit", []), ctx, shown), shown),
@@ -479,14 +482,15 @@ def _own_else(branch):
 
 def _lift_else(items):
     """The items with each if block's own else / else_if moved out to right after it, where they are written
-    today (if = { limit ... else_if = { ... } } is if = { limit ... } else_if = { ... })."""
+    today (if = { limit ... else_if = { ... } } is if = { limit ... } else_if = { ... }). An else_if's own else
+    moves out the same way (else_if = { limit ... else = { ... } }, as WTT_national_leadership writes it)."""
     out = []
     for k, op, v in items:
-        if (k or "").lower() == "if" and isinstance(v, list):
+        if (k or "").lower() in ("if", "else_if") and isinstance(v, list):
             own = _own_else(v)
             if own:
                 out.append((k, op, [t for n, t in enumerate(v) if n not in own]))
-                out += [v[n] for n in sorted(own)]
+                out += _lift_else([v[n] for n in sorted(own)])
                 continue
         out.append((k, op, v))
     return out

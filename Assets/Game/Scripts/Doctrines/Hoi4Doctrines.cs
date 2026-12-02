@@ -663,6 +663,7 @@ namespace Hoi4.Doctrines
                     sum[kv.Key] = (sum.TryGetValue(kv.Key, out var v) ? v : FP.Zero) + kv.Value;
             var sorted = new List<KeyValuePair<string, FP>>(sum);
             sorted.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            Hoi4Modifiers.NameSource(Core.Modifiers.ModifierSource.SourceType.Custom, SourceId, _ => "Doctrines");
             if (Hoi4Modifiers.SetSource(country, Core.Modifiers.ModifierSource.SourceType.Custom, SourceId, sorted) && !quiet)
                 Hoi4Modifiers.NotifyChanged(country);
             if (quiet) Hoi4UnitBonuses.Clear(country);

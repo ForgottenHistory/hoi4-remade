@@ -187,6 +187,9 @@ namespace Hoi4.Characters
         public static ushort CountryOf(int id) => system?.Country(id) ?? 0;
 
         /// <summary>The country's leader, 0 when it has none.</summary>
+        /// <summary>The country leader's name ("" without one): a breakdown's name for the leader's traits.</summary>
+        static string LeaderName(ushort country) => Name(Leader(country));
+
         public static int Leader(ushort country) => system == null ? 0 : system.FirstActive(country, LeaderRoleId);
 
         public static bool IsLeader(int id) => system != null && system.IsActive(id, LeaderRoleId);
@@ -494,6 +497,8 @@ namespace Hoi4.Characters
                 values = new List<KeyValuePair<string, FP>>(sum.Count);
                 foreach (var kv in sum) values.Add(new KeyValuePair<string, FP>(kv.Key, FP.FromDouble(kv.Value)));
             }
+            // a breakdown names the leader's traits by the leader ("Adolf Hitler: ...")
+            Hoi4Modifiers.NameSource(Core.Modifiers.ModifierSource.SourceType.Custom, LeaderSourceBase, LeaderName);
             if (Hoi4Modifiers.SetSource(country, Core.Modifiers.ModifierSource.SourceType.Custom, LeaderSourceBase, values))
                 Hoi4Modifiers.NotifyChanged(country);
         }

@@ -488,6 +488,9 @@ namespace Hoi4.Decisions
             {
                 var d = decisions[r.Decision];
                 if (d.Modifier == null || !seen.Add(d.Index)) continue;
+                var named = d;
+                Hoi4Modifiers.NameSource(ModifierSource.SourceType.Custom, ModifierSourceBase + (uint)d.Index,
+                    c => Hoi4.UI.Hoi4EventText.Decision(named.Name, c, 0) ?? named.Name);
                 changed |= Hoi4Modifiers.SetSource(country, ModifierSource.SourceType.Custom, ModifierSourceBase + (uint)d.Index, d.Modifier);
             }
             foreach (var d in decisions)

@@ -103,8 +103,15 @@ namespace Hoi4.Scripts
                 call.Return(id != 0 && id == CountryArg(ref call, 1).Id);
             });
             t.SetMethod("exists", (ref ScriptCall call) => call.Return(Existing().Contains(call.Self<CountryScope>()) == call.Bool(1)));
+            // an ideology ("fascism"), or a country (ROOT, a tag): the same government as it, as HOI4 reads it
             t.SetMethod("has_government", (ref ScriptCall call) =>
-                call.Return(Hoi4Politics.Ruling(call.Self<CountryScope>().Id) == call.String(1)));
+            {
+                string ruling = Hoi4Politics.Ruling(call.Self<CountryScope>().Id);
+                string arg = call[1].Kind == ScriptValueKind.Object ? null : call.String(1);
+                if (arg != null && System.Array.IndexOf(Hoi4Politics.Ideologies, arg) >= 0) { call.Return(ruling == arg); return; }
+                var other = CountryArg(ref call, 1);
+                call.Return(other.Id != 0 && ruling != null && ruling == Hoi4Politics.Ruling(other.Id));
+            });
             // party popularity: c:fascism(">", 0.5)
             foreach (string ideology in Hoi4Politics.Ideologies)
             {

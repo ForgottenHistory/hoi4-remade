@@ -93,6 +93,7 @@ namespace Hoi4.Production
         static readonly Dictionary<string, string[]> types = new Dictionary<string, string[]>();
         static readonly Dictionary<string, string[]> groups = new Dictionary<string, string[]>();
         static readonly Dictionary<string, string[]> bonusKeys = new Dictionary<string, string[]>();
+        static readonly HashSet<string> unlockable = new HashSet<string>();   // equipment some technology unlocks
 
         public static bool IsLoaded { get; private set; }
 
@@ -100,7 +101,7 @@ namespace Hoi4.Production
         static void Reset()
         {
             entries.Clear(); unlocks.Clear(); names.Clear(); sprites.Clear(); upgrades.Clear(); shortNames.Clear();
-            types.Clear(); groups.Clear(); bonusKeys.Clear();
+            types.Clear(); groups.Clear(); bonusKeys.Clear(); unlockable.Clear();
             IsLoaded = false;
         }
 
@@ -159,7 +160,7 @@ namespace Hoi4.Production
                 foreach (var p in un.Properties())
                 {
                     var list = new List<string>();
-                    foreach (var v in (JArray)p.Value) list.Add((string)v);
+                    foreach (var v in (JArray)p.Value) { list.Add((string)v); unlockable.Add((string)v); }
                     unlocks[p.Name] = list.ToArray();
                 }
             void PerCountry(JToken t, Dictionary<string, Dictionary<string, string>> into)
@@ -192,6 +193,10 @@ namespace Hoi4.Production
         }
 
         public static Entry Get(string equipment) => equipment != null && entries.TryGetValue(equipment, out var e) ? e : null;
+
+        /// <summary>Whether a technology unlocks the equipment (infantry_equipment_2): a country without that
+        /// technology has not made it yet.</summary>
+        public static bool IsUnlockable(string equipment) => equipment != null && unlockable.Contains(equipment);
 
         /// <summary>What an equipment answers to in an equipment bonus (Hoi4EquipmentBonuses): its archetype, its tank
         /// chassis, their HOI4 types (artillery, armor) and the equipment groups that cover any of those. Variants and

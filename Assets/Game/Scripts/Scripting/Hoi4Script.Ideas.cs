@@ -72,9 +72,20 @@ namespace Hoi4.Scripts
         }
 
         /// <summary>Give a country an idea from a script (add_idea, add_timed_idea, swap_ideas): its on_add runs
-        /// when it is new; days > 0 makes it run out that many days from now (again: the new end counts).</summary>
+        /// when it is new; days > 0 makes it run out that many days from now (again: the new end counts). A law
+        /// replaces the one the country holds in its slot, as in HOI4 (Germany's Prioritize Economic Growth adds
+        /// civilian_economy over partial_economic_mobilisation; kept side by side, both laws' consumer goods counted).</summary>
         static void GiveIdea(ushort country, string idea, double days)
         {
+            string slot = null;
+            foreach (var l in Hoi4Modifiers.Laws) if (l.Id == idea) { slot = l.Slot; break; }
+            if (slot != null && !Hoi4Modifiers.HasIdea(country, idea))
+            {
+                var held = new List<string>();
+                foreach (var l in Hoi4Modifiers.Laws)
+                    if (l.Slot == slot && l.Id != idea && Hoi4Modifiers.HasIdea(country, l.Id)) held.Add(l.Id);
+                foreach (string old in held) TakeIdea(country, old);
+            }
             if (Hoi4Modifiers.AddIdea(country, idea) && ideaOnAdd.TryGetValue(idea, out var f)) RunIdeaScript(f, country, idea);
             if (days > 0 && gameState != null)
                 Hoi4Modifiers.SetExpiry(country, idea, gameState.Time.CurrentTick + (ulong)System.Math.Round(days * 24));

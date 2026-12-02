@@ -59,6 +59,8 @@ def gives(block, stats, fn_name, scripts):
                 if isinstance(ek, str) and isinstance(ev, list):
                     out["equipment"][ek] = {sk: num(sv) for sk, _, sv in ev if isinstance(sk, str) and sk != "instant"
                                             and not isinstance(sv, list)}
+                    if get(ev, "instant") == "yes":   # else only equipment made after it gets it
+                        out["equipment"][ek]["instant"] = True
         elif k == "effect" and isinstance(v, list):
             ctx = hf.Ctx(stats)
             scripts[fn_name] = hf.effects(v, ctx, "    ")

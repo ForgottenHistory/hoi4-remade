@@ -86,6 +86,9 @@ namespace Hoi4.Scripts
                     var values = new List<KeyValuePair<string, FP>>(def.Values.Count);
                     foreach (var (key, number, variable) in def.Values)
                         values.Add(new KeyValuePair<string, FP>(key, variable != null ? CountryVariable(country, variable) : FP.FromDouble(number)));
+                    var named = def;
+                    Hoi4Modifiers.NameSource(ModifierSource.SourceType.Custom, DynamicSourceBase + (uint)def.Index,
+                        c => Hoi4.UI.Hoi4Loc.Fill(named.Name ?? name, c));
                     changed |= Hoi4Modifiers.SetSource(country, ModifierSource.SourceType.Custom, DynamicSourceBase + (uint)def.Index, values);
                 }
             foreach (int gone in applied)

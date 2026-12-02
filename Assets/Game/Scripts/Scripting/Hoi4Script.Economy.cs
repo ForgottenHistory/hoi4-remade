@@ -229,15 +229,33 @@ namespace Hoi4.Scripts
         }
 
         /// <summary>A country's army strength for strength_ratio: the sum of its divisions' strength.</summary>
+        // every country's division strength, summed in one pass over the divisions and kept for the hour: the war AI
+        // weighs whole sides (40 countries behind a guarantee) for every war goal daily, a pass each was 100+ ms a day
+        static readonly Dictionary<ushort, double> strengthCache = new Dictionary<ushort, double>();
+        static ulong strengthTick = ulong.MaxValue;
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStrength() { strengthCache.Clear(); strengthTick = ulong.MaxValue; }
+
         static double ArmyStrength(ushort country)
         {
             var divisions = Hoi4Divisions.Instance;
             if (divisions == null || country == 0) return 0;
-            var units = gameState.Units;
-            double sum = 0;
-            foreach (var d in divisions.All.Values)
-                if (units.HasUnit(d.UnitId) && units.GetUnit(d.UnitId).countryID == country) sum += d.Strength.ToDouble();
-            return sum;
+            ulong tick = gameState.Time.CurrentTick;
+            if (tick != strengthTick)
+            {
+                strengthTick = tick;
+                strengthCache.Clear();
+                var units = gameState.Units;
+                foreach (var d in divisions.All.Values)
+                {
+                    if (!units.HasUnit(d.UnitId)) continue;
+                    ushort c = units.GetUnit(d.UnitId).countryID;
+                    strengthCache.TryGetValue(c, out double had);
+                    strengthCache[c] = had + d.Strength.ToDouble();
+                }
+            }
+            return strengthCache.TryGetValue(country, out double sum) ? sum : 0;
         }
 
         /// <summary>The equipment version add_equipment_to_stockpile adds: the version named, or for an archetype

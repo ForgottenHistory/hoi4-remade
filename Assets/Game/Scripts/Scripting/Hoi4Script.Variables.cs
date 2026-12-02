@@ -93,6 +93,7 @@ namespace Hoi4.Scripts
         static FP Read(ScriptObject self, string name)
         {
             if (string.IsNullOrEmpty(name)) return FP.Zero;
+            if (name.IndexOf('@') > 0 && name.IndexOf('^') < 0 && GameVariable(self, name, out FP game)) return game;
             if (name[0] == '@' || name.IndexOf('^') >= 0 || name.IndexOf('@') > 0)
             {
                 Engine.ReportUnsupported("variable", name[0] == '@' ? "@constant" : name.IndexOf('^') >= 0 ? "array" : "game variable " + name);
@@ -101,6 +102,42 @@ namespace Hoi4.Scripts
             if (tempVariables.TryGetValue(name, out var t)) return t;
             var (key, bare) = Resolve(self, name);
             return Get(key, bare);
+        }
+
+        /// <summary>HOI4's built-in country variables with an argument ("party_popularity@fascism",
+        /// "ROOT.party_popularity_100@ruling_party", "opinion@GER"): what the game knows, read live. False for one
+        /// not supported (reported by the caller).</summary>
+        static bool GameVariable(ScriptObject self, string name, out FP value)
+        {
+            value = FP.Zero;
+            var (key, bare) = Resolve(self, name);
+            if ((key >> 32) != 1) return false;                  // a country's only
+            ushort country = (ushort)(key & 0xFFFF);
+            int at = bare.IndexOf('@');
+            if (at <= 0) return false;
+            string what = bare.Substring(0, at), arg = bare.Substring(at + 1);
+            switch (what)
+            {
+                case "party_popularity":
+                case "party_popularity_100":
+                {
+                    if (!Hoi4.Modifiers.Hoi4Politics.IsReady) return false;
+                    string ideology = arg == "ruling_party" ? Hoi4.Modifiers.Hoi4Politics.Ruling(country) : arg;
+                    if (Hoi4.Modifiers.Hoi4Politics.Index(ideology) < 0) return false;
+                    value = Hoi4.Modifiers.Hoi4Politics.Popularity(country, ideology);
+                    if (what == "party_popularity_100") value *= 100;
+                    return true;
+                }
+                case "opinion":
+                {
+                    ushort other = arg == "ROOT" ? EffectRoot : arg == "THIS" ? country
+                                 : arg.Length == 3 && char.IsUpper(arg[0]) ? Country(arg).Id : (ushort)0;
+                    if (other == 0) return false;
+                    value = Hoi4.Diplomacy.Hoi4Diplomacy.Opinion(country, other);
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>A value: a number, a variable name, or a math table ({ value = x, add = .., subtract, multiply,

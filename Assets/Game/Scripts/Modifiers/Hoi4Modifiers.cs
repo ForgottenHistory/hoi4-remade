@@ -76,7 +76,13 @@ namespace Hoi4.Modifiers
                                           "generate_wargoal_tension", "join_faction_tension", "guarantee_tension",
                                           "justify_war_goal_time",
                                           // resource yield (has_resources_in_collection's extracted resources)
-                                          "local_resources_factor" };
+                                          "local_resources_factor",
+                                          // stability and war support (Hoi4Stability): their parts, the weekly drift, and
+                                          // the war support effects (kept as sources for the systems that will read them)
+                                          "war_support_factor", "party_popularity_stability_factor", "war_stability_factor",
+                                          "stability_weekly", "stability_weekly_factor", "war_support_weekly", "war_support_weekly_factor",
+                                          "mobilization_speed", "army_core_attack_factor", "army_core_defence_factor", "surrender_limit",
+                                          "industrial_capacity_dockyard" };
 
         static readonly Dictionary<string, ushort> ids = new Dictionary<string, ushort>();
         static readonly List<string> ideaNames = new List<string>();
@@ -98,9 +104,9 @@ namespace Hoi4.Modifiers
         static readonly Dictionary<int, string[]> ideaTraits = new Dictionary<int, string[]>();
         static readonly Dictionary<int, (string equipment, (string stat, double value)[] stats)[]> ideaEquipment =
             new Dictionary<int, (string, (string, double)[])[]>();
-        // the same bonuses by HOI4 key (archetype, type or group) and stat key, for Hoi4EquipmentBonuses
-        static readonly Dictionary<int, (string key, (string stat, double value)[] stats)[]> ideaEquipmentBonus =
-            new Dictionary<int, (string, (string, double)[])[]>();
+        // the same bonuses by HOI4 key (archetype, type or group), whether instant, and stat key, for Hoi4EquipmentBonuses
+        static readonly Dictionary<int, (string key, bool instant, (string stat, double value)[] stats)[]> ideaEquipmentBonus =
+            new Dictionary<int, (string, bool, (string, double)[])[]>();
         // when a timed idea runs out (add_timed_idea): the tick, by country and idea index
         static readonly Dictionary<(ushort country, int idea), ulong> expiry = new Dictionary<(ushort, int), ulong>();
         // the laws: their slot, political power cost and list order
@@ -110,6 +116,9 @@ namespace Hoi4.Modifiers
         static readonly Dictionary<(ushort country, ushort id), (int version, FP value)> products =
             new Dictionary<(ushort, ushort), (int, FP)>();
         static ModifierSystem system;
+        // what a source is called in a breakdown ("The Reichstag: +5.00%"), by its type and id (NameSource)
+        static readonly Dictionary<(ModifierSource.SourceType, uint), System.Func<ushort, string>> sourceNames =
+            new Dictionary<(ModifierSource.SourceType, uint), System.Func<ushort, string>>();
 
         public static bool IsReady { get; private set; }
 
@@ -136,6 +145,7 @@ namespace Hoi4.Modifiers
             countryIdeas.Clear();
             version.Clear();
             products.Clear();
+            sourceNames.Clear();
             system = null;
             IsReady = false;
             Changed = null;
@@ -212,14 +222,14 @@ namespace Hoi4.Modifiers
                         }
                         ideaEquipment[index] = list.ToArray();
                     }
-                    if (p.Value["equipment_bonus"] is JObject eb)
+                    if (p.Value["equipment_bonus"] is JArray eb)   // [[key, instant, {stat: value}]]
                     {
-                        var list = new List<(string, (string, double)[])>();
-                        foreach (var x in eb.Properties())
+                        var list = new List<(string, bool, (string, double)[])>();
+                        foreach (var x in eb)
                         {
                             var stats = new List<(string, double)>();
-                            foreach (var st in ((JObject)x.Value).Properties()) stats.Add((st.Name, (double)st.Value));
-                            list.Add((x.Name, stats.ToArray()));
+                            foreach (var st in ((JObject)x[2]).Properties()) stats.Add((st.Name, (double)st.Value));
+                            list.Add(((string)x[0], (bool)x[1], stats.ToArray()));
                         }
                         ideaEquipmentBonus[index] = list.ToArray();
                     }
@@ -300,11 +310,12 @@ namespace Hoi4.Modifiers
             idea != null && ideaIndex.TryGetValue(idea, out int i) && ideaEquipment.TryGetValue(i, out var e)
                 ? e : System.Array.Empty<(string, (string, double)[])>();
 
-        /// <summary>An idea's equipment bonuses by HOI4 key (infantry_equipment, artillery, mio_cat_...) and stat key
-        /// (build_cost_ic -0.025): what Hoi4EquipmentBonuses applies.</summary>
-        public static IReadOnlyList<(string key, (string stat, double value)[] stats)> IdeaEquipmentBonus(string idea) =>
+        /// <summary>An idea's equipment bonuses by HOI4 key (infantry_equipment, artillery, mio_cat_...), whether
+        /// instant (HOI4's `instant = yes`: on equipment already made too), and stat key (build_cost_ic -0.025): what
+        /// Hoi4EquipmentBonuses applies.</summary>
+        public static IReadOnlyList<(string key, bool instant, (string stat, double value)[] stats)> IdeaEquipmentBonus(string idea) =>
             idea != null && ideaIndex.TryGetValue(idea, out int i) && ideaEquipmentBonus.TryGetValue(i, out var e)
-                ? e : System.Array.Empty<(string, (string, double)[])>();
+                ? e : System.Array.Empty<(string, bool, (string, double)[])>();
 
         /// <summary>The research speed the country's ideas add to a technology of these categories: the bonuses of
         /// every category it has, summed (HOI4's rule for a tech in several categories is not checked).</summary>
@@ -435,6 +446,40 @@ namespace Hoi4.Modifiers
                 }
             if (any) Touch(country, quiet: true);
             return any;
+        }
+
+        /// <summary>Name a source for breakdowns (a decision, a landmark, a dynamic modifier): given the country, its
+        /// text. The first name a source gets stays. Ideas (Policy) are named by their idea without this.</summary>
+        public static void NameSource(ModifierSource.SourceType type, uint id, System.Func<ushort, string> name)
+        {
+            if (!sourceNames.ContainsKey((type, id))) sourceNames[(type, id)] = name;
+        }
+
+        /// <summary>A source's name for the country (null: none known): an idea's name (bracketed code unfilled), else
+        /// what NameSource gave it.</summary>
+        public static string SourceName(ushort country, ModifierSource.SourceType type, uint id)
+        {
+            if (type == ModifierSource.SourceType.Policy && id < ideaShown.Count) return ideaShown[(int)id].name;
+            return sourceNames.TryGetValue((type, id), out var f) ? f(country) : null;
+        }
+
+        /// <summary>A key's value from each of the country's sources (the breakdown of Sum), in a fixed order: source
+        /// type, then id.</summary>
+        public static List<(ModifierSource.SourceType type, uint id, FP value)> Sources(ushort country, string key)
+        {
+            var list = new List<(ModifierSource.SourceType, uint, FP)>();
+            ushort mid = Id(key);
+            if (system == null || mid == 0) return list;
+            var sum = new SortedDictionary<(int, uint), FP>();
+            system.ForEachCountryModifierWithInheritance(country, (source, _) =>
+            {
+                if (source.ModifierTypeId != mid) return;
+                var k = ((int)source.Type, source.SourceID);
+                sum[k] = (sum.TryGetValue(k, out FP v) ? v : FP.Zero) + source.Value;
+            });
+            foreach (var kv in sum)
+                if (kv.Value != FP.Zero) list.Add(((ModifierSource.SourceType)kv.Key.Item1, kv.Key.Item2, kv.Value));
+            return list;
         }
 
         /// <summary>Fire Changed for a country after SetSource.</summary>

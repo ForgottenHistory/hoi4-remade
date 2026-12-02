@@ -8,6 +8,7 @@ using Core.Modding;
 using Core.Systems;
 using Newtonsoft.Json.Linq;
 using StarterKit;
+using FP = Core.Data.FixedPoint64;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -146,6 +147,8 @@ namespace Hoi4.UI
             navyXp = bar.Q<Label>("navy-xp");
             airXp = bar.Q<Label>("air-xp");
             global::Utils.Tooltips.Set(bar.Q("cp-box"), CommandPowerTooltip, live: true);
+            global::Utils.Tooltips.Set(bar.Q("stab-box"), StabilityTooltip, live: true);
+            global::Utils.Tooltips.Set(bar.Q("war-box"), WarSupportTooltip, live: true);
             global::Utils.Tooltips.Set(bar.Q("army-xp-box"), () => ExperienceTooltip(Hoi4.Units.Hoi4Experience.Kind.Army, "ARMY"), live: true);
             global::Utils.Tooltips.Set(bar.Q("navy-xp-box"), () => ExperienceTooltip(Hoi4.Units.Hoi4Experience.Kind.Navy, "NAVY"), live: true);
             global::Utils.Tooltips.Set(bar.Q("air-xp-box"), () => ExperienceTooltip(Hoi4.Units.Hoi4Experience.Kind.Air, "AIR"), live: true);
@@ -354,6 +357,86 @@ namespace Hoi4.UI
                 + "    - " + Hoi4Text.Format(Hoi4Text.Get("COMMAND_POWER_BASE"), ("VALUE", Hoi4.Modifiers.Hoi4CommandPower.BaseGain.ToDouble())) + "\n\n"
                 + Hoi4Text.Get("COMMAND_POWER_DESC");
             return text.Replace("\\n", "\n");
+        }
+
+        /// <summary>A fixed-point value to show: rounded to 4 decimals (fixed point keeps 0.05 as 0.0499...).</summary>
+        static double R(FP v) => System.Math.Round(v.ToDouble(), 4);
+
+        /// <summary>BASE_CONTRIBUTION's "Base Value: 70.00%" (HOI4 shows two decimals there), and a blank line.
+        /// The resistance line's value is in percent ("$PENALTY|%%.0R$": 3 shows 3%).</summary>
+        static string BaseValue(FP own) =>
+            Hoi4Text.Format(Hoi4Text.Get("BASE_CONTRIBUTION").Replace("|H%$", "|H2%$"), ("VALUE", R(own))) + "\n";
+
+        /// <summary>A breakdown line: "Name: +5.00%" (green up, red down).</summary>
+        static string Part(string name, FP value) =>
+            name + ": " + Hoi4Text.Format("$V|=+2%$", ("V", R(value))) + "\n";
+
+        /// <summary>A key's sources as breakdown lines ("The Reichstag: +5.00%"), named by Hoi4Modifiers.SourceName.</summary>
+        static string SourceLines(ushort c, string key)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var (type, id, value) in Hoi4.Modifiers.Hoi4Modifiers.Sources(c, key))
+            {
+                string name = Hoi4.Modifiers.Hoi4Modifiers.SourceName(c, type, id);
+                sb.Append(Part(string.IsNullOrEmpty(name) ? "Other" : Hoi4Loc.Fill(name, c), value));
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>The stability box's tooltip, HOI4's: what makes it up (own value, ruling party popularity, each
+        /// source of stability_factor, war), the weekly change, then the effects of today's stability and what it is.</summary>
+        string StabilityTooltip()
+        {
+            ushort c = shownCountry;
+            if (!Hoi4.Modifiers.Hoi4Stability.IsReady) return null;
+            var p = Hoi4.Modifiers.Hoi4Stability.StabilityParts(c);
+            var sb = new System.Text.StringBuilder();
+            sb.Append("§H").Append(Hoi4Text.Get("STABILITY")).Append("§!\n").Append(Hoi4Text.Get("STABILITY_EFFECT_HEADER"));
+            sb.Append(BaseValue(p.Own));
+            if (p.Party != FP.Zero) sb.Append(Hoi4Text.Format(Hoi4Text.Get("STABILITY_POPULARITY_FACTOR"), ("VALUE", R(p.Party)))).Append("\n");
+            sb.Append(SourceLines(c, Hoi4.Modifiers.Hoi4Modifiers.StabilityFactor));
+            if (p.War != FP.Zero) sb.Append(Hoi4Text.Format(Hoi4Text.Get("STABILITY_WAR_FACTOR"), ("VALUE", R(p.War)))).Append("\n");
+            if (p.WarSupportAtWar != FP.Zero) sb.Append(Part(Hoi4Text.Get("WAR_SUPPORT"), p.WarSupportAtWar));
+            var weekly = Hoi4.Modifiers.Hoi4Stability.Weekly(c).stability;
+            if (weekly != FP.Zero)
+                sb.Append("\n").Append(Hoi4Text.Format(Hoi4Text.Get("STABILITY_WEEKLY_TOTAL_CHANGE"),
+                    ("VAL", Hoi4Text.Format("$V|=+2%$", ("V", R(weekly)))))).Append("\n");
+            sb.Append(Hoi4Text.Get("STABILITY_EFFECT_TITLE"));
+            sb.Append(Hoi4ModifierText.Lines(Hoi4.Modifiers.Hoi4Stability.Effects(p.Total, false), "\n")).Append("\n");
+            sb.Append(Hoi4Text.Format(Hoi4Text.Get("STABILITY_RESISTANCE_PENALTY"),
+                ("PENALTY", R(Hoi4.Modifiers.Hoi4Stability.ResistanceTarget(p.Total)) * 100))).Append("\n");
+            sb.Append("--------------\n").Append(Hoi4Text.Get("STABILITY_DESC"));
+            return sb.ToString().Replace("\\n", "\n");
+        }
+
+        /// <summary>The war support box's tooltip, HOI4's: own value, each source of war_support_factor, world tension,
+        /// offensive and defensive war, the weekly change, the effects of today's war support, and its stability
+        /// penalty while at war (greyed in peace).</summary>
+        string WarSupportTooltip()
+        {
+            ushort c = shownCountry;
+            if (!Hoi4.Modifiers.Hoi4Stability.IsReady) return null;
+            var p = Hoi4.Modifiers.Hoi4Stability.WarSupportParts(c);
+            var sb = new System.Text.StringBuilder();
+            sb.Append("§H").Append(Hoi4Text.Get("WAR_SUPPORT")).Append("§!\n").Append(Hoi4Text.Get("WAR_SUPPORT_EFFECT_HEADER"));
+            sb.Append(BaseValue(p.Own));
+            sb.Append(SourceLines(c, Hoi4.Modifiers.Hoi4Stability.WarSupportFactor));
+            if (p.Tension != FP.Zero) sb.Append(Hoi4Text.Format(Hoi4Text.Get("WAR_SUPPORT_TENSION"), ("VALUE", R(p.Tension)))).Append("\n");
+            if (p.OffensiveWar != FP.Zero) sb.Append(Hoi4Text.Format(Hoi4Text.Get("WAR_SUPPORT_AT_OFFENSIVE_WAR"), ("VALUE", R(p.OffensiveWar)))).Append("\n");
+            if (p.DefensiveWar != FP.Zero) sb.Append(Hoi4Text.Format(Hoi4Text.Get("WAR_SUPPORT_AT_DEFENSIVE_WAR"), ("VALUE", R(p.DefensiveWar)))).Append("\n");
+            var weekly = Hoi4.Modifiers.Hoi4Stability.Weekly(c).warSupport;
+            if (weekly != FP.Zero)
+                sb.Append("\n").Append(Hoi4Text.Format(Hoi4Text.Get("WAR_SUPPORT_WEEKLY_TOTAL_CHANGE"),
+                    ("VAL", Hoi4Text.Format("$V|=+2%$", ("V", R(weekly)))))).Append("\n");
+            sb.Append(Hoi4Text.Get("WAR_SUPPORT_EFFECT_TITLE"));
+            sb.Append(Hoi4ModifierText.Lines(Hoi4.Modifiers.Hoi4Stability.Effects(p.Total, true), "\n"));
+            // at war: the stability penalty; in peace the same, greyed, as HOI4 shows it
+            double penalty = R(Hoi4.Modifiers.Hoi4Stability.WarSupportPenalty(p.Total));
+            string line = Hoi4Text.Get("STABILITY") + ": " + Hoi4Text.Format("$V|=+2%$", ("V", penalty));
+            string title = Hoi4Text.Get("WAR_SUPPORT_AT_WAR_CURRENTLY_TITLE");
+            sb.Append(p.AtWar ? title + "\n" + line : "§g" + title + "\n" + Hoi4Text.Get("STABILITY") + ": §!" + Hoi4Text.Format("$V|=+2%$", ("V", penalty)));
+            sb.Append("\n--------------\n").Append(Hoi4Text.Get("WAR_SUPPORT_DESC"));
+            return sb.ToString().Replace("\\n", "\n");
         }
 
         /// <summary>An experience box's tooltip (KEY: ARMY, NAVY, AIR): the amount, the day's gain by source (the

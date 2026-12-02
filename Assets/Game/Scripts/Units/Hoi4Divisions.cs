@@ -643,6 +643,9 @@ namespace Hoi4.Units
         {
             while (Hoi4.Research.Hoi4Research.Instance == null || !Hoi4.Research.Hoi4Research.Instance.IsReady) yield return null;
             Hoi4UnitBonuses.ClearAll();
+            // the equipment bonuses each country starts with: what its equipment so far was made with
+            var gs = Engine.ArchonEngine.Instance?.GameState;
+            if (gs != null) Hoi4.Production.Hoi4EquipmentBonuses.InitAll(gs);
             foreach (var d in divisions.Values) RefreshStats(d);
             Hoi4.Research.Hoi4Research.Instance.Researched += OnResearched;
             // an idea with equipment bonuses taken or removed (an industrial concern)

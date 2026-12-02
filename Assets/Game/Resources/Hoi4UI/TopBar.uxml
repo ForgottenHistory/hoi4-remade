@@ -12,11 +12,11 @@
         <ui:VisualElement class="spr tb-pp-icon" picking-mode="Ignore" />
         <ui:Label name="political-power" class="tb-label center tb-pp" picking-mode="Ignore" />
 
-        <ui:VisualElement class="spr tb-stab-bg" picking-mode="Ignore" />
+        <ui:VisualElement name="stab-box" class="spr tb-stab-bg" picking-mode="Position" />
         <ui:VisualElement class="spr tb-stab-icon" picking-mode="Ignore" />
         <ui:Label name="stability" class="tb-label right tb-stab" picking-mode="Ignore" />
 
-        <ui:VisualElement class="spr tb-war-bg" picking-mode="Ignore" />
+        <ui:VisualElement name="war-box" class="spr tb-war-bg" picking-mode="Position" />
         <ui:VisualElement class="spr tb-war-icon" picking-mode="Ignore" />
         <ui:Label name="war-support" class="tb-label right tb-war" picking-mode="Ignore" />
 
