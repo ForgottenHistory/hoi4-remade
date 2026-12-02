@@ -27,7 +27,7 @@ The full list is in [`CURRENT_FEATURES.md`](CURRENT_FEATURES.md).
 
 ## Requirements
 
-- Unity 6000.3 (URP)
+- Unity 6000.6 (URP)
 - An installed copy of Hearts of Iron IV
 - Python 3 with `numpy`, `scipy` and `Pillow`
 

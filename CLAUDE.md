@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An experimental remake of Hearts of Iron IV in Unity (6000.3, URP), built to stress-test **Archon-Engine**, the user's own grand strategy engine. The engine lives at `Assets/Archon-Engine` as a git submodule (github.com/ForgottenHistory/Archon-Engine) and is owned by the user, so engine fixes and design changes are welcome, not off-limits. The goal is seeing how far it can get, not a shippable game. Prefer big visual wins over exact HOI4 fidelity.
+An experimental remake of Hearts of Iron IV in Unity (6000.6, URP), built to stress-test **Archon-Engine**, the user's own grand strategy engine. The engine lives at `Assets/Archon-Engine` as a git submodule (github.com/ForgottenHistory/Archon-Engine) and is owned by the user, so engine fixes and design changes are welcome, not off-limits. The goal is seeing how far it can get, not a shippable game. Prefer big visual wins over exact HOI4 fidelity.
 
 Work so far is the map: terrain, borders, rivers, labels, atmosphere, day/night.
 

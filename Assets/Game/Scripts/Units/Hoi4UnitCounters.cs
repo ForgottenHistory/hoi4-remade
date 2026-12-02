@@ -222,7 +222,7 @@ namespace Hoi4.Units
                 yield break;
 
             // HOI4 counters replace the StarterKit's generic unit badges
-            var badges = FindFirstObjectByType<StarterKit.UnitVisualization>();
+            var badges = FindAnyObjectByType<StarterKit.UnitVisualization>();
             if (badges != null) badges.enabled = false;
 
             var mapRenderer = engine.MapMeshRenderer;

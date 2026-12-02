@@ -81,10 +81,23 @@ namespace Hoi4.UI
             {
                 if (font != null || fontTried) return font;
                 fontTried = true;
-                string path = DataFileResolver.Resolve(FontFile);
+                string path = Path.GetFullPath(DataFileResolver.Resolve(FontFile));
                 if (!File.Exists(path)) return null;
-                try { font = TextFontAsset.CreateFontAsset(path, 0, 64, 6, GlyphRenderMode.SDFAA, 1024, 1024); }
+                // Built from a Font made from the file, not from the path: since Unity 6.6 a font asset
+                // made from a path fails to load its face and, having no source font file, is
+                // "invalid" and draws no text at all.
+                try
+                {
+                    var source = new Font(path) { name = Path.GetFileNameWithoutExtension(path) };
+                    font = TextFontAsset.CreateFontAsset(source, 64, 6, GlyphRenderMode.SDFAA, 1024, 1024,
+                        UnityEngine.TextCore.Text.AtlasPopulationMode.Dynamic, true);
+                }
                 catch (Exception ex) { ArchonLogger.LogWarning($"Hoi4UiAssets: could not load {path} ({ex.Message})", "game_ui"); }
+                if (font == null || font.sourceFontFile == null)
+                {
+                    ArchonLogger.LogWarning($"Hoi4UiAssets: could not make a font asset from {path}, using the default font", "game_ui");
+                    font = null;
+                }
                 return font;
             }
         }
