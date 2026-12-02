@@ -423,7 +423,7 @@ namespace Hoi4.Production
         {
             FP sum = FP.Zero;
             foreach (var l in Lines(country))
-                if (l.Archetype == archetype && l.Cost > FP.Zero) sum += LineOutput(l) / l.Cost;
+                if (l.Archetype == archetype && l.Cost > FP.Zero) sum += LineOutput(l) / UnitCost(country, l);
             return sum;
         }
 
@@ -620,6 +620,11 @@ namespace Hoi4.Production
 
         // ---- daily --------------------------------------------------------------------------------------
 
+        /// <summary>The IC one unit of the line's equipment takes: its build_cost_ic times the country's equipment
+        /// bonus on it (an industrial concern's -2.5% on infantry equipment; Hoi4EquipmentBonuses).</summary>
+        public static FP UnitCost(ushort country, ProductionLine l) =>
+            l.Cost * Hoi4EquipmentBonuses.Factor(country, Hoi4EquipmentCatalog.Get(l.Equipment), Hoi4EquipmentBonuses.Cost);
+
         /// <summary>Daily, from Hoi4Simulation before Hoi4Equipment's deliveries: factories to lines, output into
         /// the stockpiles, efficiency growth.</summary>
         public void SimulateDay()
@@ -638,10 +643,11 @@ namespace Hoi4.Production
                         if (l.Efficiency[i] > l.Rates.Start) l.Efficiency[i] = FP.Max(l.Rates.Start, l.Efficiency[i] - UnusedLoss);
                     if (l.Active == 0) continue;
                     l.Progress += l.OutputToday;
-                    if (l.Progress >= l.Cost)
+                    FP cost = UnitCost(kv.Key, l);
+                    if (l.Progress >= cost)
                     {
-                        int units = (l.Progress / l.Cost).ToInt();
-                        l.Progress -= l.Cost * units;
+                        int units = (l.Progress / cost).ToInt();
+                        l.Progress -= cost * units;
                         l.MadeToday = units;
                         FP made = FP.FromInt(units);
                         if (equipment != null) equipment.AddStock(kv.Key, l.Archetype, l.Equipment, made); // with its version

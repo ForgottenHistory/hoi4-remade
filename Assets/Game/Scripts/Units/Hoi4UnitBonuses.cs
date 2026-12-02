@@ -36,9 +36,17 @@ namespace Hoi4.Units
         static void Reset() => cache.Clear();
 
         /// <summary>A country's technologies changed: its bonuses are worked out again on next use.</summary>
-        public static void Clear(ushort country) => cache.Remove(country);
+        public static void Clear(ushort country)
+        {
+            cache.Remove(country);
+            Hoi4.Production.Hoi4EquipmentBonuses.Clear(country);   // a doctrine's equipment bonuses too
+        }
 
-        public static void ClearAll() => cache.Clear();
+        public static void ClearAll()
+        {
+            cache.Clear();
+            Hoi4.Production.Hoi4EquipmentBonuses.ClearAll();
+        }
 
         /// <summary>The country's bonuses for a sub-unit (an empty Bonus when none, or before research is ready).</summary>
         public static Bonus For(ushort country, string subUnit)

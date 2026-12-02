@@ -36,7 +36,7 @@ namespace Hoi4.Doctrines
     ///   next subdoctrine there starts with.
     /// - What a doctrine, reward or milestone gives: its modifiers (one Hoi4Modifiers source), its unit stat blocks
     ///   (Hoi4UnitBonuses, beside the technologies'), its effect block (run once, as it activates), its tactics and
-    ///   equipment bonuses (kept: no tactics or equipment bonuses in play yet).
+    ///   equipment bonuses (EquipmentBlocks: Hoi4EquipmentBonuses applies them; tactics are kept for combat tactics to come).
     /// - The AI buys subdoctrines for its empty tracks when it has the experience, by HOI4's ai_will_do weights.
     /// Part of the simulation: changes come from commands, scripts and the daily tick. Not saved yet, like the rest
     /// of the game layer's state.
@@ -639,6 +639,13 @@ namespace Hoi4.Doctrines
         public static IEnumerable<JObject> UnitBlocks(ushort country)
         {
             foreach (var g in Active(country)) if (g.Units != null) yield return g.Units;
+        }
+
+        /// <summary>The equipment bonus blocks of every active doctrine, reward and milestone (Hoi4EquipmentBonuses):
+        /// {archetype, type or group: {stat: share}}.</summary>
+        public static IEnumerable<JObject> EquipmentBlocks(ushort country)
+        {
+            foreach (var g in Active(country)) if (g.Equipment != null) yield return g.Equipment;
         }
 
         /// <summary>The tactics active doctrines enable (kept for the combat tactics to come).</summary>

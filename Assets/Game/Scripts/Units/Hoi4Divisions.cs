@@ -645,6 +645,8 @@ namespace Hoi4.Units
             Hoi4UnitBonuses.ClearAll();
             foreach (var d in divisions.Values) RefreshStats(d);
             Hoi4.Research.Hoi4Research.Instance.Researched += OnResearched;
+            // an idea with equipment bonuses taken or removed (an industrial concern)
+            Hoi4.Modifiers.Hoi4Modifiers.Changed += Hoi4.Production.Hoi4EquipmentBonuses.OnModifiersChanged;
         }
 
         void OnResearched(ushort country, int tech)
@@ -857,6 +859,19 @@ namespace Hoi4.Units
         static EquipmentStats[] eqCache = new EquipmentStats[0];
         static int[] eqStamp = new int[0];
         static int stamp;
+        static ushort eqCountry;   // RefreshStats' division's country: its equipment bonuses (Hoi4EquipmentBonuses)
+
+        /// <summary>An equipment's stats with the country's equipment bonuses (soft_attack 0.05: x 1.05), weight w.</summary>
+        static void AddEquipment(ref EquipmentStats st, Hoi4.Production.Hoi4EquipmentCatalog.Entry e, FP w)
+        {
+            var b = Hoi4.Production.Hoi4EquipmentBonuses.For(eqCountry, e);
+            FP F(string stat) => b.Count > 0 && b.TryGetValue(stat, out FP v) ? FP.One + v : FP.One;
+            st.Soft += e.SoftAttack * F("soft_attack") * w; st.Hard += e.HardAttack * F("hard_attack") * w;
+            st.Defense += e.Defense * F("defense") * w; st.Breakthrough += e.Breakthrough * F("breakthrough") * w;
+            st.Hardness += e.Hardness * F("hardness") * w; st.Armor += e.ArmorValue * F("armor_value") * w;
+            st.Piercing += e.ApAttack * F("ap_attack") * w; st.Reliability += e.Reliability * F("reliability") * w;
+            st.HasReliability |= e.HasReliability;
+        }
 
         /// <summary>The equipment stats of an archetype the division holds: its versions weighted by amount, else its
         /// country's start version, else the archetype's 1936 design (Known false: none).</summary>
@@ -870,12 +885,7 @@ namespace Hoi4.Units
                 st.Known = true;
                 for (int i = 0; i < mix.Count; i++)
                 {
-                    var e = mix.Entry(i);
-                    FP w = mix.Share(i);
-                    st.Soft += e.SoftAttack * w; st.Hard += e.HardAttack * w; st.Defense += e.Defense * w;
-                    st.Breakthrough += e.Breakthrough * w; st.Hardness += e.Hardness * w; st.Armor += e.ArmorValue * w;
-                    st.Piercing += e.ApAttack * w; st.Reliability += e.Reliability * w;
-                    st.HasReliability |= e.HasReliability;
+                    AddEquipment(ref st, mix.Entry(i), mix.Share(i));
                 }
             }
             else
@@ -884,9 +894,7 @@ namespace Hoi4.Units
                 if (e != null)
                 {
                     st.Known = true;
-                    st.Soft = e.SoftAttack; st.Hard = e.HardAttack; st.Defense = e.Defense; st.Breakthrough = e.Breakthrough;
-                    st.Hardness = e.Hardness; st.Armor = e.ArmorValue; st.Piercing = e.ApAttack; st.Reliability = e.Reliability;
-                    st.HasReliability = e.HasReliability;
+                    AddEquipment(ref st, e, FP.One);
                 }
             }
             if (a < eqStamp.Length) { eqStamp[a] = stamp; eqCache[a] = st; }
@@ -898,6 +906,7 @@ namespace Hoi4.Units
             if (d?.Parts == null || d.Parts.Length == 0) return;
             var gs = Engine.ArchonEngine.Instance?.GameState;
             ushort country = gs != null && d.Tag != null ? gs.Countries.GetCountryIdFromTag(d.Tag) : (ushort)0;
+            eqCountry = country;
             FP org = FP.Zero;
             int lines = 0;
             foreach (var p in d.Parts) if (p.Line) lines++;

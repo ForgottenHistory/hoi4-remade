@@ -92,11 +92,14 @@ namespace Hoi4.Modifiers
         static readonly List<string> ideaDesc = new List<string>();
         static readonly List<(string name, bool yes)[]> ideaRules = new List<(string, bool)[]>();
         // an idea's research bonus (research_bonus: category, its line's name, + speed), traits' names and equipment
-        // bonuses (equipment name, [stat name, value]: shown, not applied yet), by idea index; empty for most
+        // bonuses (equipment name, [stat name, value]: the tooltip; ideaEquipmentBonus is what applies), by idea index; empty for most
         static readonly Dictionary<int, (string category, string name, double value)[]> ideaResearch =
             new Dictionary<int, (string, string, double)[]>();
         static readonly Dictionary<int, string[]> ideaTraits = new Dictionary<int, string[]>();
         static readonly Dictionary<int, (string equipment, (string stat, double value)[] stats)[]> ideaEquipment =
+            new Dictionary<int, (string, (string, double)[])[]>();
+        // the same bonuses by HOI4 key (archetype, type or group) and stat key, for Hoi4EquipmentBonuses
+        static readonly Dictionary<int, (string key, (string stat, double value)[] stats)[]> ideaEquipmentBonus =
             new Dictionary<int, (string, (string, double)[])[]>();
         // when a timed idea runs out (add_timed_idea): the tick, by country and idea index
         static readonly Dictionary<(ushort country, int idea), ulong> expiry = new Dictionary<(ushort, int), ulong>();
@@ -126,6 +129,7 @@ namespace Hoi4.Modifiers
             ideaResearch.Clear();
             ideaTraits.Clear();
             ideaEquipment.Clear();
+            ideaEquipmentBonus.Clear();
             expiry.Clear();
             ideaShown.Clear();
             laws.Clear();
@@ -208,6 +212,17 @@ namespace Hoi4.Modifiers
                         }
                         ideaEquipment[index] = list.ToArray();
                     }
+                    if (p.Value["equipment_bonus"] is JObject eb)
+                    {
+                        var list = new List<(string, (string, double)[])>();
+                        foreach (var x in eb.Properties())
+                        {
+                            var stats = new List<(string, double)>();
+                            foreach (var st in ((JObject)x.Value).Properties()) stats.Add((st.Name, (double)st.Value));
+                            list.Add((x.Name, stats.ToArray()));
+                        }
+                        ideaEquipmentBonus[index] = list.ToArray();
+                    }
                     ideaIndex[p.Name] = ideaNames.Count;
                     ideaNames.Add(p.Name);
                     ideaModifiers.Add(mods);
@@ -280,9 +295,15 @@ namespace Hoi4.Modifiers
                 ? t : System.Array.Empty<string>();
 
         /// <summary>An idea's equipment bonuses from its traits: equipment name and its stats (name, value), for the
-        /// tooltip. Not applied to production or units yet.</summary>
+        /// tooltip (IdeaEquipmentBonus has the same by key for Hoi4EquipmentBonuses).</summary>
         public static IReadOnlyList<(string equipment, (string stat, double value)[] stats)> IdeaEquipment(string idea) =>
             idea != null && ideaIndex.TryGetValue(idea, out int i) && ideaEquipment.TryGetValue(i, out var e)
+                ? e : System.Array.Empty<(string, (string, double)[])>();
+
+        /// <summary>An idea's equipment bonuses by HOI4 key (infantry_equipment, artillery, mio_cat_...) and stat key
+        /// (build_cost_ic -0.025): what Hoi4EquipmentBonuses applies.</summary>
+        public static IReadOnlyList<(string key, (string stat, double value)[] stats)> IdeaEquipmentBonus(string idea) =>
+            idea != null && ideaIndex.TryGetValue(idea, out int i) && ideaEquipmentBonus.TryGetValue(i, out var e)
                 ? e : System.Array.Empty<(string, (string, double)[])>();
 
         /// <summary>The research speed the country's ideas add to a technology of these categories: the bonuses of
@@ -333,7 +354,7 @@ namespace Hoi4.Modifiers
             own.Add(i);
             AddIdea(country, i);
             // a research bonus alone changes research too (Hoi4Research listens)
-            if (ideaModifiers[i].Count > 0 || ideaResearch.ContainsKey(i)) Touch(country, quiet: false);
+            if (ideaModifiers[i].Count > 0 || ideaResearch.ContainsKey(i) || ideaEquipmentBonus.ContainsKey(i)) Touch(country, quiet: false);
             return true;
         }
 
@@ -344,7 +365,7 @@ namespace Hoi4.Modifiers
             if (!countryIdeas.TryGetValue(country, out var own) || !own.Remove(i)) return false;
             expiry.Remove((country, i));
             if (system.RemoveCountryModifiersBySource(country, ModifierSource.SourceType.Policy, (uint)i) > 0
-                || ideaResearch.ContainsKey(i))
+                || ideaResearch.ContainsKey(i) || ideaEquipmentBonus.ContainsKey(i))
                 Touch(country, quiet: false);
             return true;
         }

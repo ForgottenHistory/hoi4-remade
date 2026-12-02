@@ -87,6 +87,12 @@ namespace Hoi4.Production
         static readonly Dictionary<string, string[]> unlocks = new Dictionary<string, string[]>();
         static readonly Dictionary<string, Dictionary<string, string>> names = new Dictionary<string, Dictionary<string, string>>();
         static readonly Dictionary<string, Dictionary<string, string>> sprites = new Dictionary<string, Dictionary<string, string>>();
+        // HOI4's equipment types by archetype and chassis (artillery_equipment: artillery, infantry), the equipment
+        // groups (common/equipment_groups: group -> the archetypes and types it covers), and what each archetype /
+        // chassis answers to in an equipment bonus (BonusKeys)
+        static readonly Dictionary<string, string[]> types = new Dictionary<string, string[]>();
+        static readonly Dictionary<string, string[]> groups = new Dictionary<string, string[]>();
+        static readonly Dictionary<string, string[]> bonusKeys = new Dictionary<string, string[]>();
 
         public static bool IsLoaded { get; private set; }
 
@@ -94,6 +100,7 @@ namespace Hoi4.Production
         static void Reset()
         {
             entries.Clear(); unlocks.Clear(); names.Clear(); sprites.Clear(); upgrades.Clear(); shortNames.Clear();
+            types.Clear(); groups.Clear(); bonusKeys.Clear();
             IsLoaded = false;
         }
 
@@ -140,6 +147,12 @@ namespace Hoi4.Production
                     }
                     if (o["resources"] is JObject res) foreach (var r in res.Properties()) e.Resources[r.Name] = (int)r.Value;
                     if (o["stats"] is JObject st) foreach (var s in st.Properties()) e.Stats[s.Name] = FP.FromDouble((double)s.Value);
+                    if (o["types"] is JArray ts)
+                    {
+                        var list = ts.ToObject<string[]>();
+                        if (e.Archetype != null) types[e.Archetype] = list;
+                        if (e.Chassis != null) types[e.Chassis] = list;
+                    }
                     entries[p.Name] = e.Resolve();
                 }
             if (doc["unlocks"] is JObject un)
@@ -172,11 +185,36 @@ namespace Hoi4.Production
                     if (o["stats"] is JObject st) foreach (var s in st.Properties()) u.Stats[s.Name] = FP.FromDouble((double)s.Value);
                     upgrades[p.Name] = u;
                 }
+            if (doc["groups"] is JObject gs)
+                foreach (var p in gs.Properties()) groups[p.Name] = ((JArray)p.Value).ToObject<string[]>();
             IsLoaded = true;
             ArchonLogger.Log($"Hoi4EquipmentCatalog: {entries.Count} equipment, {unlocks.Count} unlocking technologies", "game_production");
         }
 
         public static Entry Get(string equipment) => equipment != null && entries.TryGetValue(equipment, out var e) ? e : null;
+
+        /// <summary>What an equipment answers to in an equipment bonus (Hoi4EquipmentBonuses): its archetype, its tank
+        /// chassis, their HOI4 types (artillery, armor) and the equipment groups that cover any of those. Variants and
+        /// designs made during the game share their archetype's.</summary>
+        public static IReadOnlyList<string> BonusKeys(Entry e)
+        {
+            if (e == null) return System.Array.Empty<string>();
+            string id = e.Archetype + "|" + e.Chassis;
+            if (bonusKeys.TryGetValue(id, out var keys)) return keys;
+            var set = new List<string>();
+            void Add(string k) { if (k != null && !set.Contains(k)) set.Add(k); }
+            Add(e.Archetype);
+            Add(e.Chassis);
+            foreach (string k in new[] { e.Archetype, e.Chassis })
+                if (k != null && types.TryGetValue(k, out var ts)) foreach (string t in ts) Add(t);
+            int own = set.Count;
+            var sorted = new List<string>(groups.Keys);
+            sorted.Sort(string.CompareOrdinal);
+            foreach (string g in sorted)
+                foreach (string m in groups[g])
+                    if (set.IndexOf(m) >= 0 && set.IndexOf(m) < own) { Add(g); break; }
+            return bonusKeys[id] = set.ToArray();
+        }
 
         /// <summary>An upgrade of the Create Variant window, null when the file has none of that name.</summary>
         public static UpgradeDef Upgrade(string id) => id != null && upgrades.TryGetValue(id, out var u) ? u : null;
