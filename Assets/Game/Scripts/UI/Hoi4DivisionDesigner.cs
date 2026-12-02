@@ -48,7 +48,7 @@ namespace Hoi4.UI
         bool open;
 
         ushort country;
-        string tag;
+        string countryTag;
         string original;                    // template being edited, null for a new one
         string baseline;                    // the saved template the cost counts from (a duplicate's source), null: none
         Hoi4TemplateDesign saved, design;   // the layout as saved, and the working copy
@@ -84,7 +84,7 @@ namespace Hoi4.UI
                 yield break;
             }
             PanelSettings settings = null;
-            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            foreach (var doc in FindObjectsByType<UIDocument>())
                 if (doc.panelSettings != null) { settings = doc.panelSettings; break; }
             if (settings == null) yield break;
             document = gameObject.AddComponent<UIDocument>();
@@ -144,9 +144,9 @@ namespace Hoi4.UI
             var divisions = Hoi4Divisions.Instance;
             if (root == null || divisions == null || Player == 0) return;
             country = Player;
-            tag = gameState.Countries.GetCountryTag(country);
-            original = template != null && divisions.HasTemplate(tag, template) ? template : null;
-            saved = original != null ? divisions.Design(tag, original) : new Hoi4TemplateDesign { Name = UniqueName("Division Template") };
+            countryTag = gameState.Countries.GetCountryTag(country);
+            original = template != null && divisions.HasTemplate(countryTag, template) ? template : null;
+            saved = original != null ? divisions.Design(countryTag, original) : new Hoi4TemplateDesign { Name = UniqueName("Division Template") };
             baseline = original;
             design = saved.Clone();
             open = true;
@@ -166,9 +166,9 @@ namespace Hoi4.UI
         string UniqueName(string name)
         {
             var divisions = Hoi4Divisions.Instance;
-            if (!divisions.HasTemplate(tag, name)) return name;
+            if (!divisions.HasTemplate(countryTag, name)) return name;
             for (int n = 2; ; n++)
-                if (!divisions.HasTemplate(tag, $"{name} {n}")) return $"{name} {n}";
+                if (!divisions.HasTemplate(countryTag, $"{name} {n}")) return $"{name} {n}";
         }
 
         // ---- saving --------------------------------------------------------------------------------------------
@@ -177,12 +177,12 @@ namespace Hoi4.UI
         {
             var divisions = Hoi4Divisions.Instance;
             design.Name = (design.Name ?? "").Trim();
-            if (!divisions.CanSave(tag, original, design, out _)) { Refresh(); return; }
+            if (!divisions.CanSave(countryTag, original, design, out _)) { Refresh(); return; }
             var command = new SaveTemplateCommand { CountryId = country, Original = original ?? "", Baseline = baseline ?? "", Design = design.Clone() };
             if (!gameState.TryExecuteCommand(command, out _)) { Refresh(); return; }
             original = design.Name;
             baseline = original;
-            saved = divisions.Design(tag, original) ?? design.Clone();
+            saved = divisions.Design(countryTag, original) ?? design.Clone();
             design = saved.Clone();
             Refresh();
         }
@@ -357,7 +357,7 @@ namespace Hoi4.UI
             pickerList.Clear();
             pickerList.scrollOffset = Vector2.zero;
             AddRemoveEntry();
-            var groups = divisions.SubUnitsOf(tag).Select(divisions.SubUnitGroup).Where(g => g != "support")
+            var groups = divisions.SubUnitsOf(countryTag).Select(divisions.SubUnitGroup).Where(g => g != "support")
                 .Distinct().OrderBy(GroupOrder).ToList();
             foreach (string g in groups)
             {
@@ -382,7 +382,7 @@ namespace Hoi4.UI
             // the support column takes divisional companies; a regimental slot those that allow its brigade's group
             string brigade = null;
             foreach (var s in design.Regiments) if (s.X == pickX) { brigade = divisions.SubUnitGroup(s.Type); break; }
-            var options = divisions.SubUnitsOf(tag)
+            var options = divisions.SubUnitsOf(countryTag)
                 .Where(n => pickRegimental ? divisions.CanSupportBrigade(n, brigade)
                           : pickSupport ? divisions.IsDivisionalSupport(n) && !taken.Contains(n)
                           : divisions.SubUnitGroup(n) == group)
@@ -554,7 +554,7 @@ namespace Hoi4.UI
             string main = design.Regiments.Count > 0
                 ? design.RegimentTypes().OrderByDescending(r => (int?)divisions.SubUnit(r)?["priority"] ?? 0).First() : null;
             Hoi4Sprites.Apply(root.Q("ddg-icon"), main != null ? Icon(main) : null);
-            string format = original != null ? divisions.NameFormat(tag, original) : null;
+            string format = original != null ? divisions.NameFormat(countryTag, original) : null;
             root.Q<Label>("ddg-names").text = string.IsNullOrEmpty(format) ? "No name list" : format.Replace("%dth", "1st").Replace("%d", "1").Replace("%s", "1");
             for (int p = 0; p < 3; p++) root.Q($"ddg-prio-{p}").EnableInClassList("on", design.Priority == p);
             var chevrons = root.Q("ddg-icon-priority");
@@ -572,7 +572,7 @@ namespace Hoi4.UI
             int xp = ExperienceCost();
             root.Q<Label>("ddg-xp").text = xp.ToString();
             bool changed = !Same(design, saved) || original == null;
-            bool canSave = divisions.CanSave(tag, original, design, out string why);
+            bool canSave = divisions.CanSave(countryTag, original, design, out string why);
             root.Q<Label>("ddg-status").text = canSave || !changed ? "" : why;
             bool afford = CanAfford(0);
             root.Q("ddg-save").EnableInClassList("disabled", !canSave || !changed || !afford);

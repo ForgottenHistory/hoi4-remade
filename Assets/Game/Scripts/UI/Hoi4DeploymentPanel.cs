@@ -119,7 +119,7 @@ namespace Hoi4.UI
             }
 
             PanelSettings settings = null;
-            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            foreach (var doc in FindObjectsByType<UIDocument>())
                 if (doc.panelSettings != null) { settings = doc.panelSettings; break; }
             if (settings == null)
             {
@@ -242,7 +242,7 @@ namespace Hoi4.UI
                         dot.pickingMode = PickingMode.Position;
                         dot.tooltip = new[] { "Low priority", "Normal priority", "High priority" }[i];
                         dot.RegisterCallback<ClickEvent>(evt =>
-                            gameState.TryExecuteCommand(new SetReinforcementPriorityCommand { CountryId = shownCountry, Priority = priority }, out _));
+                            gameState.TryExecuteCommand(new SetReinforcementPriorityCommand { CountryId = shownCountry, Level = priority }, out _));
                         reinforcementDots.Add(dot);
                     }
                     row.Add(dot);
@@ -407,7 +407,7 @@ namespace Hoi4.UI
                 {
                     int priority = p;
                     view.Q($"dpo-prio-{p}").RegisterCallback<ClickEvent>(evt =>
-                        gameState.TryExecuteCommand(new SetDeploymentPriorityCommand { CountryId = shownCountry, OrderId = id, Priority = priority }, out _));
+                        gameState.TryExecuteCommand(new SetDeploymentPriorityCommand { CountryId = shownCountry, OrderId = id, Level = priority }, out _));
                 }
                 view.Q("dpo-location").RegisterCallback<ClickEvent>(evt => SetPicking(pickingOrder == id ? 0 : id));
                 view.Q("dpo-add-line").RegisterCallback<ClickEvent>(evt =>
@@ -552,7 +552,7 @@ namespace Hoi4.UI
                 strip.RegisterCallback<ClickEvent>(evt =>
                 {
                     int next = (divisions.TemplatePriority(tag, template) + 1) % 3;
-                    gameState.TryExecuteCommand(new SetTemplatePriorityCommand { CountryId = shownCountry, Template = template, Priority = next }, out _);
+                    gameState.TryExecuteCommand(new SetTemplatePriorityCommand { CountryId = shownCountry, Template = template, Level = next }, out _);
                     nextRefresh = 0f;
                 });
                 entry.Add(strip);

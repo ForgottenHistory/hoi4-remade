@@ -75,7 +75,7 @@ namespace Hoi4.UI
             var theme = Resources.Load<StyleSheet>("Hoi4UI/Hoi4Theme");
             var style = Resources.Load<StyleSheet>("Hoi4UI/PeaceConferenceStyle");
             PanelSettings settings = null;
-            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            foreach (var doc in FindObjectsByType<UIDocument>())
                 if (doc.panelSettings != null) { settings = doc.panelSettings; break; }
             if (tree == null || theme == null || style == null || settings == null)
             {
@@ -199,7 +199,7 @@ namespace Hoi4.UI
         void HideOtherUi()
         {
             hidden.Clear();
-            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            foreach (var doc in FindObjectsByType<UIDocument>())
             {
                 if (doc == document || doc.rootVisualElement == null) continue;
                 var r = doc.rootVisualElement;

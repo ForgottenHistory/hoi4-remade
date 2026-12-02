@@ -61,7 +61,7 @@ namespace Hoi4.UI
                 yield break;
             }
             PanelSettings settings = null;
-            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            foreach (var doc in FindObjectsByType<UIDocument>())
                 if (doc.panelSettings != null) { settings = doc.panelSettings; break; }
             if (settings == null) yield break;
             document = gameObject.AddComponent<UIDocument>();

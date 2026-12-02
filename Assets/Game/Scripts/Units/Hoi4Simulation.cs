@@ -130,7 +130,7 @@ namespace Hoi4.Units
         static void WarmUpJit()
         {
             var found = new System.Collections.Generic.List<System.Reflection.Assembly>();
-            var loaded = System.AppDomain.CurrentDomain.GetAssemblies();
+            var loaded = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
             foreach (string name in WarmAssemblies)
                 foreach (var a in loaded)
                     if (a.GetName().Name == name) { found.Add(a); break; }

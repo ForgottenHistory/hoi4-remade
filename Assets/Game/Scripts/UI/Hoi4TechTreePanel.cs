@@ -120,7 +120,7 @@ namespace Hoi4.UI
             layout = Json5Loader.LoadJson5File(path);
 
             PanelSettings settings = null;
-            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            foreach (var doc in FindObjectsByType<UIDocument>())
                 if (doc.panelSettings != null) { settings = doc.panelSettings; break; }
             if (settings == null)
             {

@@ -147,7 +147,7 @@ namespace Hoi4.UI
             else ArchonLogger.LogWarning($"Hoi4FocusPanel: no {ViewFile} (run Tools/hoi4_convert.py); focuses show their ids", "game_ui");
 
             PanelSettings settings = null;
-            foreach (var doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            foreach (var doc in FindObjectsByType<UIDocument>())
                 if (doc.panelSettings != null) { settings = doc.panelSettings; break; }
             if (settings == null)
             {

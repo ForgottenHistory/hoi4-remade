@@ -81,16 +81,16 @@ namespace Hoi4.Deployment
     {
         public ushort CountryId;
         public int OrderId;
-        public int Priority;
+        public int Level;
 
         public override bool Validate(GameState gameState) =>
-            Priority >= Hoi4Deployment.Low && Priority <= Hoi4Deployment.High
+            Level >= Hoi4Deployment.Low && Level <= Hoi4Deployment.High
             && Hoi4Deployment.Instance?.GetOrder(CountryId, OrderId) != null;
 
-        public override void Execute(GameState gameState) => Hoi4Deployment.Instance.SetPriority(CountryId, OrderId, Priority);
+        public override void Execute(GameState gameState) => Hoi4Deployment.Instance.SetPriority(CountryId, OrderId, Level);
         public override void Undo(GameState gameState) { }
-        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(OrderId); w.Write(Priority); }
-        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); OrderId = r.ReadInt32(); Priority = r.ReadInt32(); }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(OrderId); w.Write(Level); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); OrderId = r.ReadInt32(); Level = r.ReadInt32(); }
     }
 
     /// <summary>Where an order's divisions deploy: a province in a state the country holds, connected by its land to the
@@ -166,15 +166,15 @@ namespace Hoi4.Deployment
     public sealed class SetReinforcementPriorityCommand : BaseCommand
     {
         public ushort CountryId;
-        public int Priority;
+        public int Level;
 
         public override bool Validate(GameState gameState) =>
-            Hoi4Deployment.Instance != null && CountryId != 0 && Priority >= Hoi4Deployment.Low && Priority <= Hoi4Deployment.High;
+            Hoi4Deployment.Instance != null && CountryId != 0 && Level >= Hoi4Deployment.Low && Level <= Hoi4Deployment.High;
 
-        public override void Execute(GameState gameState) => Hoi4Deployment.Instance.SetReinforcementPriority(CountryId, Priority);
+        public override void Execute(GameState gameState) => Hoi4Deployment.Instance.SetReinforcementPriority(CountryId, Level);
         public override void Undo(GameState gameState) { }
-        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(Priority); }
-        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); Priority = r.ReadInt32(); }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(Level); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); Level = r.ReadInt32(); }
     }
 
     /// <summary>A division template's reinforcement priority: 0 reserve, 1 normal, 2 elite (HOI4 sets it in the division
@@ -255,18 +255,18 @@ namespace Hoi4.Deployment
     {
         public ushort CountryId;
         public string Template;
-        public int Priority;
+        public int Level;
 
         public override bool Validate(GameState gameState) =>
-            Priority >= Hoi4.Units.Hoi4Divisions.Reserve && Priority <= Hoi4.Units.Hoi4Divisions.Elite
+            Level >= Hoi4.Units.Hoi4Divisions.Reserve && Level <= Hoi4.Units.Hoi4Divisions.Elite
             && Hoi4.Units.Hoi4Divisions.Instance != null
             && Hoi4.Units.Hoi4Divisions.Instance.HasTemplate(gameState.Countries.GetCountryTag(CountryId), Template);
 
         public override void Execute(GameState gameState) =>
-            Hoi4.Units.Hoi4Divisions.Instance.SetTemplatePriority(gameState.Countries.GetCountryTag(CountryId), Template, Priority);
+            Hoi4.Units.Hoi4Divisions.Instance.SetTemplatePriority(gameState.Countries.GetCountryTag(CountryId), Template, Level);
 
         public override void Undo(GameState gameState) { }
-        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(Template ?? ""); w.Write(Priority); }
-        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); Template = r.ReadString(); Priority = r.ReadInt32(); }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(Template ?? ""); w.Write(Level); }
+        public override void Deserialize(BinaryReader r) { CountryId = r.ReadUInt16(); Template = r.ReadString(); Level = r.ReadInt32(); }
     }
 }
