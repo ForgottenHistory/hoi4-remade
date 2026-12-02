@@ -22,8 +22,9 @@ namespace Hoi4.UI
     ///   values read from its variables when shown), rules, the description and when a timed idea runs out.
     /// - Faction, ruling ideology, elections, the popularity pie and the parties (Hoi4Politics).
     /// - Ideas: a category per row (Hoi4IdeaCategories) with its slots: a law's slot shows the country's law, an
-    ///   empty one its picture, an advisor's its badge. A law's slot opens the law window (Hoi4LawWindow) to change
-    ///   it. Advisors and organisations are not in yet.
+    ///   empty one its picture, an advisor's the hired advisor's portrait and category badge (empty: the slot's
+    ///   badge). A law's slot opens the law window (Hoi4LawWindow) to change it, an advisor's the advisor window
+    ///   (Hoi4AdvisorWindow) to hire or replace one. Organisations are not in yet.
     /// Selecting divisions closes it, as it does the other screens on the left.
     /// Values refresh four times a real second (a presentation throttle, not game time).
     /// </summary>
@@ -45,6 +46,7 @@ namespace Hoi4.UI
 
         UIDocument document;
         Hoi4LawWindow laws;
+        Hoi4AdvisorWindow advisors;
         VisualElement goalIcon, goalGlow, goalGlowB, goalCancel;
         int goalIconFocus = -2, goalGlowFrame = -1;
         VisualElement panel, viewBg, createFaction, leader, spirits, ideologyIcon, pie, parties, categories, goalBar;
@@ -79,7 +81,10 @@ namespace Hoi4.UI
             var style = Resources.Load<StyleSheet>("Hoi4UI/PoliticsPanelStyle");
             var lawTree = Resources.Load<VisualTreeAsset>("Hoi4UI/LawWindow");
             var lawStyle = Resources.Load<StyleSheet>("Hoi4UI/LawWindowStyle");
-            if (tree == null || theme == null || style == null || lawTree == null || lawStyle == null)
+            var advisorTree = Resources.Load<VisualTreeAsset>("Hoi4UI/AdvisorWindow");
+            var advisorStyle = Resources.Load<StyleSheet>("Hoi4UI/AdvisorWindowStyle");
+            if (tree == null || theme == null || style == null || lawTree == null || lawStyle == null
+                || advisorTree == null || advisorStyle == null)
             {
                 ArchonLogger.LogWarning("Hoi4PoliticsPanel: Resources/Hoi4UI/PoliticsPanel.uxml or the stylesheets are missing, panel disabled", "game_ui");
                 yield break;
@@ -103,12 +108,14 @@ namespace Hoi4.UI
             root.styleSheets.Add(theme);
             root.styleSheets.Add(style);
             root.styleSheets.Add(lawStyle);
+            root.styleSheets.Add(advisorStyle);
             Hoi4Sprites.ApplyFont(root);
 
             panel = tree.Instantiate().Q("politics-panel");
             Hoi4Sprites.Bind(panel);
             root.Add(panel);
             laws = new Hoi4LawWindow(root, lawTree);
+            advisors = new Hoi4AdvisorWindow(root, advisorTree);
             viewBg = panel.Q("pol-view-bg");
             createFaction = panel.Q("pol-create-faction");
             leader = panel.Q("pol-leader");
@@ -150,6 +157,7 @@ namespace Hoi4.UI
             if (Instance == this) Instance = null;
             Hoi4ScrollCapture.Remove(this);
             if (laws != null) Hoi4ScrollCapture.Remove(laws);
+            if (advisors != null) Hoi4ScrollCapture.Remove(advisors);
         }
 
         static ushort Player
@@ -191,6 +199,7 @@ namespace Hoi4.UI
             open = false;
             if (panel != null) panel.style.display = DisplayStyle.None;
             laws?.Close();
+            advisors?.Close();
         }
 
         // ---- update -----------------------------------------------------------------------------------
@@ -205,11 +214,14 @@ namespace Hoi4.UI
             }
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
-                if (laws.IsOpen) laws.Close(); // the law window first, like HOI4
+                if (laws.IsOpen) laws.Close(); // the law or advisor window first, like HOI4
+                else if (advisors.IsOpen) advisors.Close();
                 else Close();
             }
+            if (open) advisors.HandleKeys();
             Hoi4ScrollCapture.Report(this, open ? panel : null);
             Hoi4ScrollCapture.Report(laws, open && laws.IsOpen ? laws.Element : null);
+            Hoi4ScrollCapture.Report(advisors, open && advisors.IsOpen ? advisors.Element : null);
             if (open) AnimateGoalGlow();
             if (!open || Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshSeconds;
@@ -286,6 +298,7 @@ namespace Hoi4.UI
 
             RefreshSlots(country);
             laws.Refresh();
+            advisors.Refresh();
         }
 
         void RefreshFocus(ushort country)
@@ -508,15 +521,22 @@ namespace Hoi4.UI
         // ---- idea categories --------------------------------------------------------------------------
 
         readonly System.Text.StringBuilder slotKey = new System.Text.StringBuilder();
+        readonly Dictionary<string, List<int>> hiredBySlot = new Dictionary<string, List<int>>();
 
         void RefreshSlots(ushort country)
         {
             var cats = Hoi4IdeaCategories.Categories;
-            // what each idea slot holds now (a law); characters and organisations are not in yet
+            // what each idea slot holds now (a law, an advisor); organisations are not in yet
             slotKey.Clear();
+            hiredBySlot.Clear();
             foreach (var cat in cats)
                 foreach (var slot in cat.Slots)
+                {
+                    if (slot.Character && !hiredBySlot.ContainsKey(slot.Slot))
+                        hiredBySlot[slot.Slot] = Hoi4.Politics.Hoi4Advisors.Hired(country, slot.Slot);
                     slotKey.Append(slot.Character ? null : IdeaIn(country, slot.Slot)).Append(',');
+                }
+            foreach (var kv in hiredBySlot) slotKey.Append(kv.Key).Append(':').Append(string.Join(",", kv.Value)).Append(';');
             string key = slotKey.ToString();
             if (key == shownSlots) return;
             shownSlots = key;
@@ -535,24 +555,53 @@ namespace Hoi4.UI
                 name.AddToClassList("hoi4-label");
                 name.AddToClassList("pol-category-name");
                 entry.Add(name);
+                var nth = new Dictionary<string, int>();   // a character slot's how-manyth of its kind
                 for (int i = 0; i < cat.Slots.Length; i++)
                 {
                     var slot = cat.Slots[i];
                     string idea = slot.Character ? null : IdeaIn(country, slot.Slot);
+                    int hired = 0;
+                    if (slot.Character)
+                    {
+                        nth.TryGetValue(slot.Slot, out int k);
+                        nth[slot.Slot] = k + 1;
+                        var list = hiredBySlot[slot.Slot];
+                        if (k < list.Count) hired = list[k];
+                    }
                     var e = new VisualElement { pickingMode = PickingMode.Position };
                     e.AddToClassList("pol-slot");
-                    e.EnableInClassList("filled", idea != null);
+                    e.EnableInClassList("filled", idea != null || hired != 0);
                     e.style.left = 17 + i * 80;
-                    if (idea != null) e.tooltip = Hoi4Modifiers.IdeaName(idea);
+                    if (idea != null)
+                    {
+                        // a law or a chosen idea (industrial concern): its full tooltip, as in the law window
+                        int held = Hoi4.Politics.Hoi4Laws.Find(idea);
+                        string heldIdea = idea;
+                        if (held >= 0) global::Utils.Tooltips.Set(e, () => Hoi4LawWindow.Tooltip(country, held, true));
+                        else global::Utils.Tooltips.Set(e, () => Hoi4Loc.Fill(Hoi4Modifiers.IdeaName(heldIdea), country));
+                    }
                     if (!slot.Character && Hoi4.Politics.Hoi4Laws.LawsOf(slot.Slot).Count > 0)
                     {
                         string lawSlot = slot.Slot;
                         e.AddToClassList("law");
-                        e.RegisterCallback<ClickEvent>(_ => laws.Toggle(country, lawSlot));
+                        e.RegisterCallback<ClickEvent>(_ => { advisors.Close(); laws.Toggle(country, lawSlot); });
+                    }
+                    if (slot.Character && Hoi4.Politics.Hoi4Advisors.SlotCount(slot.Slot) > 0)
+                    {
+                        // an advisor slot opens the advisor window: to hire, or to replace the one hired there
+                        string advisorSlot = slot.Slot;
+                        int advisor = hired;
+                        string opener = cat.Id + "/" + i;   // which of the category's slots
+                        e.AddToClassList("law");
+                        e.RegisterCallback<ClickEvent>(_ => { laws.Close(); advisors.Toggle(country, advisorSlot, advisor, opener); });
+                        if (hired != 0)
+                            global::Utils.Tooltips.Set(e, () => Hoi4AdvisorWindow.Tooltip(country, advisor, advisorSlot, true));
                     }
                     var picture = new VisualElement { pickingMode = PickingMode.Ignore };
                     picture.AddToClassList("pol-slot-picture");
-                    string file = idea != null ? Hoi4Modifiers.IdeaPicture(idea) : null;
+                    string file = idea != null ? Hoi4Modifiers.IdeaPicture(idea)
+                        : hired != 0 ? $"gfx/leaders/advisors/{Hoi4.Characters.Hoi4Characters.Key(hired)}.png" : null;
+                    if (file != null && hired != 0 && Hoi4UiAssets.Texture(file, optional: true) == null) file = null;
                     SetPicture(picture, file ?? $"{Dir}slot_{slot.Slot}.png");
                     e.Add(picture);
                     if (slot.Character)
@@ -560,7 +609,10 @@ namespace Hoi4.UI
                         var badge = new VisualElement { pickingMode = PickingMode.Ignore };
                         badge.AddToClassList("spr");
                         badge.AddToClassList("pol-slot-badge");
-                        Hoi4Sprites.Apply(badge, $"{Dir}badge_{slot.Slot}.png");
+                        // empty: the slot's badge; hired: their category on the portrait's paper
+                        int category = hired != 0 ? Hoi4.Characters.Hoi4Characters.AdvisorCategory(hired, slot.Slot) : 0;
+                        Hoi4Sprites.Apply(badge, hired != 0 ? (category > 0 ? $"{Dir}trait_{category}.png" : null)
+                                                            : $"{Dir}badge_{slot.Slot}.png");
                         e.Add(badge);
                     }
                     entry.Add(e);
@@ -569,9 +621,9 @@ namespace Hoi4.UI
             }
         }
 
-        /// <summary>The country's law of a law slot, null when it has none. Only ideas with a picture count: the
-        /// converter writes those of laws, so a manufacturer or concern a history file adds leaves its slot empty
-        /// until organisations are in.</summary>
+        /// <summary>The country's law of a law slot (or its industrial concern), null when it has none. Only ideas with
+        /// a picture count: the converter writes those of laws and chosen slots, so a manufacturer a history file adds
+        /// leaves its slot empty until organisations are in.</summary>
         static string IdeaIn(ushort country, string category)
         {
             foreach (string idea in Hoi4Modifiers.Ideas(country))

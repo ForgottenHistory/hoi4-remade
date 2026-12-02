@@ -16,6 +16,8 @@ namespace Hoi4.Politics
     ///   the kind, allowed (asked once per country), visible and available (Hoi4Choice, common/advisors.lua), and
     ///   the political power: the role's cost (150 for most) x (1 + &lt;slot&gt;_cost_factor), at least 0.
     /// - Fire: hired, and firable (can_be_fired); free (HOI4's removal_cost 0).
+    /// - Replace (the advisor window opened from a hired advisor's slot, HOI4's "Replace X?"): hiring in their
+    ///   place fires them first, so the slot needn't be free; they must be firable.
     /// Not modelled: not_already_hired_except_as (one character in two slots).
     /// </summary>
     public static class Hoi4Advisors
@@ -99,21 +101,35 @@ namespace Hoi4.Politics
             return a && choice.IsVisible(country);
         }
 
-        /// <summary>Why the country can't hire them in the slot now (null: it can). Cheap checks first, the Lua last.</summary>
-        public static string WhyNotHire(ushort country, int id, string slot)
+        /// <summary>Why the country can't hire them in the slot now (null: it can), in place of `replace` when it is
+        /// one of its hired advisors there. Cheap checks first, the Lua last.</summary>
+        public static string WhyNotHire(ushort country, int id, string slot, int replace = 0)
         {
             var system = Hoi4Characters.System;
             if (system == null || country == 0 || Hoi4Characters.Advisor(id, slot) == null) return "no such advisor";
             if (!system.IsAlive(id) || Hoi4Characters.CountryOf(id) != country) return "not the country's";
             if (Hoi4Characters.IsHired(id)) return "already hired";
-            if (Hired(country, slot).Count >= SlotCount(slot)) return "no free slot";
+            if (replace != 0)
+            {
+                if (replace == id) return "already hired";
+                if (WhyNotFire(country, replace, slot) is string whyNot) return "can't replace: " + whyNot;
+            }
+            else if (Hired(country, slot).Count >= SlotCount(slot)) return "no free slot";
             if (Hoi4PoliticalPower.Of(country).ToDouble() < Cost(country, id, slot)) return "not enough political power";
             if (!IsShown(country, id, slot)) return "not allowed or not visible";
             if (!Choice(id, slot).IsAvailable(country)) return "not available";
             return null;
         }
 
-        public static bool CanHire(ushort country, int id, string slot) => WhyNotHire(country, id, slot) == null;
+        public static bool CanHire(ushort country, int id, string slot, int replace = 0) =>
+            WhyNotHire(country, id, slot, replace) == null;
+
+        /// <summary>Available (the trigger only: not the political power or a free slot), for the advisor window's
+        /// red cross and grey portrait.</summary>
+        public static bool IsAvailable(ushort country, int id, string slot) => Choice(id, slot).IsAvailable(country);
+
+        /// <summary>Their available trigger as data, for the tooltip's ticked lines (null: none).</summary>
+        public static global::Scripting.ScriptTable AvailableTree(int id, string slot) => Choice(id, slot).AvailableTree;
 
         /// <summary>Why the country can't fire them from the slot (null: it can).</summary>
         public static string WhyNotFire(ushort country, int id, string slot)
@@ -125,9 +141,11 @@ namespace Hoi4.Politics
             return null;
         }
 
-        /// <summary>HireAdvisorCommand: pay and hire (their idea's modifiers apply).</summary>
-        internal static void Hire(ushort country, int id, string slot)
+        /// <summary>HireAdvisorCommand: pay and hire (their idea's modifiers apply), in place of `replace` (fired first)
+        /// when not 0.</summary>
+        internal static void Hire(ushort country, int id, string slot, int replace = 0)
         {
+            if (replace != 0) Fire(country, replace, slot);
             double cost = Cost(country, id, slot);
             if (cost != 0) Hoi4PoliticalPower.Add(country, FP.FromDouble(-cost));
             Hoi4Characters.Hire(country, id, slot);

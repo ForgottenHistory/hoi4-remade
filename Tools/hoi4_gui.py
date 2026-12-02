@@ -187,7 +187,24 @@ def sprite_frames(hoi4: Path, sprites, name):
         return []
     n = max(1, s["frames"])
     fw = img.width // n
-    return [img.crop((i * fw, 0, (i + 1) * fw, img.height)) for i in range(n)]
+    return [bleed(img.crop((i * fw, 0, (i + 1) * fw, img.height))) for i in range(n)]
+
+
+def bleed(img):
+    """img with the colour of its fully transparent pixels taken from the nearest visible one (alpha unchanged).
+    HOI4's textures often hide white there (the category icons): a bilinear-filtered, scaled draw blends it into the
+    edges as a white fringe. Per frame, so a strip's frames don't bleed into each other."""
+    import numpy as np
+    from scipy import ndimage
+    if img.mode != "RGBA":
+        return img
+    a = np.array(img)
+    clear = a[..., 3] == 0
+    if not clear.any() or clear.all():
+        return img
+    _, (iy, ix) = ndimage.distance_transform_edt(clear, return_indices=True)
+    a[..., :3] = a[iy, ix, :3]
+    return Image.fromarray(a, "RGBA")
 
 
 def flag_file(hoi4: Path, tag, ideology, size_dir=""):

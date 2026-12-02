@@ -58,6 +58,7 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `common/hoi4_leader_traits.json5` | What land commanders' skills and traits do: the experience per skill level, one level's modifiers per skill, and every land trait (kind, personality, skill bonuses, level-up weights, modifier, field marshal and corps commander blocks, own modifiers) |
 | `common/hoi4_commanders.lua` | The commanders' role `visible` triggers as Lua (`commander { tag, id, visible = function(c) }`): who is there for the country |
 | `gfx/leaders/army/*.png` | The commanders' army portraits (by character id) and HOI4's unknown leader and field marshal |
+| `gfx/leaders/advisors/*.png` | Advisors' small portraits (by character id: `portraits.army.small`, else `civilian.small`), for the political screen's slots and the advisor window |
 | `gfx/interface/armies/*.png` | The army bar's cards (armies, army groups) and the army header's sprites |
 | `gfx/interface/leaderselect/*.png` | The commander picker (`unitleaderwindow.gui`): window, entry backgrounds, buttons, sort buttons, advisor role icons |
 | `gfx/interface/traits/*.png` | The land commanders' trait icons (`GFX_trait_<name>`) |

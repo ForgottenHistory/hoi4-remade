@@ -46,3 +46,9 @@
 .law-glyph-no { --sprite: "gfx/interface/politics/trigger_no.png"; width: 18px; height: 18px; margin-right: 1px; }
 .law-glyph-pp { --sprite: "gfx/interface/politics/pol_power.png"; width: 18px; height: 19px; }
 .law-glyph-stat { width: 20px; height: 20px; margin-right: 6px; }
+
+/* an optional slot's grid (the industrial concern): political_selectable_idea_entry_grid, two columns of 231 x 74
+   entries drawn with the advisor window's classes (AdvisorWindowStyle.uss: adv-entry, adv-name, adv-trait, adv-cost).
+   480 wide: the panel's scaling rounds a narrower width down below two entries. */
+.law-list.grid { flex-direction: row; flex-wrap: wrap; width: 480px; }
+.adv-entry.pickable:hover .law-icon { -unity-background-image-tint-color: rgb(255, 245, 225); }

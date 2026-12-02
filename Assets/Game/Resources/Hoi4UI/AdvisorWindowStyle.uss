@@ -1,0 +1,70 @@
+/* HOI4's advisor window (command_character_view.gui's command_character_view_window, 500 x 590), right of the
+   political screen in the law window's place. Positions are HOI4's, in HOI4 pixels. Sprites from
+   gfx/interface/politics/ (converter: POLITICS_SPRITES), portraits from gfx/leaders/advisors/.
+   Prototype: Tools/prototypes/politics/render_advisors.py */
+
+.adv-window { position: absolute; left: 550px; top: 80px; width: 500px; height: 590px; display: none; }
+.adv-plain-bg {
+    --sprite: "gfx/interface/politics/plain_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.adv-title { left: 0; top: 3px; width: 500px; height: 24px; font-size: 19px; -unity-font-style: bold; }
+.adv-switch { left: 0; top: 25px; width: 500px; height: 20px; font-size: 15px; -unity-font-style: bold; }
+.adv-close { --sprite: "gfx/interface/politics/close.png"; left: 450px; top: 5px; width: 32px; height: 33px; }
+
+/* the header (0, 43): GFX_overview_top_strip_small, its frame by the slot's kind (set in code) */
+.adv-header { left: 0; top: 43px; width: 502px; height: 59px; }
+/* filter_grid (12, 4) in a container 97% wide, UPPER_RIGHT: the first filter rightmost, 45 a slot */
+.adv-filters {
+    position: absolute; left: 0; top: 47px; width: 473px; height: 45px;
+    flex-direction: row-reverse;
+}
+.adv-filter { position: relative; width: 45px; height: 45px; flex-shrink: 0; }
+.adv-filter-bg { --sprite: "gfx/interface/politics/filter_bg_0.png"; left: 0; top: 3px; width: 42px; height: 42px; }
+.adv-filter:hover .adv-filter-bg { -unity-background-image-tint-color: rgb(255, 235, 200); }
+/* the paper centred at (21, 24): frame 1 on, 0 off */
+.adv-filter-paper { --sprite: "gfx/interface/politics/filter_paper_0.png"; left: 1px; top: 7px; width: 40px; height: 34px; }
+.adv-filter.on .adv-filter-paper { --sprite: "gfx/interface/politics/filter_paper_1.png"; }
+/* the category's icon centred at (20, 22) */
+.adv-filter-icon { position: absolute; left: 6px; top: 8px; width: 28px; height: 28px; }
+
+/* the list (0, 98) in GFX_tiled_window2_1b_border, its margin 6 above and 15 below, box_grid at (10, 10) */
+.adv-list-bg {
+    --sprite: "gfx/interface/politics/laws_bg.png"; left: 0; top: 92px; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.adv-scroll { position: absolute; left: 0; top: 98px; right: 4px; bottom: 15px; }
+/* room for two entries with some to spare: the panel scale rounds sizes */
+.adv-list { padding-left: 10px; padding-top: 10px; flex-direction: row; flex-wrap: wrap; width: 480px; }
+
+/* command_character_view_item: 231 x 74, GFX_idea_entry_bg_2 (frame 1 the hired one) */
+.adv-entry { position: relative; width: 231px; height: 74px; flex-shrink: 0; }
+.adv-entry-bg { --sprite: "gfx/interface/politics/advisor_entry_0.png"; left: 0; top: 0; width: 231px; height: 74px; }
+.adv-entry.current .adv-entry-bg { --sprite: "gfx/interface/politics/advisor_entry_1.png"; }
+.adv-entry.pickable:hover .adv-entry-bg { -unity-background-image-tint-color: rgb(255, 240, 205); }
+.adv-entry.pickable:active .adv-entry-bg { -unity-background-image-tint-color: rgb(205, 200, 190); }
+/* the portrait (65 x 67) centred at (42, 38), the category badge (28 x 28) centred at (53, 51) */
+.adv-portrait { position: absolute; left: 10px; top: 5px; width: 65px; height: 67px; -unity-background-image-tint-color: rgb(235, 235, 235); }
+.adv-entry.pickable:hover .adv-portrait { -unity-background-image-tint-color: rgb(255, 245, 225); }
+.adv-badge { position: absolute; left: 39px; top: 37px; width: 28px; height: 28px; }
+/* traits_container (76, 0): the name at y 10 (cut at 150), the trait at y 28; Oswald is narrower than HOI4's font,
+   so the trait wraps at 120 to break its lines where HOI4 does (measured on HOI4 screenshots of Germany's political
+   advisors and army chiefs: "Reich Minister for | Labor" breaks, "State Secretary for the" fits) */
+.adv-name {
+    position: absolute; left: 76px; top: 6px; width: 150px; height: 20px; font-size: 16px; -unity-font-style: bold;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -unity-text-align: middle-left;
+}
+.adv-trait {
+    position: absolute; left: 76px; top: 25px; width: 118px; font-size: 14px; white-space: normal;
+    -unity-text-align: upper-left; padding: 0; margin: 0;
+}
+/* the cost right-aligned in (80, 47, 142 wide) */
+.adv-cost {
+    position: absolute; left: 80px; top: 44px; width: 142px; height: 20px;
+    flex-direction: row; justify-content: flex-end; align-items: center;
+}
+.adv-value { position: relative; font-size: 14px; -unity-font-style: bold; padding: 0; margin: 0; color: var(--hoi4-text); }
+.adv-value.short { color: rgb(209, 81, 66); }
+.adv-glyph { position: relative; flex-shrink: 0; margin-right: 2px; }
+.adv-glyph-no { --sprite: "gfx/interface/politics/trigger_no.png"; width: 18px; height: 18px; margin-right: 0; }
+.adv-glyph-pp { --sprite: "gfx/interface/politics/pol_power.png"; width: 18px; height: 19px; }

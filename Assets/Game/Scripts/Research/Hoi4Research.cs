@@ -111,6 +111,8 @@ namespace Hoi4.Research
             public readonly List<ResearchSlot> Slots = new List<ResearchSlot>();
             public int StartSlots;       // slots at the start of the game (original_research_slots)
             public FP Speed;
+            // + speed per technology category from the country's ideas (an industrial concern's research_bonus)
+            public readonly Dictionary<string, FP> CategoryBonus = new Dictionary<string, FP>();
             public bool[] Known;
             public readonly Dictionary<int, FP> Progress = new Dictionary<int, FP>(); // started, not finished
             public readonly List<ResearchBonus> Bonuses = new List<ResearchBonus>();  // unused ones, oldest first
@@ -195,6 +197,7 @@ namespace Hoi4.Research
                             Hoi4.Modifiers.Hoi4Modifiers.AddTechnology(country, t, techs[t].Modifiers, quiet: true);
                         }
                     c.Speed = Hoi4.Modifiers.Hoi4Modifiers.Sum(country, Hoi4.Modifiers.Hoi4Modifiers.ResearchSpeed);
+                    RefreshCategoryBonus(country, c);   // an industrial concern its history gives
                 }
             else
                 ArchonLogger.LogWarning($"Hoi4Research: no {EconomyFile} (run Tools/hoi4_convert.py); no country researches", "game_research");
@@ -432,7 +435,10 @@ namespace Hoi4.Research
             c.Applied.TryGetValue(t.Index, out var b);
             FP ahead = FP.Max(FP.Zero, YearsAhead(t, day) - b.ahead);
             c.Shared.TryGetValue(t.Index, out FP shared);
-            return FP.Max(MinSpeed, FP.One + c.Speed + b.bonus + shared) / (FP.One + YearAheadFactor * ahead);
+            FP ideas = FP.Zero;
+            if (c.CategoryBonus.Count > 0)
+                foreach (string cat in t.Categories) if (c.CategoryBonus.TryGetValue(cat, out FP v)) ideas += v;
+            return FP.Max(MinSpeed, FP.One + c.Speed + b.bonus + shared + ideas) / (FP.One + YearAheadFactor * ahead);
         }
 
         /// <summary>Research points a slot of the country gains a day on the tech today.</summary>
@@ -562,7 +568,8 @@ namespace Hoi4.Research
         {
             if (!countries.TryGetValue(country, out var c)) return;
             FP speed = Hoi4.Modifiers.Hoi4Modifiers.Sum(country, Hoi4.Modifiers.Hoi4Modifiers.ResearchSpeed);
-            if (speed != c.Speed) SetSpeed(country, c, speed);
+            bool bonusChanged = RefreshCategoryBonus(country, c);
+            if (speed != c.Speed || bonusChanged) SetSpeed(country, c, speed);
         }
 
         /// <summary>Most levels of a building the country's technologies allow: int.MaxValue when no technology gates
@@ -613,6 +620,21 @@ namespace Hoi4.Research
 
         /// <summary>The country's research speed changed (a tech or, later, a law): its slots keep the progress made
         /// so far and are booked again at the new speed, which counts from the next day.</summary>
+        /// <summary>The country's ideas' research bonus per category, again; whether it changed.</summary>
+        static bool RefreshCategoryBonus(ushort country, CountryResearch c)
+        {
+            var now = new Dictionary<string, FP>();
+            foreach (string idea in Hoi4.Modifiers.Hoi4Modifiers.Ideas(country))
+                foreach (var (cat, _, v) in Hoi4.Modifiers.Hoi4Modifiers.IdeaResearch(idea))
+                    now[cat] = (now.TryGetValue(cat, out FP had) ? had : FP.Zero) + FP.FromDouble(v);
+            bool same = now.Count == c.CategoryBonus.Count;
+            if (same) foreach (var kv in now) if (!c.CategoryBonus.TryGetValue(kv.Key, out FP v) || v != kv.Value) { same = false; break; }
+            if (same) return false;
+            c.CategoryBonus.Clear();
+            foreach (var kv in now) c.CategoryBonus[kv.Key] = kv.Value;
+            return true;
+        }
+
         void SetSpeed(ushort country, CountryResearch c, FP speed)
         {
             for (int i = 0; i < c.Slots.Count; i++)

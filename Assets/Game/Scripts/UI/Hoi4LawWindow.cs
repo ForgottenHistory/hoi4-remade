@@ -23,6 +23,12 @@ namespace Hoi4.UI
     ///   lines, the available trigger (only its top lines ticked) and the cost with the political power icon.
     ///   Prototype: Tools/prototypes/politics/render_law_tooltip.py
     /// - Clicking a law the country can take enacts it (ChangeLawCommand), as HOI4 does, without asking.
+    /// - An optional slot (the industrial concern: LawInfo.Optional, Grid) shows HOI4's grid instead
+    ///   (political_selectable_idea_entry_grid, two columns of 231 x 74, the advisor window's entry look): its held
+    ///   idea first and lit (a click removes it, RemoveLawCommand), then those it can take now, then the rest; each
+    ///   with its picture (grey when not available), name, trait and cost. Its subtitle is OFFICERS_SELECT_CUSTOM
+    ///   ("Select Industrial Concern") while empty. The tooltip adds the research bonus and the traits' equipment
+    ///   bonuses. Prototype: Tools/prototypes/politics/render_laws.py --slot industrial_concern
     /// The rows are rebuilt when what they show changes: the game day (political power, triggers), the country's
     /// laws (Hoi4Laws.Changed). Prototype: Tools/prototypes/politics/render_laws.py
     /// </summary>
@@ -107,14 +113,101 @@ namespace Hoi4.UI
         {
             title.text = Hoi4Text.Rich(Hoi4Text.Get(slot));
             var cur = Hoi4Laws.Law(current);
+            var laws = Hoi4Laws.LawsOf(slot);
+            bool grid = laws.Count > 0 && Hoi4Laws.Law(laws[0]).Grid;
             switchLabel.text = cur != null
-                ? Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("IDEA_WINDOW_SWITCH"), ("IDEA", Hoi4Modifiers.IdeaName(cur.Id))))
+                ? Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("IDEA_WINDOW_SWITCH"), ("IDEA", Name(cur.Id, country))))
+                : grid ? Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("OFFICERS_SELECT_CUSTOM"), ("NAME", Hoi4Text.Get(slot))))
                 : "";
             list.Clear();
+            list.EnableInClassList("grid", grid);
             double pp = Hoi4PoliticalPower.Of(country).ToDouble();
-            foreach (int law in Hoi4Laws.LawsOf(slot))
-                if (law == current || Hoi4Laws.IsShown(country, law))
-                    list.Add(Row(law, law == current, pp));
+            if (!grid)
+            {
+                foreach (int law in laws)
+                    if (law == current || Hoi4Laws.IsShown(country, law))
+                        list.Add(Row(law, law == current, pp));
+                return;
+            }
+            // the grid: the held one, those available, the rest
+            if (current >= 0) list.Add(GridEntry(current, true, true, pp));
+            var later = new List<int>();
+            foreach (int law in laws)
+            {
+                if (law == current || !Hoi4Laws.IsShown(country, law)) continue;
+                if (Hoi4Script.LawChoice(Hoi4Laws.Law(law).Id).IsAvailable(country)) list.Add(GridEntry(law, false, true, pp));
+                else later.Add(law);
+            }
+            foreach (int law in later) list.Add(GridEntry(law, false, false, pp));
+        }
+
+        /// <summary>An idea's name as shown: its scripted localisation filled ([GetReichsWerkeName]).</summary>
+        static string Name(string idea, ushort country) => Hoi4Loc.Fill(Hoi4Modifiers.IdeaName(idea), country);
+
+        /// <summary>A grid entry (political_selectable_idea_entry_grid), drawn like the advisor window's: picture
+        /// centred at (42, 38), name at (76, 10), its trait at (76, 28), the cost right-aligned in (80, 47, 142).</summary>
+        VisualElement GridEntry(int law, bool isCurrent, bool available, double pp)
+        {
+            var info = Hoi4Laws.Law(law);
+            double cost = Hoi4Laws.Cost(country, law);
+            bool pickable = isCurrent ? Hoi4Laws.WhyNotRemove(country, law) == null : Hoi4Laws.CanChange(country, law);
+
+            var e = new VisualElement { pickingMode = PickingMode.Position };
+            e.AddToClassList("adv-entry");
+            e.EnableInClassList("current", isCurrent);
+            e.EnableInClassList("pickable", pickable);
+            e.Add(Hoi4Sprites.Make("adv-entry-bg"));
+
+            var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+            icon.AddToClassList("law-icon");
+            string picture = Hoi4Modifiers.IdeaPicture(info.Id);
+            var tex = picture == null ? null : available ? Hoi4UiAssets.Texture(picture, optional: true) : Hoi4UiAssets.Grey(picture);
+            if (tex != null)
+            {
+                icon.style.backgroundImage = new StyleBackground(tex);
+                icon.style.width = tex.width;
+                icon.style.height = tex.height;
+                icon.style.left = 42f - tex.width / 2f;
+                icon.style.top = 38f - tex.height / 2f;
+            }
+            e.Add(icon);
+
+            var name = new Label(Name(info.Id, country)) { pickingMode = PickingMode.Ignore };
+            name.AddToClassList("hoi4-label");
+            name.AddToClassList("adv-name");
+            e.Add(name);
+            var traits = Hoi4Modifiers.IdeaTraits(info.Id);
+            var trait = new Label(traits.Count > 0 ? Hoi4Text.Rich(traits[0]) : "") { pickingMode = PickingMode.Ignore };
+            trait.AddToClassList("hoi4-label");
+            trait.AddToClassList("adv-trait");
+            e.Add(trait);
+
+            if (!isCurrent)
+            {
+                var costBox = Box("adv-cost");
+                if (!available) costBox.Add(Hoi4Sprites.Make("adv-glyph", "adv-glyph-no"));
+                costBox.Add(Hoi4Sprites.Make("adv-glyph", "adv-glyph-pp"));
+                var value = new Label(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("POLITICS_IDEA_COST_COMPACT"), ("VALUE", cost))))
+                    { pickingMode = PickingMode.Ignore };
+                value.AddToClassList("adv-value");
+                value.EnableInClassList("short", available && pp < cost);
+                costBox.Add(value);
+                e.Add(costBox);
+            }
+
+            ushort c = country;
+            global::Utils.Tooltips.Set(e, () => Tooltip(c, law, isCurrent));
+            if (pickable)
+                e.RegisterCallback<ClickEvent>(evt =>
+                {
+                    var gs = Engine.ArchonEngine.Instance?.GameState;
+                    if (gs == null) return;
+                    bool done = isCurrent
+                        ? gs.TryExecuteCommand(new RemoveLawCommand { CountryId = c, Law = law }, out _)
+                        : gs.TryExecuteCommand(new ChangeLawCommand { CountryId = c, Law = law }, out _);
+                    if (done) lawsChanged = true;
+                });
+            return e;
         }
 
         VisualElement Row(int law, bool isCurrent, double pp)
@@ -194,6 +287,10 @@ namespace Hoi4.UI
             return row;
         }
 
+        /// <summary>A signed percentage: "+15%", with that many decimals ("-2.50%").</summary>
+        static string Percent(double v, int decimals) =>
+            (v >= 0 ? "+" : "") + (v * 100).ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture) + "%";
+
         static VisualElement Box(string cls)
         {
             var e = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -208,17 +305,32 @@ namespace Hoi4.UI
             return l;
         }
 
-        /// <summary>HOI4's tooltip of a law: its name, what it grants a line each, its rules, then (for another law
-        /// than the current one) the available trigger ticked line by line and the cost.</summary>
-        static string Tooltip(ushort country, int law, bool isCurrent)
+        /// <summary>HOI4's tooltip of a law: its name, what it grants a line each (research bonus and equipment
+        /// bonuses too), its rules, then (for another law than the current one) the available trigger ticked line by
+        /// line and the cost; for an optional slot's held idea the cost to remove.</summary>
+        public static string Tooltip(ushort country, int law, bool isCurrent)
         {
             var info = Hoi4Laws.Law(law);
             if (info == null) return null;
             var sb = new StringBuilder();
-            sb.Append(Hoi4Text.Yellow(Hoi4Modifiers.IdeaName(info.Id)));
+            sb.Append(Hoi4Text.Yellow(Name(info.Id, country)));
             // HOI4 lists a law's modifiers even at zero (Closed Economy's "Resources to Market: 0%")
             string grants = Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(info.Id), "\n", zeros: true);
             if (grants.Length > 0) sb.Append('\n').Append(grants);
+            // research_bonus: "Industrial Research Speed: +15%"
+            foreach (var (_, line, v) in Hoi4Modifiers.IdeaResearch(info.Id))
+                sb.Append('\n').Append(line).Append(": §G").Append(Percent(v, 0)).Append("§!");
+            // the traits' equipment bonuses: "Infantry Equipment:" then each stat indented, a lower cost green
+            foreach (var (equipment, stats) in Hoi4Modifiers.IdeaEquipment(info.Id))
+            {
+                sb.Append('\n').Append(Hoi4Text.Yellow(equipment)).Append(':');
+                foreach (var (stat, v) in stats)
+                {
+                    bool good = stat.Contains("Cost") ? v < 0 : v > 0;
+                    sb.Append("\n   ").Append(stat.TrimEnd(':', ' ')).Append(":  ")
+                      .Append(good ? "§G" : "§R").Append(Percent(v, 2)).Append("§!");
+                }
+            }
             var rules = Hoi4Modifiers.IdeaRules(info.Id);
             if (rules.Count > 0)
             {
@@ -226,7 +338,13 @@ namespace Hoi4.UI
                 foreach (var (rule, yes) in rules)
                     sb.Append('\n').Append(yes ? "£trigger_yes£" : "£trigger_no£").Append(rule);
             }
-            if (isCurrent) return sb.ToString();
+            if (isCurrent)
+            {
+                // POLITICS_IDEA_REMOVE_COST "Cost to remove (£pol_power ): 0"
+                if (info.Optional)
+                    sb.Append("\n\n").Append(Hoi4Text.Format(Hoi4Text.Get("POLITICS_IDEA_REMOVE_COST"), ("VALUE", 0)));
+                return sb.ToString();
+            }
             // two empty lines, then the requirements: only the top lines ticked
             var tree = Hoi4Script.LawChoice(info.Id).AvailableTree;
             sb.Append("\n\n");

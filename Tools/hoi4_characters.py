@@ -13,8 +13,9 @@ Writes common/hoi4_characters.json5:
   "<TAG>_history_leader_<n>".
 - "ideologies": each sub-ideology's group (nazism: fascism);
 - "ideology_names", "slots": the names of sub-ideologies and advisor slots (effect texts);
-- "traits": country leader and advisor traits (common/country_leader) with their name and numeric modifiers; @variables
-  of the trait files are filled in.
+- "traits": country leader and advisor traits (common/country_leader) with their name, numeric modifiers and
+  "sprite" (an advisor trait's category: its frame in GFX_idea_traits_strip, 1-based, named by ADVISOR_CATEGORY_<n>;
+  the advisor window's filters and badges); @variables of the trait files are filled in.
 - "start": per country its characters at the 1936 start: "recruited" (recruit_character, in order) and "leader",
   the ruling party's leader (the first recruited with a country leader role of the ruling ideology group: the
   political screen's choice, hoi4_convert.write_politics), and "advisors", those hired by history
@@ -65,7 +66,12 @@ def load_traits(hoi4: Path):
                 continue
             for name, _, t in block:
                 if isinstance(t, list):
-                    traits[name] = {"modifiers": dict(sorted(numeric(t).items()))}
+                    traits[name] = {"modifiers": numeric(t)}   # file order: tooltips list them so
+                    try:
+                        if get(t, "sprite"):
+                            traits[name]["sprite"] = int(get(t, "sprite"))
+                    except ValueError:
+                        pass
     return traits
 
 

@@ -2374,6 +2374,12 @@ def convert_move_arrow(hoi4: Path, out: Path, arrow_name="move_thick"):
     print(f"Move arrow: {arrow_name} {params['body_width']} head {params['head_length']}")
 
 
+# Idea slots a country fills by choice like a law slot, but may leave empty and has none of at the start unless its
+# history adds one (Research & Production's industrial concern: Krupp, Siemens...). Hoi4Laws treats them as laws with
+# "optional"; the manufacturers are military industrial organisations, not ideas to pick.
+CHOSEN_IDEA_SLOTS = ("industrial_concern",)
+
+
 # Modifiers the economy uses (consumer goods and construction speed), from ideas (`modifier = {}`) and technologies
 def load_idea_modifiers(hoi4: Path):
     """{idea: {"category", "law", "default", "mods"}} from common/ideas (every numeric modifier in mods)."""
@@ -2383,7 +2389,8 @@ def load_idea_modifiers(hoi4: Path):
         for cat, _, body in root if isinstance(root, list) else []:
             if not isinstance(body, list):
                 continue
-            law = get(body, "law") == "yes"
+            law = get(body, "law") == "yes" or cat in CHOSEN_IDEA_SLOTS
+            list_view = get(body, "use_list_view") == "yes"
             for name, _, idea in body:
                 if not isinstance(idea, list) or name is None:
                     continue
@@ -2397,7 +2404,16 @@ def load_idea_modifiers(hoi4: Path):
                             pass
                 avail = get(idea, "available")
                 rule = get(idea, "rule")
+                rb = get(idea, "research_bonus")
+                traits = get(idea, "traits")
                 ideas[name] = {"category": cat, "law": law, "default": get(idea, "default") == "yes", "mods": mods,
+                               "optional": cat in CHOSEN_IDEA_SLOTS, "list_view": list_view,
+                               # research_bonus = { industry = 0.15 }: research speed on the category's technologies
+                               "research": {k: float(v) for k, _, v in (rb if isinstance(rb, list) else [])
+                                            if isinstance(k, str) and _number(v) is not None},
+                               # traits = { industrial_concern }: their names and modifiers (common/country_leader)
+                               "traits": [v for k, _, v in (traits if isinstance(traits, list) else [])
+                                          if k is None and isinstance(v, str)],
                                "picture": get(idea, "picture"), "name": get(idea, "name"),
                                # available = { always = no }: a bookmark's stand-in ("fake" national spirits that
                                # show a dynamic modifier on the country selection screen); HOI4 drops it at the start
@@ -3077,6 +3093,10 @@ POLITICS_SPRITES = {
     "stat_conscription": "GFX_manpower_icon", "stat_min_export": "GFX_resources_to_market_icon",
     "stat_factory_energy_consumption": "GFX_energy_consumption_texticon",
     "stat_consumer_goods_expected_value": "GFX_consumer_goods_texticon",
+    # the advisor window (command_character_view.gui, Hoi4AdvisorWindow): an entry (frame 1 the hired one), the
+    # header strip (frames: army, navy, air, political) and a filter's button and paper (frame 1 on, 0 off)
+    "advisor_entry": "GFX_idea_entry_bg_2", "advisor_header": "GFX_overview_top_strip_small",
+    "filter_bg": "GFX_FOCUS_FILTER_ICON_BG", "filter_paper": "GFX_advisor_category_filter_button",
 }
 POLITICS_BARS = {"goal_progress": "gfx/interface/pol_goal_progress.dds",
                  "goal_progress_bg": "gfx/interface/pol_goal_progress_bg.dds"}
@@ -3137,12 +3157,38 @@ def convert_politics_gfx(hoi4: Path, out: Path, categories):
     strip("GFX_pol_factions_strip", POLITICS_IDEOLOGY_FRAMES, "ideology")
     strip("GFX_idea_categories", POLITICS_CATEGORY_FRAMES, "category")
     strip("GFX_chief_and_theorist_strip", POLITICS_BADGE_FRAMES, "badge")
+    # an advisor trait's category (its sprite, 1-based): trait_<n>.png
+    for i, fr in enumerate(gui.sprite_frames(hoi4, sprites, "GFX_idea_traits_strip")):
+        fr.save(dst / f"trait_{i + 1}.png")
+    write_advisor_portraits(hoi4, out, gui, sprites)
     for cat in categories:
         for s in cat["slots"]:
             frames = gui.sprite_frames(hoi4, sprites, POLITICS_SLOT_SPRITES.get(s["slot"], f"GFX_idea_slot_{s['slot']}"))
             if frames:
                 frames[0].save(dst / f"slot_{s['slot']}.png")
     print("Politics sprites written")
+
+
+def write_advisor_portraits(hoi4: Path, out: Path, gui, sprites):
+    """gfx/leaders/advisors/<character>.png: the small portrait of every character with an advisor role
+    (portraits.army.small, else civilian.small, as HOI4's advisor window shows them; 65 x 67, the paper for the
+    category badge drawn in). The political screen's slots and the advisor window (Hoi4AdvisorWindow)."""
+    dst = out / "gfx" / "leaders" / "advisors"
+    dst.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for f in sorted((hoi4 / "common" / "characters").glob("*.txt")):
+        for cid, _, raw in get(parse_pdx(read_text(f)), "characters", []) or []:
+            body = character_block(raw) if isinstance(raw, list) else None
+            if body is None or not any(k == "advisor" for k, _, _ in body):
+                continue
+            p = get(body, "portraits") or []
+            small = next((get(get(p, kind), "small") for kind in ("army", "civilian")
+                          if isinstance(get(p, kind), list) and get(get(p, kind), "small")), None)
+            frames = gui.sprite_frames(hoi4, sprites, small) if small else None
+            if frames:
+                frames[0].save(dst / f"{cid}.png")
+                n += 1
+    print(f"Advisor portraits: {n}")
 
 
 def write_focus_trees(hoi4: Path, out: Path):
@@ -3369,14 +3415,60 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
             written[stem] = bool(frames)
         return stem if written[stem] else None
 
+    trait_info = None
+
+    def stat_name(stat):
+        """An equipment stat's name as HOI4's tooltips write it (STAT_COMMON_BUILD_COST_IC "£production_cost
+        Production Cost: "), else the key."""
+        for k in (f"STAT_COMMON_{stat.upper()}", f"STAT_ARMY_{stat.upper()}", f"STAT_NAVY_{stat.upper()}",
+                  f"STAT_AIR_{stat.upper()}"):
+            if k in loc:
+                return loc[k].strip()
+        return stat
+
     def entry(n, i):
+        nonlocal trait_info
+        mods = dict(i["mods"])
         e = {"category": i["category"], "law": i["law"], "name": loc_refs(loc.get(i["name"] or n) or loc.get(n, n), loc),
-             "picture": picture(n, i),
-             # in the file's order: the order the tooltip lists them in
-             "modifiers": {k: round(v, 6) for k, v in i["mods"].items()}}
+             "picture": picture(n, i)}
+        if i["traits"]:
+            # an idea's traits (an industrial concern's "Refining Concern") add their modifiers to its own, and
+            # their equipment bonuses: [equipment name, [[stat name, value]...]] (shown; not applied yet)
+            if trait_info is None:
+                from hoi4_characters import load_traits, read_with_vars
+                trait_info = {"mods": {k: t["modifiers"] for k, t in load_traits(hoi4).items()}, "equipment": {}}
+                for f in sorted((hoi4 / "common" / "country_leader").glob("*.txt")):
+                    for k, _, block in read_with_vars(f):
+                        if k == "leader_traits" and isinstance(block, list):
+                            for tn, _, t in block:
+                                eb = get(t, "equipment_bonus") if isinstance(t, list) else None
+                                if isinstance(eb, list):
+                                    trait_info["equipment"][tn] = [
+                                        (ek, [(sk, float(sv)) for sk, _, sv in ev if isinstance(sk, str)
+                                              and sk != "instant" and _number(sv) is not None])
+                                        for ek, _, ev in eb if isinstance(ek, str) and isinstance(ev, list)]
+            e["traits"] = [loc_refs(loc.get(t, t), loc) for t in i["traits"]]
+            equipment = []
+            for t in i["traits"]:
+                for mk, mv in trait_info["mods"].get(t, {}).items():
+                    mods[mk] = mods.get(mk, 0.0) + mv
+                for ek, st in trait_info["equipment"].get(t, []):
+                    equipment.append([loc.get(ek, ek), [[stat_name(sk), sv] for sk, sv in st]])
+            if equipment:
+                e["equipment"] = equipment
+        # in the file's order: the order the tooltip lists them in
+        e["modifiers"] = {k: round(v, 6) for k, v in mods.items()}
+        if i["research"]:
+            # {category: bonus} and its line's name ("Industrial Research Speed": <category>_research)
+            e["research"] = {k: round(v, 6) for k, v in i["research"].items()}
+            e["research_names"] = {k: loc.get(f"{k}_research", loc.get(k, k)) for k in i["research"]}
         if i["law"]:
             e["cost"] = i["cost"] if i["cost"] is not None else LAW_COST
             e["order"] = i["order"]   # the political screen lists a slot's laws in HOI4's file order
+            if i["optional"]:
+                e["optional"] = True      # the slot may stay empty, and the idea be removed (an industrial concern)
+            if not i["list_view"]:
+                e["grid"] = True          # HOI4's two-column view (box_grid), not a law's rows (use_list_view)
             if i["level"] is not None:
                 e["level"] = int(i["level"])
         desc = loc.get(n + "_desc")
@@ -3412,7 +3504,7 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
                                     mods[mk] = round(mods.get(mk, 0.0) + mv, 6)
                         kept[token] = {"category": get(role, "slot") or "advisor", "law": False,
                                        "name": loc_refs(loc.get(name, name), loc), "picture": None,
-                                       "modifiers": dict(sorted(mods.items()))}
+                                       "modifiers": mods}   # the traits' order, as HOI4's tooltip lists them
                         advisors += 1
     (out / "common" / "hoi4_ideas.json5").write_text(
         "// Generated by hoi4_convert.py from common/ideas: the ideas countries start with, every law, and the ideas focus scripts name\n"
@@ -4758,9 +4850,13 @@ HOI4_TEXT_KEYS = (
     "EFFECT_UNLOCK_DECISION", "EFFECT_UNLOCK_DECISION_CATEGORY",
     "TIMED_IDEA_DATE", "SEPARATION_LINE",
     # the law window (Hoi4LawWindow): the slots' names, its subtitle, the tooltip's cost and rules
-    "mobilization_laws", "trade_laws", "economy", "IDEA_WINDOW_SWITCH", "POLITICS_IDEA_COST", "EFFECT_SET_RULE",
+    "mobilization_laws", "trade_laws", "economy", "industrial_concern", "IDEA_WINDOW_SWITCH", "POLITICS_IDEA_COST", "EFFECT_SET_RULE",
     "POLITICS_IDEA_COST_COMPACT", "POLITICS_IDEA_STAT_TRADE", "POLITICS_IDEA_STAT_ENERGY_CONSUMPTION",
     "POLITICS_IDEA_STAT_CONSUMER_GOODS", "POLITICS_IDEA_STAT_RECRUITABLE",
+    # the advisor window (Hoi4AdvisorWindow): its subtitle, the filters' names and actions, the cost to remove
+    "OFFICERS_SELECT_CUSTOM", "FILTER_ACTION_ENABLE", "FILTER_ACTION_DISABLE", "FILTER_ACTION_SOLO",
+    "FILTER_ACTION_ENABLE_ALL", "FILTER_ACTION_DISABLE_ALL", "POLITICS_IDEA_REMOVE_COST", "POLITICS_IDEA_NO_REMOVE", "SHORTCUT",
+    *(f"ADVISOR_CATEGORY_{i}" for i in range(1, 19)),
     "EFFECT_ADD_COUNTRY_TO_TECH_SHARING_GROUP", "EFFECT_REMOVE_COUNTRY_FROM_TECH_SHARING_GROUP",
     "EFFECT_SET_STATE_NAME", "EFFECT_RESET_STATE_NAME", "EFFECT_SET_PROVINCE_NAME", "EFFECT_RESET_PROVINCE_NAME",
     # resource names and the collection resource triggers count over (Hoi4TriggerText)
@@ -5075,7 +5171,8 @@ def convert_focus_gfx(hoi4: Path, out: Path, loc):
             if folder == "opinion_modifiers":
                 root = get(root, "opinion_modifiers", []) or []
             tooltip_keys.update(n for n, _, b in root if isinstance(n, str) and isinstance(b, list))
-    for folder in ("common/national_focus", "common/decisions", "events", "common/scripted_triggers"):
+    # characters too: an advisor's available trigger (GER_reinstated_nazi_leadership "Reinstated Nazi Leadership")
+    for folder in ("common/national_focus", "common/decisions", "events", "common/scripted_triggers", "common/characters"):
         for f in sorted((hoi4 / folder).glob("*.txt")):
             tooltip_keys.update(re.findall(r"has_(?:country|state|global)_flag\s*=\s*\{?\s*(?:flag\s*=\s*)?([A-Za-z0-9_.]+)",
                                            read_text(f)))

@@ -15,6 +15,8 @@ namespace Hoi4.Politics
 ///   (conscription: limited to scraping the barrel is four, 600), x (1 + &lt;slot&gt;_cost_factor), at least 0.
     /// - Changing pays the cost, the old law's on_remove runs and the new one's on_add (Hoi4Script.SwapIdea), and
     ///   the manpower pool follows a new conscription at once (Hoi4Manpower.Refresh).
+    /// - Optional slots (LawInfo.Optional: the industrial concern) start empty unless the history fills them, and
+    ///   their idea can be removed for free (RemoveLawCommand; HOI4's removal_cost 0).
     /// No cooldown (HOI4 has none). The AI's choice is Hoi4PoliticsAI.
     /// </summary>
     public static class Hoi4Laws
@@ -133,6 +135,25 @@ namespace Hoi4.Politics
         }
 
         public static bool CanChange(ushort country, int law) => WhyNot(country, law) == null;
+
+        /// <summary>Why the country can't remove the law (null: it can): only an optional slot's, the one it holds.</summary>
+        public static string WhyNotRemove(ushort country, int law)
+        {
+            var l = Law(law);
+            if (l == null || country == 0) return "no such law";
+            if (!l.Optional) return "a law slot is never empty";
+            if (Current(country, l.Slot) != law) return "not held";
+            return null;
+        }
+
+        /// <summary>RemoveLawCommand: the slot is left empty (on_remove runs).</summary>
+        internal static void Remove(ushort country, int law)
+        {
+            var l = Law(law);
+            Hoi4Script.SwapIdea(country, l.Id, null);
+            Core.Recording.SessionRecorder.Note("politics", "law", country, 0, 0, 0, $"{l.Id} -> -");
+            Changed?.Invoke(country);
+        }
 
         /// <summary>ChangeLawCommand: pay, swap the slot's law (on_remove, on_add), manpower follows.</summary>
         internal static void Change(ushort country, int law)

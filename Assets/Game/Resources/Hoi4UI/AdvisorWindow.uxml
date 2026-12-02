@@ -1,0 +1,17 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- HOI4's advisor window (command_character_view.gui's command_character_view_window), right of the political
+         screen, opened by an advisor slot. Positions in HOI4 pixels. Filters and entries are built in code
+         (Hoi4AdvisorWindow). Prototype: Tools/prototypes/politics/render_advisors.py -->
+    <ui:VisualElement name="adv-window" class="adv-window" picking-mode="Position">
+        <ui:VisualElement class="spr adv-plain-bg" picking-mode="Ignore" />
+        <ui:Label name="adv-title" class="hoi4-label center adv-title" picking-mode="Ignore" />
+        <ui:Label name="adv-switch" class="hoi4-label center adv-switch" picking-mode="Ignore" />
+        <ui:VisualElement class="spr adv-list-bg" picking-mode="Ignore" />
+        <ui:ScrollView name="adv-scroll" class="adv-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden">
+            <ui:VisualElement name="adv-list" class="adv-list" />
+        </ui:ScrollView>
+        <ui:VisualElement name="adv-header" class="spr adv-header" picking-mode="Ignore" />
+        <ui:VisualElement name="adv-filters" class="adv-filters" picking-mode="Ignore" />
+        <ui:VisualElement name="adv-close" class="spr hoi4-button adv-close" picking-mode="Position" tooltip="Close" />
+    </ui:VisualElement>
+</ui:UXML>

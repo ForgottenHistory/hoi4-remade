@@ -45,11 +45,16 @@ namespace Hoi4.Politics
             foreach (string slot in Hoi4Laws.Slots)
             {
                 int current = Hoi4Laws.Current(country, slot);
-                if (current < 0) continue;   // a country without the slot's law (none start so) keeps none
-                double bar = -1;             // the current law's weight, asked once a candidate is affordable
-                foreach (int law in Hoi4Laws.LawsOf(slot))
+                var laws = Hoi4Laws.LawsOf(slot);
+                bool optional = laws.Count > 0 && Hoi4Laws.Law(laws[0]).Optional;
+                // a country without the slot's law (none start so) keeps none; an empty optional slot (industrial
+                // concern) is filled like an advisor's, keeping the reserve after paying
+                if (current < 0 && !optional) continue;
+                double bar = current < 0 ? 0 : -1;   // the current law's weight, asked once a candidate is affordable
+                foreach (int law in laws)
                 {
-                    if (law == current || power < Hoi4Laws.Cost(country, law)) continue;   // C# first
+                    double cost = Hoi4Laws.Cost(country, law);
+                    if (law == current || power < cost || (current < 0 && power - cost < ReservePower)) continue;   // C# first
                     double w = Hoi4Script.LawChoice(Hoi4Laws.Law(law).Id).AiWeight(country);
                     if (w <= bestWeight) continue;
                     if (bar < 0) bar = System.Math.Max(0, Hoi4Script.LawChoice(Hoi4Laws.Law(current).Id).AiWeight(country));

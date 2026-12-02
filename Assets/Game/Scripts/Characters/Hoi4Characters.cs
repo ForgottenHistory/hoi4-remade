@@ -47,6 +47,7 @@ namespace Hoi4.Characters
 
         static readonly Dictionary<int, Info> infos = new Dictionary<int, Info>();
         static readonly Dictionary<string, Dictionary<string, double>> traitModifiers = new Dictionary<string, Dictionary<string, double>>();
+        static readonly Dictionary<string, int> traitSprites = new Dictionary<string, int>();
         static readonly HashSet<string> advisorSlots = new HashSet<string>();
         static readonly Dictionary<string, string> subIdeologies = new Dictionary<string, string>();   // nazism -> fascism
         static readonly Dictionary<string, string> texts = new Dictionary<string, string>();          // names: traits, sub-ideologies, slots
@@ -67,6 +68,7 @@ namespace Hoi4.Characters
         {
             infos.Clear();
             traitModifiers.Clear();
+            traitSprites.Clear();
             advisorSlots.Clear();
             subIdeologies.Clear();
             texts.Clear();
@@ -101,6 +103,7 @@ namespace Hoi4.Characters
                         foreach (var x in m.Properties()) mods[x.Name] = (double)x.Value;
                     traitModifiers[t.Name] = mods;
                     if (t.Value["name"] != null) texts["trait:" + t.Name] = (string)t.Value["name"];
+                    if (t.Value["sprite"] != null) traitSprites[t.Name] = (int)t.Value["sprite"];
                 }
             if (root["ideologies"] is JObject subs)
                 foreach (var p in subs.Properties()) subIdeologies[p.Name] = (string)p.Value;
@@ -431,6 +434,19 @@ namespace Hoi4.Characters
         }
 
         /// <summary>A trait's name (localised), its key when unknown.</summary>
+        /// <summary>An advisor trait's category: its frame in HOI4's GFX_idea_traits_strip, 1-based
+        /// (ADVISOR_CATEGORY_&lt;n&gt;: 13 Political, 10 Industry, 15 Intelligence...); 0 when it has none.</summary>
+        public static int TraitSprite(string trait) => trait != null && traitSprites.TryGetValue(trait, out int s) ? s : 0;
+
+        /// <summary>An advisor's category in a slot: their first trait's with one, 0 when none has.</summary>
+        public static int AdvisorCategory(int id, string slot)
+        {
+            var role = Advisor(id, slot);
+            if (role?.Traits == null) return 0;
+            foreach (string t in role.Traits) { int s = TraitSprite(t); if (s > 0) return s; }
+            return 0;
+        }
+
         public static string TraitName(string trait) => trait != null && texts.TryGetValue("trait:" + trait, out string n) ? n : trait ?? "";
 
         /// <summary>A sub-ideology's name ("Nazism"); an ideology group's comes from Hoi4Politics.</summary>
