@@ -130,7 +130,7 @@ While the game runs in the editor (someone has pressed Play), it listens on 127.
 python Assets/Archon-Engine/Tools~/bridge/bridge.py "time" "tooltip decision GER_cancel_mefos" "advance 30" "log"
 ```
 
-Exit code 2 means the game isn't in Play: ask the user to press it. The engine's commands: `help`, `time`, `pause`, `speed N`, `advance N [hours]`, `log [N] [all|warnings|errors]`, `screenshot [path]` (read the PNG it names). The HOI4 ones (`Assets/Game/Scripts/Bridge/Hoi4Bridge.cs`) act for the player's country, or another with a leading `@TAG`:
+Exit code 2 means the game isn't in Play: press it yourself with the Unity CLI (below). The engine's commands: `help`, `time`, `pause`, `speed N`, `advance N [hours]`, `log [N] [all|warnings|errors]`, `screenshot [path]` (read the PNG it names). The HOI4 ones (`Assets/Game/Scripts/Bridge/Hoi4Bridge.cs`) act for the player's country, or another with a leading `@TAG`:
 
 - `lua [@TAG] code`: an expression's value with `c` the country (`lua c:has_dynamic_modifier{modifier="GER_mefo_bills_modifier"}`), or statements run as an effect;
 - `describe [@TAG] statements`: an effect's tooltip text, without doing it;
@@ -143,9 +143,27 @@ Exit code 2 means the game isn't in Play: ask the user to press it. The engine's
 
 Add a command there when a check needs one.
 
+### Driving the editor (Unity CLI)
+
+The editor itself is driven with Unity's `unity` CLI through the project's `com.unity.pipeline` package (the `unity` plugin's `unity-cli` and `unity-pipeline` skills have the details). Pass `--caller plugin --skill unity-cli` on every `unity command`. First check `unity command editor status`: if `playMode` isn't `stopped`, the session is the user's, so read it but don't start, stop or change it.
+
+```
+unity command script recompile                      # Unity compiles; then `script recompile_status` until done, read its errors
+unity command editor set_auto_tick                  # before Play: keeps the editor ticking while unfocused
+unity command editor.playmode set_run_in_background # same, for the game loop
+unity command editor.playmode start
+unity status --until-ready --project-path "D:\Stuff\My Games\hoi4-remade"
+# ...the map loads; then the bridge answers (retry until its exit code is 0)
+unity command editor.playmode stop                  # when done, then undo the two settings:
+unity command editor.playmode set_run_in_background -- --enabled false
+unity command editor set_auto_tick -- --enabled false
+```
+
+`unity command script eval 'return ...;'` runs C# in the editor (in Play too) and returns the value. Use it for checks the bridge has no command for.
+
 ## Build and test
 
-Work happens in the Unity editor: open `Hoi4Test.unity` and press Play. To catch C# errors without the editor, `python Tools/check_build.py` compiles the game layer with `dotnet build` against the engine DLLs Unity last built (so engine changes need a Unity compile first). `python Tools/check_build.py MapAssembly` (or `Core`, `StarterKit`...) compiles one engine project the same way, for engine changes. `python Tools/check_build.py --with Scripting` (comma-separated) builds those engine projects first and compiles the game against them, so a game change that uses a new engine API can be checked before Unity compiles.
+Work happens in the Unity editor: open `Hoi4Test.unity` and press Play. To catch C# errors without the editor, `python Tools/check_build.py` compiles the game layer with `dotnet build` against the engine DLLs Unity last built (so engine changes need a Unity compile first: `unity command script recompile` when the editor is open, see "Driving the editor"). `python Tools/check_build.py MapAssembly` (or `Core`, `StarterKit`...) compiles one engine project the same way, for engine changes. `python Tools/check_build.py --with Scripting` (comma-separated) builds those engine projects first and compiles the game against them, so a game change that uses a new engine API can be checked before Unity compiles.
 
 ### Checking against real HOI4
 
