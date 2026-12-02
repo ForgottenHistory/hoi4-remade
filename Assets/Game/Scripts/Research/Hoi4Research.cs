@@ -319,7 +319,11 @@ namespace Hoi4.Research
         public IReadOnlyList<JObject> AiStrategies => strategies;
 
         /// <summary>Countries with research (the economy file's).</summary>
-        public IEnumerable<ushort> Countries => countries.Keys;
+        // a dynamic country that owns nothing yet (Spain's reserved civil war sides) waits: no research, focus or
+        // production of its own until it has land, as in HOI4
+        public IEnumerable<ushort> Countries => System.Linq.Enumerable.Where(countries.Keys, Active);
+
+        static bool Active(ushort c) => !Hoi4.Diplomacy.Hoi4CivilWars.IsDynamic(c) || Hoi4.Diplomacy.Hoi4Diplomacy.Exists(c);
 
         public TechDef Tech(int index) => index >= 0 && index < techs.Count ? techs[index] : null;
 
@@ -672,6 +676,22 @@ namespace Hoi4.Research
                 Finish(country, c, slot);
                 Changed?.Invoke(country);
             }
+        }
+
+        /// <summary>set_research_slots: the country's slots become N (from 1 to 255; those taken away lose their tech,
+        /// its progress kept). Part of the simulation.</summary>
+        public void SetSlots(ushort country, int n)
+        {
+            if (!countries.TryGetValue(country, out var c)) return;
+            n = Mathf.Clamp(n, 1, 255);
+            while (c.Slots.Count > n)
+            {
+                var last = c.Slots[c.Slots.Count - 1];
+                if (!last.Empty) c.Progress[last.Technology] = ProgressNow(c, last);
+                c.Slots.RemoveAt(c.Slots.Count - 1);
+            }
+            if (c.Slots.Count < n) AddSlots(country, n - c.Slots.Count);
+            Changed?.Invoke(country);
         }
 
         /// <summary>A civil war's new country (Hoi4CivilWars): research as the original's, as in HOI4 (both sides keep

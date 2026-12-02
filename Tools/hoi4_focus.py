@@ -694,12 +694,31 @@ def effect(k, op, v, ctx, ind):
             ctx.stack.pop()
         rest = [t for t in v if (t[0] or "").lower() not in CIVIL_WAR_PARAMS]
         if rest:
+            # the effects run on the new country: THIS the new country, PREV the original, and PREV.PREV the new
+            # country again (Iraq's Kurdish revolt promotes Ghazi with PREV.PREV = { promote_character = ... } after
+            # moving him there; Afghanistan's revolts the same)
+            var = ctx.fresh("country")
+            original = ctx.stack[-1]
+            ctx.stack += [(var, "country"), original, (var, "country")]
+            body = effects(rest, ctx, inner + "  ")
+            del ctx.stack[-3:]
+            parts += [f"{inner}effects = function({var})"] + body + [f"{inner}end,"]
+        return [f"{ind}{recv}:start_civil_war {{"] + parts + [f"{ind}}}"]
+
+    if block and kl == "create_dynamic_country":
+        # create_dynamic_country { original_tag, copy_tag, ...effects on the new country }: like start_civil_war's,
+        # the effects become effects = function(c2) ... end
+        stats[kl] += 1
+        parts = [f"{inner}{key.lower()} = {lit(x, ctx)}," for key, _, x in v
+                 if (key or "").lower() in ("original_tag", "copy_tag") and isinstance(x, str)]
+        rest = [t for t in v if (t[0] or "").lower() not in ("original_tag", "copy_tag")]
+        if rest:
             var = ctx.fresh("country")
             ctx.stack.append((var, "country"))
             body = effects(rest, ctx, inner + "  ")
             ctx.stack.pop()
             parts += [f"{inner}effects = function({var})"] + body + [f"{inner}end,"]
-        return [f"{ind}{recv}:start_civil_war {{"] + parts + [f"{ind}}}"]
+        return [f"{ind}{recv}:create_dynamic_country {{"] + parts + [f"{ind}}}"]
 
     # ---- effects with a clearer shape than their block
     if kl in ("add_ideas", "remove_ideas"):

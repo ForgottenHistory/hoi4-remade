@@ -274,6 +274,8 @@ namespace Hoi4.Units
                     Hoi4.Doctrines.Hoi4Doctrines.SimulateDay(gs, research.Countries, day, c => RunsAI && c != PlayerCountry);
                     Hoi4.Modifiers.Hoi4Politics.Initialize(gs);
                     Hoi4.Modifiers.Hoi4Politics.SimulateDay(research.Countries); // party popularity drift
+                    var date = gs.Time.GetCurrentGameTime();
+                    Hoi4.Modifiers.Hoi4Politics.HoldElections(date.Year, date.Month, date.Day); // election days: on_new_term_election
                 }
                 Hoi4.Focus.Hoi4Focus.Instance?.SimulateDay(); // a day on each country's focus; finished ones run their reward script
                 Hoi4.Scripts.Hoi4Script.SimulateIdeasDay(); // timed ideas that ran out are taken (their on_remove runs)

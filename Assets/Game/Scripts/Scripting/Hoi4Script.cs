@@ -294,6 +294,7 @@ end
             if (!Engine.Run(Prelude, "prelude.lua"))
                 ArchonLogger.LogError($"Hoi4Script: the prelude failed: {Engine.LastError}", Channel);
             LoadScripted();     // after the built-ins: a scripted effect or trigger never hides one
+            LoadAliases();      // tag aliases (SPA, SPD, VIC...): resolved when a script names one
             LoadIdeaScripts();  // the ideas' on_add and on_remove
             IsReady = true;
             CaptureStartStates();   // owned_states_at_game_start
@@ -307,7 +308,10 @@ end
         /// <summary>The country's object (the "no country" object for an id the game doesn't have: never null).</summary>
         public static CountryScope Country(ushort id) => countries.TryGetValue(id, out var c) ? c : noCountry;
 
-        public static CountryScope Country(string tag) => tag != null && countriesByTag.TryGetValue(tag, out var c) ? c : noCountry;
+        /// <summary>A tag's country: its own, else the one a tag alias names now (SPA: Nationalist Spain), else the
+        /// "no country" object.</summary>
+        public static CountryScope Country(string tag) =>
+            tag == null ? noCountry : countriesByTag.TryGetValue(tag, out var c) ? c : Alias(tag);
 
         /// <summary>Whether the country has the flag (has_country_flag), for checks in C# (Hoi4ScriptGate).</summary>
         public static bool HasFlag(ushort country, string flag) =>

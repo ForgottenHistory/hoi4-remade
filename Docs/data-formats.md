@@ -65,7 +65,8 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `common/hoi4_texts.json5` | HOI4 texts the game shows that the engine's localisation doesn't hold: screen labels, the effect templates (`EFFECT_*`), technology category and building names, and the tooltip texts focus and event scripts list (`custom_effect_tooltip`). HOI4's markup is kept (`§Y...§!` colours, `$FIELD\|format$` fields); `Hoi4Text` turns it into rich text |
 | `common/scripted_loc.lua` | HOI4's scripted localisation (`defined_text`) the converted texts call, as `defined_text(name, { {trigger, key, text} })` (`Tools/hoi4_scripted_loc.py`). Bracketed code the converter can't settle (texts that depend on the game, leaders, capitals, variables like `[?Root.party_popularity@communism\|%0G]`) is left in the texts and filled by `Hoi4Loc` when shown |
 | `common/scripted.lua` | HOI4's scripted effects and triggers the converted scripts call, as `scripted_effect(name, function(c, from) ... end)` and `scripted_trigger(...)` (`Tools/hoi4_scripted.py`); the game makes each a method of every scope type |
-| `common/on_actions.lua` | HOI4's on_actions as `on_action(hook, { effect = function(c, from), events, random_events })`, one call per block (`Tools/hoi4_on_actions.py`); `Hoi4OnActions` runs on_startup and the periodic hooks and gives the rest to the systems that fire them |
+| `common/on_actions.lua` | HOI4's on_actions as `on_action(hook, { effect = function(c, from), events, random_events })`, one call per block, a further call per extra `random_events` block (`Tools/hoi4_on_actions.py`); `Hoi4OnActions` runs on_startup and the periodic hooks and gives the rest to the systems that fire them |
+| `common/tag_aliases.lua` | HOI4's tag aliases as `tag_alias(tag, { original_tag, targets, variable, event_target, trigger = function(c), score = function(c) })` (`Tools/hoi4_tag_aliases.py`); `Hoi4Script` resolves them when a script names the tag |
 | `common/hoi4_dynamic_modifiers.json5` | Every dynamic modifier by name: its modifier keys with a number or the name of the variable holding the value (`Hoi4Script.Dynamic` applies a country's with its variables) |
 | `common/hoi4_modifier_text.json5` | How each modifier is shown: its name and its number in HOI4's `$VALUE\|format$` flags (HOI4's own where a `<key>_tt` text writes one, else a guess) (`Hoi4ModifierText`) |
 | `common/hoi4_characters.json5` | Every character (name, roles: country leader by ideology, advisor slot and idea token, commander), leader and advisor traits with names and modifiers, sub-ideologies' groups and names, advisor slots' names, and per country its start: recruited characters, leader, hired advisors (`Tools/hoi4_characters.py`, read by `Hoi4Characters`) |
@@ -135,7 +136,7 @@ event {
 }
 ```
 
-Decisions (`Tools/hoi4_decisions.py`, `common/decisions` to `common/decisions/*.lua`: `decision_category { }` and `decision { }`) follow the same rules; their `from` is the decision's target.
+Decisions (`Tools/hoi4_decisions.py`, `common/decisions` to `common/decisions/*.lua`: `decision_category { }` and `decision { }`) follow the same rules; their `from` is the decision's target. `categories.lua` also carries what the countries' history starts with: missions, variables, and `start_effect(tag, function(c) ... end)` for history effects no data file holds (`create_dynamic_country`, flags and variables set inside scopes or ifs), which `Hoi4OnActions` runs on the first day before on_startup.
 
 A title, description or picture chosen by triggers is a list instead (`titles = { { text = key, when = function(c, from) ... end } }`).
 
@@ -169,7 +170,7 @@ Not input data: what the game writes while it runs, to `Recordings/<stamp>_<TAG>
 | `history/units` (orders of battle) | `history/units/` |
 | `common/national_focus` | `common/focus/*.lua` |
 | `events` | `common/events/*.lua`, `common/hoi4_event_texts.json5` |
-| `common/decisions` (and the missions `history/countries` activates) | `common/decisions/*.lua`, `common/hoi4_decision_texts.json5` |
+| `common/decisions` (and the missions, variables and effects `history/countries` starts with) | `common/decisions/*.lua`, `common/hoi4_decision_texts.json5` |
 | `common/scripted_localisation` (the defined texts the texts call) | `common/scripted_loc.lua` |
 | `common/scripted_effects`, `common/scripted_triggers` (the ones scripts call) | `common/scripted.lua` |
 | `common/dynamic_modifiers` | `common/hoi4_dynamic_modifiers.json5` |

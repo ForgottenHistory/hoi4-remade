@@ -45,8 +45,19 @@ namespace Hoi4.Events
 
         public static bool IsLoaded => hooks != null;
 
+        // the history's effects that no data file carries (start_effect: create_dynamic_country, state variables...),
+        // in the files' order: on the first day before on_startup, or on the next day when the decisions' files (which
+        // carry them) finish loading after it
+        static readonly List<(string tag, ScriptFunctionRef effect)> startEffects = new List<(string, ScriptFunctionRef)>();
+
+        /// <summary>A country's history effect for the 1936 start (start_effect in the decisions' categories file).</summary>
+        public static void AddStartEffect(string tag, ScriptFunctionRef effect)
+        {
+            if (tag != null && effect.IsValid) startEffects.Add((tag, effect));
+        }
+
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() { hooks = null; startupDone = false; ownHooks.Clear(); queued.Clear(); flushing = false; }
+        static void Reset() { hooks = null; startupDone = false; ownHooks.Clear(); queued.Clear(); flushing = false; startEffects.Clear(); }
 
         /// <summary>A game system: the hook happened (ROOT, FROM and FROM.FROM as HOI4 documents them for it); it runs
         /// at the next hour. Dropped before the first day, and for hooks no file uses.</summary>
@@ -147,13 +158,17 @@ namespace Hoi4.Events
                 if (events == null || country == 0) continue;
                 foreach (string id in e.Events) if (!string.IsNullOrEmpty(id)) events.Fire(id, country, from, default);
                 if (e.RandomEvents.Length == 0) continue;
+                // one by weight among those that can happen (Spain's election block pairs spain.9, without La
+                // Resistance, with lar_spain.1, with it: one of the two always fits); "" (nothing) always can
                 int total = 0;
-                foreach (var (w, _) in e.RandomEvents) total += System.Math.Max(0, w);
+                foreach (var (w, id) in e.RandomEvents)
+                    if (w > 0 && (id.Length == 0 || events.CanHappen(id, country, from))) total += w;
                 if (total <= 0) continue;
                 int roll = Hoi4Script.Random((uint)(seed * 31 + country), total);
                 foreach (var (w, id) in e.RandomEvents)
                 {
-                    roll -= System.Math.Max(0, w);
+                    if (w <= 0 || (id.Length > 0 && !events.CanHappen(id, country, from))) continue;
+                    roll -= w;
                     if (roll >= 0) continue;
                     if (id.Length > 0) events.Fire(id, country, from, default);
                     break;
@@ -172,6 +187,18 @@ namespace Hoi4.Events
         }
 
         /// <summary>The day's hooks: on_startup on the first day, then each country's daily, weekly and monthly ones.</summary>
+        static void RunStartEffects()
+        {
+            for (int i = 0; i < startEffects.Count; i++)
+            {
+                ushort c = Hoi4Script.Country(startEffects[i].tag).Id;
+                if (c != 0) Hoi4Script.RunEffect(startEffects[i].effect, c, 1_000_000 + i);
+            }
+            if (startEffects.Count > 0)
+                Core.Recording.SessionRecorder.Note("history", "start_effects", 0, 0, 0, 0, $"{startEffects.Count} countries' history effects run");
+            startEffects.Clear();
+        }
+
         public static void SimulateDay(int day)
         {
             if (hooks == null) Load();
@@ -179,8 +206,10 @@ namespace Hoi4.Events
             if (!startupDone)
             {
                 startupDone = true;
+                RunStartEffects();
                 Fire("on_startup", 0);
             }
+            else if (startEffects.Count > 0) RunStartEffects();
             var time = Engine.ArchonEngine.Instance.GameState.Time.GetCurrentGameTime();
             foreach (ushort c in Hoi4Script.ExistingCountries())
             {

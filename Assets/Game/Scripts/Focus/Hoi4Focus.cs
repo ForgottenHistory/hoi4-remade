@@ -387,7 +387,11 @@ namespace Hoi4.Focus
         public IReadOnlyList<FocusTree> Trees => trees;
 
         /// <summary>Countries with a focus tree, by id.</summary>
-        public IEnumerable<ushort> Countries => countries.Keys;
+        // a dynamic country that owns nothing yet (Spain's reserved civil war sides) waits: no research, focus or
+        // production of its own until it has land, as in HOI4
+        public IEnumerable<ushort> Countries => System.Linq.Enumerable.Where(countries.Keys, Active);
+
+        static bool Active(ushort c) => !Hoi4.Diplomacy.Hoi4CivilWars.IsDynamic(c) || Hoi4.Diplomacy.Hoi4Diplomacy.Exists(c);
 
         CountryFocus Of(ushort country) => countries.TryGetValue(country, out var c) ? c : None;
 
@@ -502,17 +506,34 @@ namespace Hoi4.Focus
         }
 
         /// <summary>Daily, from Hoi4Simulation: a day of progress on each country's focus (in country order), a
-        /// saved day for those with none.</summary>
+        /// saved day for those with none. A focus whose bypass comes to hold while it runs is done at once, without
+        /// its reward (Spain's Disband the Army, picked before the civil war, would start the war again).</summary>
         public void SimulateDay()
         {
             if (!IsReady) return;
-            List<ushort> finishing = null;
+            List<ushort> finishing = null, bypassable = null;
             foreach (var kv in countries)
             {
                 var c = kv.Value;
+                if (!Active(kv.Key)) continue;
                 if (c.Current < 0) { if (c.Saved < MaxSavedDays) c.Saved++; continue; }
+                if (focuses[c.Current].Bypass.IsValid) (bypassable ??= new List<ushort>()).Add(kv.Key);
                 if (++c.Progress >= focuses[c.Current].Days) (finishing ??= new List<ushort>()).Add(kv.Key);
             }
+            if (bypassable != null)
+                foreach (ushort country in bypassable)  // the few running focuses with a bypass: its check in Lua
+                {
+                    var c = countries[country];
+                    if (c.Current < 0 || !Hoi4Script.TestSure(focuses[c.Current].Bypass, country)) continue;
+                    int focus = c.Current;
+                    c.Current = -1;
+                    c.Progress = 0;
+                    c.Done.Add(focus);
+                    Core.Recording.SessionRecorder.Note("focus", "bypass", country, 0, 0, 0, focuses[focus].Id + " (while running)");
+                    Hoi4Script.RunEffect(focuses[focus].OnBypass, country, focus);
+                    Completed?.Invoke(country, focus);
+                    Changed?.Invoke(country);
+                }
             if (finishing == null) return;
             foreach (ushort country in finishing)      // after the loop: a reward may change other countries
             {

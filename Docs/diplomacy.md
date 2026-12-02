@@ -115,7 +115,19 @@ From `NDefines.NAI.DIPLOMACY_*` where they exist, otherwise simple rules (`Hoi4D
   - the side that capitulates is annexed by the other, no conference; `on_civil_war_end_before_annexation` and
     `on_civil_war_end` run (ROOT the winner, FROM the loser). The loser's stockpile and manpower go to the winner.
 - Scripts: `has_civil_war`, `civilwar_target`, `add_civil_war_target`; `is_original_tag` and the
-  `..._country_with_original_tag` iterators include the revolters.
+  `..._country_with_original_tag` iterators include the revolters. In `start_civil_war`'s own effects THIS is the
+  revolter, PREV the original and PREV.PREV the revolter again (Iraq's Kurdish revolt promotes its king that way).
+- Dynamic countries made by script (`create_dynamic_country { original_tag, copy_tag }`): Spain's history (La
+  Resistance) makes its three civil war sides on day 1, landless and reserved, with what the copied country has (as
+  a revolter, but no stockpile or men). A dynamic country that owns nothing does no research, focus or production.
+  `transfer_units_fraction` gives `army_ratio` of the divisions (those on land the receiver controls first, then the
+  newest), `stockpile_ratio` of the equipment and the same share of the manpower pool.
+- Tag aliases (`common/country_tag_aliases`, `Hoi4Script.Aliases.cs`): a tag such as SPA or SPD names whichever
+  country fits when it is used (original tag, flag trigger, score); `Hoi4Script.Country(tag)` resolves one when the
+  tag is no country's.
+- Spain with La Resistance runs end to end: the 1936 election (`Hoi4Politics.HoldElections`: on each country's
+  election day `on_new_term_election` runs, each `random_events` block a pick of its own among the events that can
+  happen) fires `lar_spain.1`, the plot missions run, `lar_spain.2` swaps the tags and starts the war.
 - Not yet: navies and air forces (no split, the game has neither), a winning revolter taking the original's tag
   (it keeps its dynamic tag, with the original tag), the player choosing a side, generals following their
   country (commanders are listed by tag), naming the revolter in panels that read the localised tag.

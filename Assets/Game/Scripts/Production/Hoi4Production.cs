@@ -176,7 +176,11 @@ namespace Hoi4.Production
         // ---- queries ------------------------------------------------------------------------------------
 
         /// <summary>Countries with production data (an OOB), in id order.</summary>
-        public IEnumerable<ushort> Countries => countries.Keys;
+        // a dynamic country that owns nothing yet (Spain's reserved civil war sides) waits: no research, focus or
+        // production of its own until it has land, as in HOI4
+        public IEnumerable<ushort> Countries => System.Linq.Enumerable.Where(countries.Keys, Active);
+
+        static bool Active(ushort c) => !Hoi4.Diplomacy.Hoi4CivilWars.IsDynamic(c) || Hoi4.Diplomacy.Hoi4Diplomacy.Exists(c);
 
         /// <summary>The country's lines in priority order (empty when it has none). Read only.</summary>
         public IReadOnlyList<ProductionLine> Lines(ushort country) =>

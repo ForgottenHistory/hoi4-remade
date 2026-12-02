@@ -283,6 +283,26 @@ namespace Hoi4.Characters
             if (now != 0) { system.SetActive(now, LeaderRoleId, false); ApplyLeader(country); }
         }
 
+        /// <summary>retire_ideology_leader: the leader of the ideology's party retires (the country's leader when it
+        /// rules; else the one promoted to lead it, else the first character with a leader role of it).</summary>
+        public static void RetirePartyLeader(ushort country, string ideology)
+        {
+            if (system == null || country == 0) return;
+            string group = GroupOf(ideology);
+            int pick = 0;
+            if (Hoi4Politics.Ruling(country) == group) pick = Leader(country);
+            if (pick == 0 && partyLeaders.TryGetValue((country, group), out int chosen) && system.IsAlive(chosen)
+                && system.Country(chosen) == country)
+                pick = chosen;
+            if (pick == 0)
+            {
+                system.WithRole(country, LeaderRoleId, false, scratch);
+                foreach (int id in scratch)
+                    if (infos.TryGetValue(id, out var info) && info.Leader.Exists(r => r.Group == group)) { pick = id; break; }
+            }
+            if (pick != 0) Remove(pick, CharacterStatus.Retired);
+        }
+
         /// <summary>A civil war's new country (Hoi4CivilWars) takes the revolting party's leader with it: the one
         /// promoted to lead it, else the first of the original's characters with a leader role of its ideology, not
         /// the original's leader. The new country's leader is then picked as for any change of government.</summary>

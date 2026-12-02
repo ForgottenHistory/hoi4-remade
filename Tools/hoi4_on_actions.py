@@ -10,7 +10,8 @@ several entries, run in file order:
     on_action("on_monthly_GER", {
       effect = function(c, from) ... end,          -- translated with the focus rules (Tools/hoi4_focus.py)
       events = { "germany.1" },                    -- fired every time
-      random_events = { { 100, "germany.2" }, { 50, "" } },   -- one picked by weight ("" fires nothing)
+      random_events = { { 100, "germany.2" }, { 50, "" } },   -- one picked by weight ("" fires nothing); each
+                                                              -- further random_events block: an entry of its own
     })
 
 c is the country the hook runs for (ROOT), from its FROM where the hook has one (on_declare_war: the target).
@@ -34,15 +35,21 @@ def entry_lua(name, block, stats):
     ids = [x for ev in events for k, _, x in ev if k is None and isinstance(x, str)]
     if ids:
         lines.append(f"  events = {{ {', '.join(hf.quote(i) for i in ids)} }},")
-    picks = []
+    # each random_events block is its own pick (on_new_term_election: one of the USA's, one of Spain's, one of the
+    # generic elections'): the first goes in this entry, each further one in an entry of its own after it
+    blocks = []
     for k, _, v in block:
         if k == "random_events" and isinstance(v, list):
-            for w, _, ev in v:
-                if isinstance(w, str) and isinstance(ev, str) and hf.NUM_RE.match(w):
-                    picks.append(f"{{ {w}, {hf.quote('' if ev == '0' else ev)} }}")
-    if picks:
-        lines.append(f"  random_events = {{ {', '.join(picks)} }},")
-    return lines + ["})", ""]
+            picks = [f"{{ {w}, {hf.quote('' if ev == '0' else ev)} }}" for w, _, ev in v
+                     if isinstance(w, str) and isinstance(ev, str) and hf.NUM_RE.match(w)]
+            if picks:
+                blocks.append(f"random_events = {{ {', '.join(picks)} }},")
+    if blocks:
+        lines.append(f"  {blocks[0]}")
+    lines.append("})")
+    for more in blocks[1:]:
+        lines += [f"on_action({hf.quote(name)}, {{", f"  {more}", "})"]
+    return lines + [""]
 
 
 def translate(hoi4, stats=None):

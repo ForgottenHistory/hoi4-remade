@@ -142,6 +142,17 @@ namespace Hoi4.Units
             recruitable[to] = RecruitableNow(to);
         }
 
+        /// <summary>SHARE of the country's manpower pool to another (transfer_units_fraction: the men go with their
+        /// army). Part of the simulation.</summary>
+        public void SplitPool(ushort from, ushort to, FP share)
+        {
+            if (!IsReady || from == to || to == 0) return;
+            var resources = gameState.Resources;
+            FP pool = resources.GetResource(from, ResourceId), moved = pool * FP.Clamp(share, FP.Zero, FP.One);
+            resources.SetResource(from, ResourceId, pool - moved);
+            resources.SetResource(to, ResourceId, resources.GetResource(to, ResourceId) + moved);
+        }
+
         /// <summary>The end of a civil war: the loser's population and pool go to the winner. Part of the simulation.</summary>
         public void MergeCountry(ushort loser, ushort winner)
         {

@@ -512,6 +512,8 @@ def convert(hoi4: Path, out: Path, only=None):
         focus_lua += "\n" + write_decisions(hoi4, out, loc)  # and those decisions add
         import hoi4_on_actions
         print(f"on_actions: {hoi4_on_actions.write(hoi4, out)} entries")
+        import hoi4_tag_aliases
+        print(f"tag aliases: {hoi4_tag_aliases.write(hoi4, out)}")
         t = stage_done("scripts", t)
     else:   # the scripts a run wrote before: the ideas they name
         focus_lua = "\n".join(f.read_text(encoding="utf-8") for sub in ("focus", "events", "decisions")
@@ -4936,7 +4938,7 @@ HOI4_TEXT_KEYS = (
     "OFFICERS_SELECT_CUSTOM", "FILTER_ACTION_ENABLE", "FILTER_ACTION_DISABLE", "FILTER_ACTION_SOLO",
     "FILTER_ACTION_ENABLE_ALL", "FILTER_ACTION_DISABLE_ALL", "POLITICS_IDEA_REMOVE_COST", "POLITICS_IDEA_NO_REMOVE", "SHORTCUT",
     *(f"ADVISOR_CATEGORY_{i}" for i in range(1, 19)),
-    "EFFECT_ADD_COUNTRY_TO_TECH_SHARING_GROUP", "EFFECT_REMOVE_COUNTRY_FROM_TECH_SHARING_GROUP", "EFFECT_START_CIVIL_WAR",
+    "EFFECT_ADD_COUNTRY_TO_TECH_SHARING_GROUP", "EFFECT_REMOVE_COUNTRY_FROM_TECH_SHARING_GROUP", "EFFECT_START_CIVIL_WAR", "EFFECT_TRANSFER_UNITS",
     "EFFECT_SET_STATE_NAME", "EFFECT_RESET_STATE_NAME", "EFFECT_SET_PROVINCE_NAME", "EFFECT_RESET_PROVINCE_NAME",
     # resource names and the collection resource triggers count over (Hoi4TriggerText)
     "PRODUCTION_MATERIALS_OIL", "PRODUCTION_MATERIALS_ALUMINIUM", "PRODUCTION_MATERIALS_RUBBER",

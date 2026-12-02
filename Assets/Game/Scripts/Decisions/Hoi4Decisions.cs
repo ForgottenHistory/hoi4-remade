@@ -157,6 +157,8 @@ namespace Hoi4.Decisions
             engine.SetFunction("start_mission", (ref ScriptCall call) => startMissions.Add((call.String(0), call.String(1))));
             engine.SetFunction("start_variable", (ref ScriptCall call) =>
                 Hoi4Script.StartVariable(call.String(0), call.String(1), call[2]));
+            engine.SetFunction("start_effect", (ref ScriptCall call) =>
+                Hoi4.Events.Hoi4OnActions.AddStartEffect(call.String(0), call.Function(1)));
             engine.SetFunction("start_dynamic_modifier", (ref ScriptCall call) =>
                 Hoi4Script.AddDynamicModifier(Hoi4Script.Country(call.String(0)).Id, call.String(1)));
             ScriptMethods(Hoi4Script.CountryType);

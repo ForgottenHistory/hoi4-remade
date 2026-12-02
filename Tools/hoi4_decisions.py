@@ -42,6 +42,7 @@ state_target decisions); in an untargeted one it is nil.
 """
 import argparse
 import sys
+import re
 from pathlib import Path
 
 from hoi4_convert import parse_pdx, read_text, get
@@ -268,7 +269,65 @@ def start_missions(hoi4):
                     if isinstance(value, str):
                         lit = value if hf.NUM_RE.match(value) else hf.quote(value)
                         out.append(f"start_variable({hf.quote(tag)}, {hf.quote(name)}, {lit})")
+        effects = start_effects(parse_pdx(read_text(f)))
+        if effects:
+            body = hf.effects(effects, hf.Ctx(hf.new_stats()), "  ")
+            out += [f"start_effect({hf.quote(tag)}, function(c)"] + body + ["end)"]
     return "\n".join(out) + "\n" if out else ""
+
+
+# history effects no data file carries, run by the game on the first day (start_effect): the dynamic countries a
+# history makes (Spain's reserved civil war sides), state and country flags and variables set inside scopes or ifs
+START_EFFECTS = {"create_dynamic_country", "every_owned_state", "every_state", "every_country", "for_each_scope_loop",
+                 "set_country_flag", "set_global_flag"}
+NESTED_EFFECTS = START_EFFECTS | {"set_variable"}   # a top-level set_variable is start_variable's
+
+
+# what the data files carry already (hoi4_diplomacy, the countries' start files): not run again
+HANDLED_ELSEWHERE = {"give_guarantee", "give_military_access", "diplomatic_relation", "add_opinion_modifier", "puppet",
+                     "set_autonomy", "create_faction", "add_to_faction", "set_demilitarized_zone", "recruit_character",
+                     "add_ideas", "set_technology", "set_politics", "set_popularities", "set_cosmetic_tag", "capital",
+                     "oob", "set_research_slots", "set_stability", "set_war_support", "set_convoys"}
+
+
+def _without_handled(items):
+    out = []
+    for k, op, v in items:
+        if (k or "").lower() in HANDLED_ELSEWHERE:
+            continue
+        if (k or "").lower() in ("if", "else_if", "else") and isinstance(v, list):
+            v = _without_handled(v)
+        out.append((k, op, v))
+    return out
+
+
+def start_effects(items, nested=False):
+    """The history's items for start_effect: those of START_EFFECTS, state (123 = {...}) and country (SPR = {...})
+    scopes, and if blocks keeping their limit and only such items. Dated blocks (1939.1.1 = {...}) are left out."""
+    out = []
+    for k, op, v in items:
+        kl = (k or "").lower()
+        if kl in (NESTED_EFFECTS if nested else START_EFFECTS):
+            out.append((k, op, v))
+        elif kl in ("if", "else_if", "else") and isinstance(v, list):
+            inner = start_effects([t for t in v if (t[0] or "").lower() != "limit"], nested=True)
+            out.append((k, op, [t for t in v if (t[0] or "").lower() == "limit"] + inner) if inner else None)
+        elif isinstance(v, list) and (re.fullmatch(r"\d+", k or "") or re.fullmatch(r"[A-Z][A-Z0-9]{2}", k or "")):
+            body = _without_handled(v)
+            if body:
+                out.append((k, op, body))
+    # an if with nothing left goes, and the else_if / else after it with it
+    kept, chain = [], False
+    for t in out:
+        if t is None:
+            chain = False
+            continue
+        kl = (t[0] or "").lower()
+        if kl in ("else", "else_if") and not chain:
+            continue
+        kept.append(t)
+        chain = kl in ("if", "else_if")
+    return kept
 
 
 def new_stats():

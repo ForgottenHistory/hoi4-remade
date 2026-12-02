@@ -120,38 +120,15 @@ namespace Hoi4.Diplomacy
                 Note("refused", original, rebel, $"{tag}: no states for the {ideology} civil war");
                 return 0;
             }
-            used.Add(rebel);
-            originalOf[rebel] = OriginalOf(original);
-
-            // the country itself: politics, leader, what it knows and holds
-            Hoi4Politics.CloneCountry(original, rebel, ideology, size);
+            // the country itself: what the original has, ruled by the revolt; its share of the stockpile and men
+            Give(gs, original, original, rebel, ideology, size);
             if (Hoi4Politics.Index(r.RulingParty) >= 0 && Hoi4Politics.Ruling(original) != r.RulingParty)
                 Hoi4Politics.SetRuling(original, r.RulingParty);
             Hoi4.Characters.Hoi4Characters.CivilWarLeader(original, rebel, ideology);
-            Hoi4.Research.Hoi4Research.Instance?.CloneCountry(original, rebel);
-            Hoi4.Focus.Hoi4Focus.Instance?.CloneCountry(original, rebel);
-            Hoi4.Production.Hoi4Production.Instance?.CloneCountry(original, rebel);
-            Hoi4.Doctrines.Hoi4Doctrines.CloneCountry(original, rebel);
-            foreach (string idea in Hoi4Modifiers.Ideas(original).ToList())
-            {
-                if (Hoi4.Characters.Hoi4Characters.ByToken(idea) != 0) continue; // advisors stay
-                Hoi4Modifiers.AddIdea(rebel, idea);
-                ulong expiry = Hoi4Modifiers.Expiry(original, idea);
-                if (expiry != 0) Hoi4Modifiers.SetExpiry(rebel, idea, expiry);
-            }
-            Hoi4Stability.AddStability(rebel, Hoi4Stability.StabilityParts(original).Own - Hoi4Stability.StabilityParts(rebel).Own);
-            Hoi4Stability.AddWarSupport(rebel, Hoi4Stability.WarSupportParts(original).Own - Hoi4Stability.WarSupportParts(rebel).Own);
-            Hoi4.Scripts.Hoi4Script.CloneCountry(original, rebel);
-            Hoi4.Units.Hoi4Divisions.Instance?.CloneTemplates(tag, rebelTag);
             Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(original, rebel, size);
             Hoi4.Units.Hoi4Manpower.Instance?.SplitCountry(original, rebel, size);
-
-            // its land: cores where the original has them, a capital, a colour of its own
-            foreach (int s in Hoi4Regions.States)
-                if (Hoi4.War.Hoi4Territory.IsCore(s, tag)) Hoi4.War.Hoi4Territory.AddCore(s, rebelTag);
             int capital = r.Capital != 0 && states.Contains(r.Capital) ? r.Capital : BestState(states);
             Hoi4Capitals.SetState(gs, rebelTag, capital);
-            gs.Countries.SetCountryColor(rebel, Tint(gs.Countries.GetCountryColor(original), ideology));
 
             // the divisions first, those standing on its land before the others (so they aren't sent home), then the land
             int moved = SplitDivisions(gs, original, rebel, states, armyRatio);
@@ -163,6 +140,81 @@ namespace Hoi4.Diplomacy
                  $"{rebelTag} ({Hoi4Politics.CountryName(rebel) ?? rebelTag}, {ideology}) rises against {tag}: size {size.ToDouble():0.##}, " +
                  $"{states.Count} states (capital {capital}), {moved} divisions");
             return rebel;
+        }
+
+        /// <summary>A dynamic country takes its tag: ORIGINAL as its original tag, and what COPY has (research, focuses,
+        /// doctrines, ideas but advisors, templates, flags, variables, stability, cores), ruled by IDEOLOGY.</summary>
+        static void Give(GameState gs, ushort original, ushort copy, ushort to, string ideology, FP popularity)
+        {
+            used.Add(to);
+            originalOf[to] = OriginalOf(original);
+            string tag = gs.Countries.GetCountryTag(copy), toTag = gs.Countries.GetCountryTag(to);
+            Hoi4Politics.CloneCountry(copy, to, ideology, popularity);
+            Hoi4.Research.Hoi4Research.Instance?.CloneCountry(copy, to);
+            Hoi4.Focus.Hoi4Focus.Instance?.CloneCountry(copy, to);
+            Hoi4.Production.Hoi4Production.Instance?.CloneCountry(copy, to);
+            Hoi4.Doctrines.Hoi4Doctrines.CloneCountry(copy, to);
+            foreach (string idea in Hoi4Modifiers.Ideas(copy).ToList())
+            {
+                if (Hoi4.Characters.Hoi4Characters.ByToken(idea) != 0) continue; // advisors stay
+                Hoi4Modifiers.AddIdea(to, idea);
+                ulong expiry = Hoi4Modifiers.Expiry(copy, idea);
+                if (expiry != 0) Hoi4Modifiers.SetExpiry(to, idea, expiry);
+            }
+            Hoi4Stability.AddStability(to, Hoi4Stability.StabilityParts(copy).Own - Hoi4Stability.StabilityParts(to).Own);
+            Hoi4Stability.AddWarSupport(to, Hoi4Stability.WarSupportParts(copy).Own - Hoi4Stability.WarSupportParts(to).Own);
+            Hoi4.Scripts.Hoi4Script.CloneCountry(copy, to);
+            Hoi4.Units.Hoi4Divisions.Instance?.CloneTemplates(tag, toTag);
+            Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(copy, to, FP.Zero);   // a stockpile of its own, empty
+            Hoi4.Units.Hoi4Manpower.Instance?.SplitCountry(copy, to, FP.Zero);
+            foreach (int s in Hoi4Regions.States)
+                if (Hoi4.War.Hoi4Territory.IsCore(s, tag)) Hoi4.War.Hoi4Territory.AddCore(s, toTag);
+            gs.Countries.SetCountryColor(to, Tint(gs.Countries.GetCountryColor(copy), ideology));
+        }
+
+        /// <summary>create_dynamic_country: a dynamic country with ORIGINAL as its original tag and what COPY has
+        /// (the original when 0), no land, under COPY's government until its effects change it. 0 when no tag is
+        /// free. It stays the scripts' (reserved) though it owns nothing. Part of the simulation (an effect).</summary>
+        public static ushort CreateDynamic(ushort original, ushort copy = 0)
+        {
+            var gs = State;
+            if (gs == null || original == 0 || !Hoi4Politics.IsReady) return 0;
+            if (copy == 0) copy = original;
+            ushort id = FreeTag(gs);
+            if (id == 0)
+            {
+                Note("refused", original, 0, $"{Tag(gs, original)}: no free dynamic tag");
+                return 0;
+            }
+            Give(gs, original, copy, id, Hoi4Politics.Ruling(copy), FP.Zero);
+            Note("dynamic", id, original, $"{Tag(gs, id)} made with original tag {Tag(gs, original)}" +
+                 (copy != original ? $", copied from {Tag(gs, copy)}" : ""));
+            return id;
+        }
+
+        /// <summary>A country made by create_dynamic_country or a civil war (it may own nothing).</summary>
+        public static bool IsDynamic(ushort country) => used.Contains(country);
+
+        /// <summary>transfer_units_fraction: ARMY of the divisions (those standing in land the receiver controls first,
+        /// then the newest), STOCKPILE of the equipment (each version in proportion) and ARMY of the manpower pool.
+        /// Navies and air forces: none yet. Part of the simulation (an effect).</summary>
+        public static int TransferUnits(ushort from, ushort to, FP army, FP stockpile)
+        {
+            var gs = State;
+            var divisions = Hoi4.Units.Hoi4Divisions.Instance;
+            if (gs == null || from == 0 || to == 0 || from == to || divisions == null) return 0;
+            army = FP.Clamp(army, FP.Zero, FP.One);
+            var units = gs.Units.GetCountryUnits(from);
+            units.Sort();
+            int want = (army * FP.FromInt(units.Count)).ToInt();
+            var order = units.Where(u => gs.Provinces.GetProvinceController(gs.Units.GetUnit(u).provinceID) == to)
+                             .Concat(units.Where(u => gs.Provinces.GetProvinceController(gs.Units.GetUnit(u).provinceID) != to).Reverse())
+                             .Take(want).ToList();
+            foreach (ushort u in order) divisions.Transfer(gs, u, to);
+            Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(from, to, FP.Clamp(stockpile, FP.Zero, FP.One));
+            Hoi4.Units.Hoi4Manpower.Instance?.SplitPool(from, to, army);
+            Note("units", to, from, $"{order.Count} of {units.Count} divisions, {stockpile.ToDouble():0.##} of the stockpile from {Tag(gs, from)}");
+            return order.Count;
         }
 
         static string MostPopularOpposition(ushort country)

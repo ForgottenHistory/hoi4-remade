@@ -251,6 +251,16 @@ namespace Hoi4.Events
             country.SetMethod("news_event", fire);
         }
 
+        /// <summary>Whether the event would happen for the country now (known, not a fire_only_once one that
+        /// happened, its trigger met): random_events picks among these.</summary>
+        public bool CanHappen(string id, ushort country, ushort from)
+        {
+            int index = Find(id);
+            if (index < 0) return false;
+            var e = events[index];
+            return !(e.FireOnlyOnce && firedOnce.Contains(e.Index)) && Hoi4Script.Test(e.Trigger, country, from);
+        }
+
         /// <summary>Queue an event for a country, with HOI4's delay block (days, hours and their random parts).</summary>
         public void Fire(string id, ushort country, ushort from, ScriptTable delay)
         {

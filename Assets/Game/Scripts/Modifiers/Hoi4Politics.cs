@@ -237,6 +237,29 @@ namespace Hoi4.Modifiers
             return true;
         }
 
+        /// <summary>Daily, from Hoi4Simulation: a country that holds elections and whose election day it is holds
+        /// one: HOI4's on_new_term_election runs for it (its events decide what changes: Spain's 1936 election,
+        /// lar_spain.1), and the next is a period later.</summary>
+        public static void HoldElections(int year, int month, int day)
+        {
+            List<ushort> holding = null;
+            foreach (var kv in countries)
+            {
+                var c = kv.Value;
+                if (!c.Elections || c.ElectionMonths <= 0) continue;
+                if (!NextElection(kv.Key, year, month, day, out int y, out int m, out int d) || y != year || m != month || d != day) continue;
+                c.LastYear = year; c.LastMonth = month; c.LastDay = day;
+                (holding ??= new List<ushort>()).Add(kv.Key);
+            }
+            if (holding == null) return;
+            holding.Sort();
+            foreach (ushort country in holding)
+            {
+                Core.Recording.SessionRecorder.Note("politics", "election", country, 0, 0, 0, $"{year}-{month:00}-{day:00}");
+                Hoi4.Events.Hoi4OnActions.Queue("on_new_term_election", country, country);
+            }
+        }
+
         public static void SetRuling(ushort country, string ideology)
         {
             int i = Index(ideology);
@@ -291,6 +314,17 @@ namespace Hoi4.Modifiers
             countries[to] = c;
             if (c.Share[c.Ruling] < popularity) AddPopularity(to, Ideologies[c.Ruling], popularity - c.Share[c.Ruling]);
             Core.Recording.SessionRecorder.Note("politics", "government", to, 0, 0, from, Ideologies[c.Ruling] + " (civil war)");
+        }
+
+        /// <summary>set_popularities: each ideology's share (in any unit: they are normalised to 1; one not given: 0).</summary>
+        public static void SetPopularities(ushort country, FP[] shares)
+        {
+            if (country == 0 || shares == null || shares.Length != Ideologies.Length) return;
+            FP total = FP.Zero;
+            foreach (var x in shares) total += FP.Max(FP.Zero, x);
+            if (total <= FP.Zero) return;
+            var c = Mutable(country);
+            for (int i = 0; i < shares.Length; i++) c.Share[i] = FP.Max(FP.Zero, shares[i]) / total;
         }
 
         static Country Mutable(ushort country)
