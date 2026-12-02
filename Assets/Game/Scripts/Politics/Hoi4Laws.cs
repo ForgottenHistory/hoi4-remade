@@ -11,7 +11,8 @@ namespace Hoi4.Politics
     /// ChangeLawCommand:
     /// - The law must be another of the slot's, allowed (asked once per country), visible and available
     ///   (Hoi4Choice: gates in C# first, the Lua last), and the country must have its political power cost.
-    /// - Cost: the law's cost (150 for most) x (1 + &lt;slot&gt;_cost_factor), at least 0.
+    /// - Cost: the law's cost (150 for most), times the steps between it and the current law where both have a level
+///   (conscription: limited to scraping the barrel is four, 600), x (1 + &lt;slot&gt;_cost_factor), at least 0.
     /// - Changing pays the cost, the old law's on_remove runs and the new one's on_add (Hoi4Script.SwapIdea), and
     ///   the manpower pool follows a new conscription at once (Hoi4Manpower.Refresh).
     /// No cooldown (HOI4 has none). The AI's choice is Hoi4PoliticsAI.
@@ -91,13 +92,18 @@ namespace Hoi4.Politics
             return -1;
         }
 
-        /// <summary>Political power to enact it: its cost x (1 + &lt;slot&gt;_cost_factor), at least 0.</summary>
+        /// <summary>Political power to enact it: its cost, times the level steps from the current law when both have
+        /// one (HOI4's conscription ladder), x (1 + &lt;slot&gt;_cost_factor), at least 0.</summary>
         public static double Cost(ushort country, int law)
         {
             var l = Law(law);
             if (l == null) return 0;
+            double cost = l.Cost;
+            var current = Law(Current(country, l.Slot));
+            if (l.Level > 0 && current != null && current.Level > 0 && current.Level != l.Level)
+                cost *= System.Math.Abs(l.Level - current.Level);
             double factor = Hoi4Modifiers.Sum(country, l.Slot + Hoi4Modifiers.CostFactorSuffix).ToDouble();
-            return System.Math.Max(0, System.Math.Round(l.Cost * (1 + factor), 2));
+            return System.Math.Max(0, System.Math.Round(cost * (1 + factor), 2));
         }
 
         /// <summary>Whether the country has the law at all (its allowed trigger, asked once).</summary>

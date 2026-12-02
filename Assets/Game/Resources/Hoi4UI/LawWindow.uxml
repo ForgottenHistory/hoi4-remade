@@ -1,0 +1,15 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- HOI4's law window (countrypoliticsview.gui's political_ideas_window), right of the political screen, opened
+         by a law slot. Positions in HOI4 pixels. Rows are built in code (Hoi4LawWindow).
+         Prototype: Tools/prototypes/politics/render_laws.py -->
+    <ui:VisualElement name="law-window" class="law-window" picking-mode="Position">
+        <ui:VisualElement class="spr law-plain-bg" picking-mode="Ignore" />
+        <ui:Label name="law-title" class="hoi4-label center law-title" picking-mode="Ignore" />
+        <ui:Label name="law-switch" class="hoi4-label center law-switch" picking-mode="Ignore" />
+        <ui:VisualElement class="spr law-list-bg" picking-mode="Ignore" />
+        <ui:ScrollView name="law-scroll" class="law-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden">
+            <ui:VisualElement name="law-list" class="law-list" />
+        </ui:ScrollView>
+        <ui:VisualElement name="law-close" class="spr hoi4-button law-close" picking-mode="Position" tooltip="Close" />
+    </ui:VisualElement>
+</ui:UXML>

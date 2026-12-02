@@ -31,14 +31,22 @@ namespace Hoi4.UI
             ["has_civil_war"] = ("TRIGGER_IS_IN_CIVIL_WAR", "TRIGGER_IS_NOT_IN_CIVIL_WAR"),
             ["is_ally_with"] = ("TRIGGER_IS_FRIEND", "TRIGGER_IS_NOT_FRIEND"),
         };
-        const string Yes = "§G√§! ", No = "§R×§! ", Blank = "    ";
+        // HOI4's ticks are text icons: a tooltip draws them, a label shows √ and × (Hoi4Text.Rich)
+        const string Yes = "£trigger_yes£", No = "£trigger_no£", Blank = "    ";
 
-        /// <summary>The tree's lines as markup (empty when it lists nothing), ticked for the country and its FROM.</summary>
-        public static string Render(ScriptTable tree, ushort country, ushort from = 0)
+        // Render's topTicksOnly: lines inside a group are not ticked (HOI4's idea tooltips: a law's)
+        static bool topTicksOnly;
+
+        /// <summary>The tree's lines as markup (empty when it lists nothing), ticked for the country and its FROM.
+        /// TOPTICKSONLY: only the top lines are ticked, the ones in a group just indented, as HOI4's idea tooltips
+        /// (laws) show them; its decision and focus tooltips tick every line.</summary>
+        public static string Render(ScriptTable tree, ushort country, ushort from = 0, bool topTicksOnly = false)
         {
             if (!tree.IsValid) return "";
             var lines = new List<string>();
-            Children(tree, 2, country, from, 0, lines, true, false, false);
+            Hoi4TriggerText.topTicksOnly = topTicksOnly;
+            try { Children(tree, 2, country, from, 0, lines, true, false, false); }
+            finally { Hoi4TriggerText.topTicksOnly = false; }
             return string.Join("\n", lines);
         }
 
@@ -70,6 +78,7 @@ namespace Hoi4.UI
 
         static bool Node(ScriptTable n, ushort country, ushort from, int depth, List<string> lines, bool ticked, bool negated)
         {
+            if (topTicksOnly && depth > 0) ticked = false;
             string pad = new string(' ', depth * IndentWidth);
             string kind = n[1].String;
             if (kind == "all" || kind == "any" || kind == "none")
@@ -153,7 +162,7 @@ namespace Hoi4.UI
             return from != 0 ? Hoi4Script.Test(f, country, from) : Hoi4Script.Test(f, country);
         }
 
-        static string Tick(bool ticked, bool held) => ticked ? (held ? Yes : No) : Blank;
+        static string Tick(bool ticked, bool held) => ticked ? (held ? Yes : No) : topTicksOnly ? "" : Blank;
 
         static string ScopeName(ScriptTable n, ushort country, ushort from)
         {
@@ -347,9 +356,17 @@ namespace Hoi4.UI
                 case "has_stability":
                 case "has_war_support":
                 {
+                    // HOI4: "More than 50% War Support"
                     string what = Get(t == "has_stability" ? "STABILITY_TRIGGER" : "WAR_SUPPORT_TRIGGER");
-                    return what + ": " + Get((more ^ negated) ? "TRIGGER_MORE_THAN" : "TRIGGER_LESS_THAN") + " "
-                           + Hoi4Text.Yellow((v.Number() * 100).ToString("0", CultureInfo.InvariantCulture) + "%");
+                    return Get((more ^ negated) ? "TRIGGER_MORE_THAN" : "TRIGGER_LESS_THAN") + " "
+                           + Hoi4Text.Yellow((v.Number() * 100).ToString("0", CultureInfo.InvariantCulture) + "%") + " " + what;
+                }
+                case "surrender_progress":
+                {
+                    // HOI4: "More than 0% surrender progress"
+                    string key = (more ^ negated) ? "TRIGGER_MORE_THAN_X_SURRENDER_PROGRESS" : "TRIGGER_LESS_THAN_X_SURRENDER_PROGRESS";
+                    if (Has(key)) return Hoi4Text.Format(Get(key), ("PERCENTAGE", v.Number()));
+                    break;
                 }
                 case "date":
                     return Hoi4Text.Format(Get((less ^ negated) ? "TRIGGER_DATE_BEFORE" : "TRIGGER_DATE_AFTER"), ("DATE", v.String ?? ""));
@@ -378,6 +395,12 @@ namespace Hoi4.UI
             // by name: TRIGGER_X_MORE_THAN / _LESS_THAN for a comparison, else TRIGGER_X or its negative form
             string T = t.ToUpperInvariant();
             var fields = Fields(v);
+            if (t == "has_opinion_modifier")   // TRIGGER_HAS_OPINION_MODIFIER: "Has $OPINION|H$", the modifier's name
+            {
+                string m = v.Kind == ScriptValueKind.Table ? v.Table["modifier"].String : v.String;
+                string shown = m == null ? "" : Hoi4Text.Tooltip(m, scopeCountry) ?? Humanize(m);
+                fields = new List<(string, object)>(fields) { ("OPINION", shown) }.ToArray();
+            }
             if (more || less)
             {
                 string key = $"TRIGGER_{T}_{((more ^ negated) ? "MORE_THAN" : "LESS_THAN")}";

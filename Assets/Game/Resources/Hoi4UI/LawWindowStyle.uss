@@ -1,0 +1,48 @@
+/* HOI4's law window (countrypoliticsview.gui's political_ideas_window, 500 x 590), right of the political screen.
+   Positions are HOI4's, in HOI4 pixels. Sprites from gfx/interface/politics/ (converter: POLITICS_SPRITES).
+   Prototype: Tools/prototypes/politics/render_laws.py */
+
+.law-window { position: absolute; left: 550px; top: 80px; width: 500px; height: 590px; display: none; }
+.law-plain-bg {
+    --sprite: "gfx/interface/politics/plain_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.law-title { left: 0; top: 3px; width: 500px; height: 24px; font-size: 19px; -unity-font-style: bold; }
+.law-switch { left: 0; top: 25px; width: 500px; height: 20px; font-size: 15px; -unity-font-style: bold; }
+.law-close { --sprite: "gfx/interface/politics/close.png"; left: 450px; top: 5px; width: 32px; height: 33px; }
+
+/* the grid (0, 42): GFX_tiled_window2_1b_border, its margin 4 above and 12 below, the box at (10, 10) */
+.law-list-bg {
+    --sprite: "gfx/interface/politics/laws_bg.png"; left: 0; top: 42px; right: 0; bottom: 4px;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+/* seven laws (the most a slot has) fit without scrolling, as in HOI4 */
+.law-scroll { position: absolute; left: 0; top: 46px; right: 4px; bottom: 12px; }
+.law-list { padding-left: 10px; padding-top: 10px; }
+
+/* political_selectable_idea_entry_list: 462 x 74, GFX_idea_entry_bg_3 at (3, 0), frame 1 the current law */
+.law-row { position: relative; width: 466px; height: 74px; flex-shrink: 0; }
+.law-row-bg { --sprite: "gfx/interface/politics/law_entry_0.png"; left: 3px; top: 0; width: 462px; height: 75px; }
+.law-row.current .law-row-bg { --sprite: "gfx/interface/politics/law_entry_1.png"; }
+.law-row.pickable:hover .law-row-bg { -unity-background-image-tint-color: rgb(255, 240, 205); }
+.law-row.pickable:hover .law-icon { -unity-background-image-tint-color: rgb(255, 245, 225); }
+.law-row:active .law-row-bg { -unity-background-image-tint-color: rgb(205, 200, 190); }
+/* the picture centred at (42, 38): its size is set in code */
+.law-icon { position: absolute; -unity-background-image-tint-color: rgb(235, 235, 235); }
+/* traits_container (84, 0): the name centred in the row's height */
+.law-name { left: 84px; top: 0; width: 175px; height: 74px; font-size: 16px; -unity-font-style: bold; white-space: normal; }
+
+/* cost centred in (200, 142 wide), stats centred in (300, 142 wide), both on the line at y 32 */
+.law-cost, .law-stats {
+    position: absolute; top: 30px; height: 22px; width: 142px;
+    flex-direction: row; justify-content: center; align-items: center;
+}
+.law-cost { left: 200px; }
+.law-stats { left: 300px; }
+.law-stat { flex-direction: row; align-items: center; margin-left: 6px; margin-right: 6px; }
+.law-value { position: relative; font-size: 15px; -unity-font-style: bold; padding: 0; margin: 0; color: var(--hoi4-text); }
+.law-value.short { color: rgb(209, 81, 66); }
+.law-glyph { position: relative; flex-shrink: 0; margin-right: 3px; }
+.law-glyph-no { --sprite: "gfx/interface/politics/trigger_no.png"; width: 18px; height: 18px; margin-right: 1px; }
+.law-glyph-pp { --sprite: "gfx/interface/politics/pol_power.png"; width: 18px; height: 19px; }
+.law-glyph-stat { width: 20px; height: 20px; margin-right: 6px; }

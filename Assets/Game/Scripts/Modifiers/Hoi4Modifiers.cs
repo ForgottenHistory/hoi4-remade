@@ -31,7 +31,11 @@ namespace Hoi4.Modifiers
         public readonly string Id, Slot;
         public readonly double Cost;
         public readonly int Order;
-        public LawInfo(string id, string slot, double cost, int order) { Id = id; Slot = slot; Cost = cost; Order = order; }
+        /// <summary>Its step on the slot's ladder (conscription: disarmed_nation 7 ... scraping_the_barrel 1), 0 when
+        /// it has none: moving between laws with steps costs Cost a step.</summary>
+        public readonly int Level;
+        public LawInfo(string id, string slot, double cost, int order, int level)
+        { Id = id; Slot = slot; Cost = cost; Order = order; Level = level; }
     }
 
     public static class Hoi4Modifiers
@@ -176,7 +180,8 @@ namespace Hoi4.Modifiers
                     ideaShown.Add(((string)p.Value["category"], (string)p.Value["name"] ?? p.Name, (string)p.Value["picture"]));
                     if (p.Value["law"] != null && (bool)p.Value["law"])
                         laws.Add(new LawInfo(p.Name, (string)p.Value["category"], p.Value["cost"] != null ? (double)p.Value["cost"] : 150,
-                                             p.Value["order"] != null ? (int)p.Value["order"] : 0));
+                                             p.Value["order"] != null ? (int)p.Value["order"] : 0,
+                                             p.Value["level"] != null ? (int)p.Value["level"] : 0));
                 }
 
             path = DataFileResolver.Resolve(EconomyFile);

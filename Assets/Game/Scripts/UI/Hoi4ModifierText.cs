@@ -30,13 +30,14 @@ namespace Hoi4.UI
             return name + ": " + Hoi4Text.Format("$V|" + format + "$", ("V", value));
         }
 
-        /// <summary>Several modifiers, joined with the separator (", " inside a sentence, "\n" for a list).</summary>
-        public static string Lines(IEnumerable<(string key, double value)> modifiers, string separator)
+        /// <summary>Several modifiers, joined with the separator (", " inside a sentence, "\n" for a list). A zero is
+        /// left out, unless ZEROS (a law's tooltip lists the ones its file sets to 0).</summary>
+        public static string Lines(IEnumerable<(string key, double value)> modifiers, string separator, bool zeros = false)
         {
             var parts = new List<string>();
             if (modifiers != null)
                 foreach (var (key, value) in modifiers)
-                    if (System.Math.Abs(value) > 1e-9) parts.Add(Line(key, value));   // HOI4 doesn't list a zero
+                    if (zeros || System.Math.Abs(value) > 1e-9) parts.Add(Line(key, value));
             return string.Join(separator, parts);
         }
 

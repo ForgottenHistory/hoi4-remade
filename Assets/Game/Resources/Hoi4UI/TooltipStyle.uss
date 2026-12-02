@@ -1,6 +1,13 @@
-/* The tooltip box every HOI4 screen shares (Utils.TooltipLayer's label): dark, a thin brass border, rich text. */
+/* The tooltip box every HOI4 screen shares (Utils.TooltipLayer's box), as HOI4 draws it: its box (tiles_dialog, set
+   by Hoi4Tooltips from the data directory), white text in the UI font (Oswald) that wraps at 334 px (measured on a
+   HOI4 screenshot), 10 px from the box's sides.
+   The colour and border here are the fallback when the box picture is missing.
+   Prototype: Tools/prototypes/politics/render_law_tooltip.py */
 .hoi4-tooltip {
-    max-width: 380px; padding: 6px 9px; margin: 0;
-    background-color: rgba(16, 16, 14, 0.95); border-width: 1px; border-color: rgb(110, 100, 80);
-    color: rgb(242, 240, 230); font-size: 14px; white-space: normal;
+    max-width: 354px; padding: 8px 10px; margin: 0;
+    background-color: rgba(14, 14, 14, 0.97); border-width: 0;
+    color: rgb(255, 255, 255); font-size: 15px; white-space: normal;
 }
+/* a run of text: no margins but negative ones above and below, which close Oswald's lines up towards HOI4's (16 px
+   apart in a 16 px font) */
+.hoi4-tooltip .archon-tooltip-text { margin: -2px 0; padding: 0; }

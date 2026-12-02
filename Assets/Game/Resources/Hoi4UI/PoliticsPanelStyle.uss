@@ -99,8 +99,8 @@
 /* ideas_grid (17, 46), slots 80 wide; an entry's picture is 63 x 63 (an empty advisor's card 63 x 66) */
 .pol-slot { position: absolute; top: 46px; width: 63px; height: 66px; }
 .pol-slot-picture { position: absolute; left: 0; top: 0; }
-/* a law: can be clicked once laws can be changed; for now it only lights up */
-.pol-slot.filled:hover .pol-slot-picture { -unity-background-image-tint-color: rgb(255, 245, 215); }
+/* a law's slot opens the law window: it lights up under the mouse */
+.pol-slot.law:hover .pol-slot-picture { -unity-background-image-tint-color: rgb(255, 245, 215); }
 .pol-slot-picture { -unity-background-image-tint-color: rgb(232, 232, 232); }
 /* a character slot's badge, centred on (43, 46) */
 .pol-slot-badge { position: absolute; left: 29px; top: 32px; width: 28px; height: 28px; }

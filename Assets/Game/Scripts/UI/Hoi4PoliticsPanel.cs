@@ -22,7 +22,8 @@ namespace Hoi4.UI
     ///   values read from its variables when shown), rules, the description and when a timed idea runs out.
     /// - Faction, ruling ideology, elections, the popularity pie and the parties (Hoi4Politics).
     /// - Ideas: a category per row (Hoi4IdeaCategories) with its slots: a law's slot shows the country's law, an
-    ///   empty one its picture, an advisor's its badge. Changing laws, advisors and organisations are not in yet.
+    ///   empty one its picture, an advisor's its badge. A law's slot opens the law window (Hoi4LawWindow) to change
+    ///   it. Advisors and organisations are not in yet.
     /// Selecting divisions closes it, as it does the other screens on the left.
     /// Values refresh four times a real second (a presentation throttle, not game time).
     /// </summary>
@@ -43,6 +44,7 @@ namespace Hoi4.UI
         public static bool IsOpen => Instance != null && Instance.open;
 
         UIDocument document;
+        Hoi4LawWindow laws;
         VisualElement goalIcon, goalGlow, goalGlowB, goalCancel;
         int goalIconFocus = -2, goalGlowFrame = -1;
         VisualElement panel, viewBg, createFaction, leader, spirits, ideologyIcon, pie, parties, categories, goalBar;
@@ -75,7 +77,9 @@ namespace Hoi4.UI
             var tree = Resources.Load<VisualTreeAsset>("Hoi4UI/PoliticsPanel");
             var theme = Resources.Load<StyleSheet>("Hoi4UI/Hoi4Theme");
             var style = Resources.Load<StyleSheet>("Hoi4UI/PoliticsPanelStyle");
-            if (tree == null || theme == null || style == null)
+            var lawTree = Resources.Load<VisualTreeAsset>("Hoi4UI/LawWindow");
+            var lawStyle = Resources.Load<StyleSheet>("Hoi4UI/LawWindowStyle");
+            if (tree == null || theme == null || style == null || lawTree == null || lawStyle == null)
             {
                 ArchonLogger.LogWarning("Hoi4PoliticsPanel: Resources/Hoi4UI/PoliticsPanel.uxml or the stylesheets are missing, panel disabled", "game_ui");
                 yield break;
@@ -98,11 +102,13 @@ namespace Hoi4.UI
             root.pickingMode = PickingMode.Ignore;
             root.styleSheets.Add(theme);
             root.styleSheets.Add(style);
+            root.styleSheets.Add(lawStyle);
             Hoi4Sprites.ApplyFont(root);
 
             panel = tree.Instantiate().Q("politics-panel");
             Hoi4Sprites.Bind(panel);
             root.Add(panel);
+            laws = new Hoi4LawWindow(root, lawTree);
             viewBg = panel.Q("pol-view-bg");
             createFaction = panel.Q("pol-create-faction");
             leader = panel.Q("pol-leader");
@@ -143,6 +149,7 @@ namespace Hoi4.UI
         {
             if (Instance == this) Instance = null;
             Hoi4ScrollCapture.Remove(this);
+            if (laws != null) Hoi4ScrollCapture.Remove(laws);
         }
 
         static ushort Player
@@ -183,6 +190,7 @@ namespace Hoi4.UI
         {
             open = false;
             if (panel != null) panel.style.display = DisplayStyle.None;
+            laws?.Close();
         }
 
         // ---- update -----------------------------------------------------------------------------------
@@ -195,8 +203,13 @@ namespace Hoi4.UI
                 if (open) Close();
                 return;
             }
-            if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
+            if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
+            {
+                if (laws.IsOpen) laws.Close(); // the law window first, like HOI4
+                else Close();
+            }
             Hoi4ScrollCapture.Report(this, open ? panel : null);
+            Hoi4ScrollCapture.Report(laws, open && laws.IsOpen ? laws.Element : null);
             if (open) AnimateGoalGlow();
             if (!open || Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshSeconds;
@@ -272,6 +285,7 @@ namespace Hoi4.UI
             if (redraw) pie.MarkDirtyRepaint();
 
             RefreshSlots(country);
+            laws.Refresh();
         }
 
         void RefreshFocus(ushort country)
@@ -377,7 +391,7 @@ namespace Hoi4.UI
                 string grants = Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(name), "\n");
                 if (grants.Length > 0) sb.Append('\n').Append(grants);
                 foreach (var (rule, yes) in Hoi4Modifiers.IdeaRules(name))
-                    sb.Append('\n').Append(yes ? "§G√§! " : "§R×§! ").Append(rule);
+                    sb.Append('\n').Append(yes ? "£trigger_yes£" : "£trigger_no£").Append(rule);
                 desc = Hoi4Modifiers.IdeaDesc(name);
             }
             // SEPARATION_LINE ends with its own line break
@@ -530,6 +544,12 @@ namespace Hoi4.UI
                     e.EnableInClassList("filled", idea != null);
                     e.style.left = 17 + i * 80;
                     if (idea != null) e.tooltip = Hoi4Modifiers.IdeaName(idea);
+                    if (!slot.Character && Hoi4.Politics.Hoi4Laws.LawsOf(slot.Slot).Count > 0)
+                    {
+                        string lawSlot = slot.Slot;
+                        e.AddToClassList("law");
+                        e.RegisterCallback<ClickEvent>(_ => laws.Toggle(country, lawSlot));
+                    }
                     var picture = new VisualElement { pickingMode = PickingMode.Ignore };
                     picture.AddToClassList("pol-slot-picture");
                     string file = idea != null ? Hoi4Modifiers.IdeaPicture(idea) : null;

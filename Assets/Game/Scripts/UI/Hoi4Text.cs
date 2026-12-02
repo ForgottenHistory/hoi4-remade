@@ -33,8 +33,17 @@ namespace Hoi4.UI
             ['L'] = "#C39BD3", ['b'] = "#202020",
             ['D'] = "#C8B48C",   // not HOI4's: the tan its tooltips write descriptions in (a national spirit's)
         };
+        // HOI4's own colour codes (interface/core.gfx textcolors): the tooltips, drawn in HOI4's bitmap font
+        static readonly Dictionary<char, string> TooltipColours = new Dictionary<char, string>
+        {
+            ['Y'] = "#FFBD00", ['H'] = "#FFBD00", ['G'] = "#009F03", ['R'] = "#FF3232", ['O'] = "#FF7019",
+            ['B'] = "#0000FF", ['g'] = "#B0B0B0", ['W'] = "#FFFFFF", ['T'] = "#FFFFFF", ['C'] = "#23CEFF",
+            ['L'] = "#C3B091", ['b'] = "#000000",
+            ['D'] = "#C8B48C",
+        };
         static readonly Regex Field = new Regex(@"\$([A-Za-z_]+)(?:\|([^$]*))?\$", RegexOptions.Compiled);
-        static readonly Regex Icon = new Regex(@"£[A-Za-z0-9_]+£?", RegexOptions.Compiled);
+        // £name£, or £name ended by a space (which the icon takes: "Cost (£pol_power ): 150")
+        static readonly Regex Icon = new Regex(@"£([A-Za-z0-9_]+)(?:£| ?)", RegexOptions.Compiled);
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { texts = null; tooltips = null; }
@@ -119,11 +128,24 @@ namespace Hoi4.UI
         }
 
         /// <summary>HOI4 markup as UI Toolkit rich text: colour codes to colour tags (open ones closed at the end),
-        /// \n to a line break, text icons left out.</summary>
-        public static string Rich(string s)
+        /// \n to a line break. Text icons are left out, but for the ticks (£trigger_yes£, £trigger_no£), drawn as
+        /// √ and × (a label can't show pictures).</summary>
+        public static string Rich(string s) => Rich(s, false);
+
+        /// <summary>Rich text for a tooltip (Hoi4Tooltips): HOI4's own colour codes, and text icons as the tooltip
+        /// layer's inline icons (Utils.Tooltips.IconMark), drawn from gfx/texticons.</summary>
+        public static string TooltipRich(string s) => Rich(s, true);
+
+        static string Rich(string s, bool tooltip)
         {
             if (string.IsNullOrEmpty(s)) return s;
-            s = Icon.Replace(s.Replace("\\n", "\n"), "");
+            s = Icon.Replace(s.Replace("\\n", "\n"), m =>
+            {
+                string name = m.Groups[1].Value;
+                if (tooltip) return global::Utils.Tooltips.IconMark(name);
+                return name == "trigger_yes" ? "§G√§! " : name == "trigger_no" ? "§R×§! " : "";
+            });
+            var colours = tooltip ? TooltipColours : Colours;
             var sb = new StringBuilder(s.Length + 32);
             int open = 0;
             for (int i = 0; i < s.Length; i++)
@@ -133,7 +155,7 @@ namespace Hoi4.UI
                 {
                     char code = s[++i];
                     if (code == '!') { if (open > 0) { sb.Append("</color>"); open--; } }
-                    else if (Colours.TryGetValue(code, out string hex)) { sb.Append("<color=").Append(hex).Append('>'); open++; }
+                    else if (colours.TryGetValue(code, out string hex)) { sb.Append("<color=").Append(hex).Append('>'); open++; }
                     continue;
                 }
                 if (ch == '<') { sb.Append("<noparse><</noparse>"); continue; }

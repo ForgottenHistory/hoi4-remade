@@ -7,8 +7,10 @@ namespace Hoi4.UI
 {
     /// <summary>
     /// GAME: sets up the engine's tooltips (Utils.Tooltips, Utils.TooltipLayer) for every HOI4 screen: one layer
-    /// over all of them, the shared look (Resources/Hoi4UI/TooltipStyle.uss, the HOI4 font), HOI4's colour markup
-    /// (§R...§!) turned into rich text, and the supply map mode's province tooltip over the map.
+    /// over all of them, HOI4's look (Resources/Hoi4UI/TooltipStyle.uss in the UI font, Oswald; HOI4's box,
+    /// tiles_dialog, 9-sliced), HOI4's markup (§R...§!
+    /// colours in HOI4's own codes, £icon£ text icons from gfx/texticons: Hoi4Text.TooltipRich), and the supply map
+    /// mode's province tooltip over the map. Prototype: Tools/prototypes/politics/render_law_tooltip.py
     ///
     /// Screens give an element a tooltip with a plain <c>tooltip</c> string (UXML or code), or with
     /// <c>Tooltips.Set(element, () => text)</c> for text worked out on hover (<c>live: true</c> for figures that change
@@ -17,6 +19,8 @@ namespace Hoi4.UI
     public sealed class Hoi4Tooltips : MonoBehaviour
     {
         const int Sorting = 500;   // over every screen and dialog, under the loading screen
+        const string BoxFile = "gfx/interface/tooltip/box.png";
+        const int BoxSlice = 8;    // tiles_dialog: a 4 px shadow and the rim
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
@@ -29,7 +33,9 @@ namespace Hoi4.UI
 
         IEnumerator Start()
         {
-            Tooltips.Format = s => s.IndexOf('§') >= 0 ? Hoi4Text.Rich(s) : s;
+            // text already made rich (no § or £ left) is shown as is
+            Tooltips.Format = s => s.IndexOf('§') >= 0 || s.IndexOf('£') >= 0 ? Hoi4Text.TooltipRich(s) : s;
+            Tooltips.Icon = name => Hoi4UiAssets.Texture($"gfx/texticons/{name}.png", optional: true);
             Tooltips.WorldText = MapText;
 
             PanelSettings settings = null;
@@ -43,6 +49,14 @@ namespace Hoi4.UI
             if (style == null) ArchonLogger.LogWarning("Hoi4Tooltips: TooltipStyle.uss is missing, plain tooltips", "game_ui");
             var layer = TooltipLayer.Create(settings, Sorting, style, "hoi4-tooltip");
             Hoi4Sprites.ApplyFont(layer.Root);
+            var box = Hoi4UiAssets.Texture(BoxFile, optional: true);
+            if (box != null)
+            {
+                layer.Box.style.backgroundImage = new StyleBackground(box);
+                layer.Box.style.unitySliceLeft = layer.Box.style.unitySliceRight = BoxSlice;
+                layer.Box.style.unitySliceTop = layer.Box.style.unitySliceBottom = BoxSlice;
+                layer.Box.style.backgroundColor = Color.clear;
+            }
         }
 
         /// <summary>Over the map: the supply map mode's province tooltip (supply, hubs, weather), as HOI4 shows it.
