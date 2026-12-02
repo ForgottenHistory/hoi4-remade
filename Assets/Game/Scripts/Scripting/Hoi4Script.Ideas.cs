@@ -10,15 +10,47 @@ namespace Hoi4.Scripts
     public static partial class Hoi4Script
     {
         const string IdeaScriptsFile = "common/ideas.lua";
+        const string AdvisorScriptsFile = "common/advisors.lua";
+        // what choosing a law (ideas.lua) or hiring an advisor (advisors.lua, by idea token) needs
+        static readonly Dictionary<string, Hoi4Choice> lawChoices = new Dictionary<string, Hoi4Choice>();
+        static readonly Dictionary<string, Hoi4Choice> advisorChoices = new Dictionary<string, Hoi4Choice>();
         // the ideas' on_add and on_remove effects (common/ideas.lua), by idea
         static readonly Dictionary<string, ScriptFunctionRef> ideaOnAdd = new Dictionary<string, ScriptFunctionRef>();
         static readonly Dictionary<string, ScriptFunctionRef> ideaOnRemove = new Dictionary<string, ScriptFunctionRef>();
 
-        /// <summary>common/ideas.lua: idea_scripts(name, { on_add = function(c) ..., on_remove = ... }).</summary>
+        /// <summary>What choosing the law needs (Hoi4Laws); Hoi4Choice.Open when it has nothing.</summary>
+        public static Hoi4Choice LawChoice(string law) =>
+            law != null && lawChoices.TryGetValue(law, out var c) ? c : Hoi4Choice.Open;
+
+        /// <summary>What hiring the advisor (their idea token) needs (Hoi4Advisors); Hoi4Choice.Open when nothing.</summary>
+        public static Hoi4Choice AdvisorChoice(string token) =>
+            token != null && advisorChoices.TryGetValue(token, out var c) ? c : Hoi4Choice.Open;
+
+        /// <summary>A country's law changes (ChangeLawCommand): the old law's on_remove runs, then the new one's on_add.</summary>
+        public static void SwapIdea(ushort country, string old, string idea)
+        {
+            if (old != null) TakeIdea(country, old);
+            GiveIdea(country, idea, 0);
+        }
+
+        /// <summary>common/ideas.lua: idea_scripts(name, { on_add = function(c) ..., on_remove = ..., a law's
+        /// choice (Hoi4Choice) }); common/advisors.lua: advisor(token, { an advisor's choice }).</summary>
         static void LoadIdeaScripts()
         {
             ideaOnAdd.Clear();
             ideaOnRemove.Clear();
+            lawChoices.Clear();
+            advisorChoices.Clear();
+            Engine.SetFunction("advisor", (ref ScriptCall call) =>
+            {
+                string token = call.String(0);
+                var t = call.Table(1);
+                if (token != null && t.IsValid) advisorChoices[token] = Hoi4Choice.Read(t);
+            });
+            string advisors = DataFileResolver.Resolve(AdvisorScriptsFile);
+            if (!File.Exists(advisors))
+                ArchonLogger.LogWarning($"Hoi4Script: no {AdvisorScriptsFile} (run Tools/hoi4_convert.py); every advisor can be hired", Channel);
+            else if (!Engine.RunFile(advisors)) ArchonLogger.LogError($"Hoi4Script: {AdvisorScriptsFile} failed: {Engine.LastError}", Channel);
             string path = DataFileResolver.Resolve(IdeaScriptsFile);
             if (!File.Exists(path))
             {
@@ -34,6 +66,7 @@ namespace Hoi4.Scripts
                 var remove = t.Function("on_remove");
                 if (add.IsValid) ideaOnAdd[idea] = add;
                 if (remove.IsValid) ideaOnRemove[idea] = remove;
+                lawChoices[idea] = Hoi4Choice.Read(t);   // a law's (only laws are asked)
             });
             if (!Engine.RunFile(path)) ArchonLogger.LogError($"Hoi4Script: {IdeaScriptsFile} failed: {Engine.LastError}", Channel);
         }

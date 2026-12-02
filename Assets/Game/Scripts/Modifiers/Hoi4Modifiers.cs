@@ -24,6 +24,16 @@ namespace Hoi4.Modifiers
     /// - Ideas come and go in play through AddIdea / RemoveIdea (focus rewards).
     /// Changed fires with the country when its modifiers change (a tech, an idea, its stability, a landmark).
     /// </summary>
+    /// <summary>A law: its idea, slot (mobilization_laws), political power cost and place in HOI4's files (the
+    /// slot's list order).</summary>
+    public sealed class LawInfo
+    {
+        public readonly string Id, Slot;
+        public readonly double Cost;
+        public readonly int Order;
+        public LawInfo(string id, string slot, double cost, int order) { Id = id; Slot = slot; Cost = cost; Order = order; }
+    }
+
     public static class Hoi4Modifiers
     {
         const string IdeasFile = "common/hoi4_ideas.json5";
@@ -43,9 +53,12 @@ namespace Hoi4.Modifiers
         public const string LineChange = "line_change_production_efficiency_factor";         // retention bonus
         public const string PoliticalPowerGain = "political_power_gain";                      // + a day (Hoi4PoliticalPower)
         public const string PoliticalPowerFactor = "political_power_factor";                  // x (1 + value) of the day's gain
+        public const string Conscription = "conscription";                                    // + share of the population recruitable (Hoi4Manpower)
+        public const string ConscriptionFactor = "conscription_factor";                       // x (1 + value) of it
+        public const string CostFactorSuffix = "_cost_factor";                                // <slot>_cost_factor: a law's or an advisor's cost
         static readonly string[] Keys = { ConsumerGoods, ConsumerGoodsFactor, ConstructionSpeed, ResearchSpeed,
                                           FactoryOutput, MaxEfficiency, StartEfficiency, EfficiencyGain, StabilityFactor,
-                                          LineChange, PoliticalPowerGain, PoliticalPowerFactor,
+                                          LineChange, PoliticalPowerGain, PoliticalPowerFactor, Conscription, ConscriptionFactor,
                                           Hoi4CommandPower.Gain, Hoi4CommandPower.GainMult, Hoi4CommandPower.Cap, Hoi4CommandPower.CapMult,
                                           // daily experience and its factors (Hoi4Experience)
                                           "experience_gain_army", "experience_gain_navy", "experience_gain_air",
@@ -73,6 +86,8 @@ namespace Hoi4.Modifiers
         static readonly List<(string name, bool yes)[]> ideaRules = new List<(string, bool)[]>();
         // when a timed idea runs out (add_timed_idea): the tick, by country and idea index
         static readonly Dictionary<(ushort country, int idea), ulong> expiry = new Dictionary<(ushort, int), ulong>();
+        // the laws: their slot, political power cost and list order
+        static readonly List<LawInfo> laws = new List<LawInfo>();
         static readonly Dictionary<ushort, List<int>> countryIdeas = new Dictionary<ushort, List<int>>();
         static readonly Dictionary<ushort, int> version = new Dictionary<ushort, int>();
         static readonly Dictionary<(ushort country, ushort id), (int version, FP value)> products =
@@ -96,6 +111,7 @@ namespace Hoi4.Modifiers
             ideaRules.Clear();
             expiry.Clear();
             ideaShown.Clear();
+            laws.Clear();
             countryIdeas.Clear();
             version.Clear();
             products.Clear();
@@ -121,6 +137,8 @@ namespace Hoi4.Modifiers
             var used = new SortedSet<string>(System.StringComparer.Ordinal);
             foreach (string k in Keys) used.Add(k);
             foreach (string k in Hoi4.Doctrines.Hoi4Doctrines.ModifierKeys()) used.Add(k); // cost and mastery gain factors
+            foreach (var c in Hoi4IdeaCategories.Categories)                 // a law's or advisor's cost (Hoi4Laws, Hoi4Advisors)
+                foreach (var slot in c.Slots) used.Add(slot.Slot + CostFactorSuffix);
             void See(string k) { if (IsBuildingSpeed(k)) used.Add(k); }
             foreach (string k in technologyKeys) See(k);
             if (ideas != null)
@@ -156,6 +174,9 @@ namespace Hoi4.Modifiers
                     ideaNames.Add(p.Name);
                     ideaModifiers.Add(mods);
                     ideaShown.Add(((string)p.Value["category"], (string)p.Value["name"] ?? p.Name, (string)p.Value["picture"]));
+                    if (p.Value["law"] != null && (bool)p.Value["law"])
+                        laws.Add(new LawInfo(p.Name, (string)p.Value["category"], p.Value["cost"] != null ? (double)p.Value["cost"] : 150,
+                                             p.Value["order"] != null ? (int)p.Value["order"] : 0));
                 }
 
             path = DataFileResolver.Resolve(EconomyFile);
@@ -194,6 +215,9 @@ namespace Hoi4.Modifiers
         }
 
         /// <summary>An idea's category (its slot: "mobilization_laws", "country" for a national spirit; null: unknown).</summary>
+        /// <summary>Every law (an idea of a law slot), in the ideas file's order.</summary>
+        public static IReadOnlyList<LawInfo> Laws => laws;
+
         public static string IdeaCategory(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaShown[i].category : null;
 
         /// <summary>An idea's modifiers by key (HOI4's "which grants"), in its file's order; empty for an unknown one.</summary>

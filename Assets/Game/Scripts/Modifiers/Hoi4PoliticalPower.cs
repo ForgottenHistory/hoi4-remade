@@ -9,7 +9,7 @@ namespace Hoi4.Modifiers
     ///   keys summed over the country's ideas and technologies (Hoi4Modifiers).
     /// - Kept between POLITICAL_POWER_LOWER_CAP -500 and POLITICAL_POWER_UPPER_CAP 2000 (NDefines.NCountry).
     /// - Every country starts at 0 (the history files' own add_political_power is not read).
-    /// - Nothing spends it yet (laws, advisors, decisions): focus rewards add to it.
+    /// - Spent on decisions (Hoi4Decisions), laws (Hoi4Laws) and advisors (Hoi4Advisors); focus rewards add to it.
     /// Part of the simulation: Add and SimulateDay are called from the daily tick and from commands only.
     /// </summary>
     public static class Hoi4PoliticalPower

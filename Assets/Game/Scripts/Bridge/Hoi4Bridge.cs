@@ -107,7 +107,9 @@ namespace Hoi4.Bridge
                     new Hoi4.Doctrines.BuyDoctrineCommand { CountryId = c, Doctrine = w[0], TrackIndex = track }, out _);
                 r.Reply(ok ? $"{Tag(c)} bought {w[0]} for {cost} {kind} experience" : "refused");
             });
-            DebugBridge.Register("research", "[@TAG] [SLOT TECH|-]: the slots (tech, progress / cost, daily rate, sharing bonus, finish day), or put a tech in a slot through the command", r =>
+            DebugBridge.Register("law", "[@TAG] [LAW]: the law slots (current law, each law: cost, why not), or enact a law through the command", Law);
+            DebugBridge.Register("advisor", "[@TAG] [hire|fire KEY SLOT]: the advisor slots (hired, candidates: cost, why not), or hire / fire through the command", Advisor);
+            DebugBridge.Register("research","[@TAG] [SLOT TECH|-]: the slots (tech, progress / cost, daily rate, sharing bonus, finish day), or put a tech in a slot through the command", r =>
             {
                 ushort c = Who(r, out string[] w);
                 var research = Hoi4.Research.Hoi4Research.Instance;
@@ -271,6 +273,82 @@ namespace Hoi4.Bridge
             bool ok = gs.TryExecuteCommand(new TakeDecisionCommand { CountryId = c, Decision = index, Target = target }, out string message);
             if (ok) r.Reply($"{w[0]} taken by {Tag(c)}");
             else r.Fail($"{w[0]} not taken: {message}");
+        }
+
+        static void Law(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out string[] w);
+            if (!Hoi4.Politics.Hoi4Laws.IsReady) { r.Fail("laws are not up"); return; }
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            var sb = new StringBuilder();
+            if (w.Length > 0)
+            {
+                int law = Hoi4.Politics.Hoi4Laws.Find(w[0]);
+                if (law < 0) { r.Fail($"no law {w[0]}"); return; }
+                string why = Hoi4.Politics.Hoi4Laws.WhyNot(c, law);
+                if (why != null) { r.Reply($"can't: {why}"); return; }
+                if (!gs.TryExecuteCommand(new Hoi4.Politics.ChangeLawCommand { CountryId = c, Law = law }, out string message)) { r.Fail($"refused: {message}"); return; }
+                sb.Append($"{Tag(c)} enacted {w[0]}\n");
+            }
+            var manpower = Hoi4.Units.Hoi4Manpower.Instance;
+            sb.Append($"{Tag(c)} political power {Hoi4PoliticalPower.Of(c).ToDouble():0.##}");
+            if (manpower != null) sb.Append($", recruitable {manpower.Recruitable(c).ToInt()}, manpower {manpower.Available(c).ToInt()}");
+            sb.Append('\n');
+            foreach (string slot in Hoi4.Politics.Hoi4Laws.Slots)
+            {
+                int current = Hoi4.Politics.Hoi4Laws.Current(c, slot);
+                sb.Append(slot).Append(":\n");
+                foreach (int law in Hoi4.Politics.Hoi4Laws.LawsOf(slot))
+                {
+                    if (law != current && !Hoi4.Politics.Hoi4Laws.IsShown(c, law)) continue;
+                    var l = Hoi4.Politics.Hoi4Laws.Law(law);
+                    string state = law == current ? "* current" : Hoi4.Politics.Hoi4Laws.WhyNot(c, law) ?? "can enact";
+                    double ai = Hoi4Script.LawChoice(l.Id).AiWeight(c);
+                    sb.Append($"  {l.Id} ({Hoi4Modifiers.IdeaName(l.Id)}): {Hoi4.Politics.Hoi4Laws.Cost(c, law):0.#} pp, ai {ai:0.##}, {state}\n");
+                }
+            }
+            r.Reply(sb.ToString().TrimEnd());
+        }
+
+        static void Advisor(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out string[] w);
+            if (!Hoi4.Politics.Hoi4Advisors.IsReady) { r.Fail("advisors are not up"); return; }
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            var sb = new StringBuilder();
+            if (w.Length > 0)
+            {
+                if (w.Length < 3 || (w[0] != "hire" && w[0] != "fire")) { r.Fail("advisor [@TAG] [hire|fire KEY SLOT]"); return; }
+                int id = Hoi4.Characters.Hoi4Characters.Find(w[1]);
+                if (id == 0) id = Hoi4.Characters.Hoi4Characters.ByToken(w[1]);
+                if (id == 0) { r.Fail($"no character {w[1]}"); return; }
+                bool hire = w[0] == "hire";
+                string why = hire ? Hoi4.Politics.Hoi4Advisors.WhyNotHire(c, id, w[2]) : Hoi4.Politics.Hoi4Advisors.WhyNotFire(c, id, w[2]);
+                if (why != null) { r.Reply($"can't: {why}"); return; }
+                Core.Commands.BaseCommand cmd = hire
+                    ? new Hoi4.Politics.HireAdvisorCommand { CountryId = c, Character = id, Slot = w[2] }
+                    : (Core.Commands.BaseCommand)new Hoi4.Politics.FireAdvisorCommand { CountryId = c, Character = id, Slot = w[2] };
+                if (!gs.TryExecuteCommand(cmd, out string message)) { r.Fail($"refused: {message}"); return; }
+                sb.Append($"{Tag(c)} {(hire ? "hired" : "fired")} {w[1]}\n");
+            }
+            sb.Append($"{Tag(c)} political power {Hoi4PoliticalPower.Of(c).ToDouble():0.##}\n");
+            foreach (string slot in Hoi4.Politics.Hoi4Advisors.Slots)
+            {
+                var hired = Hoi4.Politics.Hoi4Advisors.Hired(c, slot);
+                var candidates = Hoi4.Politics.Hoi4Advisors.Candidates(c, slot);
+                if (hired.Count == 0 && candidates.Count == 0) continue;
+                sb.Append($"{slot} ({hired.Count}/{Hoi4.Politics.Hoi4Advisors.SlotCount(slot)}):\n");
+                foreach (int id in hired)
+                    sb.Append($"  * {Hoi4.Characters.Hoi4Characters.Key(id)} ({Hoi4.Characters.Hoi4Characters.Name(id)}) hired\n");
+                foreach (int id in candidates)
+                {
+                    var role = Hoi4.Characters.Hoi4Characters.Advisor(id, slot);
+                    double ai = Hoi4Script.AdvisorChoice(role.Token).AiWeight(c);
+                    sb.Append($"  {Hoi4.Characters.Hoi4Characters.Key(id)} ({Hoi4.Characters.Hoi4Characters.Name(id)}): "
+                              + $"{Hoi4.Politics.Hoi4Advisors.Cost(c, id, slot):0.#} pp, ai {ai:0.##}, {Hoi4.Politics.Hoi4Advisors.WhyNotHire(c, id, slot) ?? "can hire"}\n");
+                }
+            }
+            r.Reply(sb.ToString().TrimEnd());
         }
 
         // ---- queries ------------------------------------------------------------------------------------------

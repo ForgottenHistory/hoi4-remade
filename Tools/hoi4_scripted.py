@@ -59,7 +59,7 @@ def write(hoi4, out, stats=None):
     for sub in ("focus", "events", "decisions"):
         for f in sorted((out / "common" / sub).glob("*.lua")):
             text.append(f.read_text(encoding="utf-8"))
-    for extra in ("scripted_loc.lua", "on_actions.lua", "ideas.lua", "doctrines.lua", "tech_sharing.lua", "ai_strategies.lua"):
+    for extra in ("scripted_loc.lua", "on_actions.lua", "ideas.lua", "advisors.lua", "doctrines.lua", "tech_sharing.lua", "ai_strategies.lua"):
         f = out / "common" / extra
         if f.exists():
             text.append(f.read_text(encoding="utf-8"))

@@ -14,9 +14,12 @@ namespace Hoi4.Units
     /// <summary>
     /// GAME: HOI4 manpower and reinforcement. The pool is the engine's ResourceSystem resource "manpower" (so it is
     /// saved with the game); this class is the policy:
-    /// - Start: recruitable manpower = (core population + non-core population x 2%) x the mobilisation law
-    ///   (HOI4 LOCAL_MANPOWER_ACCESSIBLE_NON_CORE_FACTOR; common/hoi4_country_stats.json5), minus the manpower of the
-    ///   divisions already in the field.
+    /// - Recruitable manpower = (core population + non-core population x 2%) x conscription x (1 + conscription_factor)
+    ///   (HOI4 LOCAL_MANPOWER_ACCESSIBLE_NON_CORE_FACTOR; population from common/hoi4_country_stats.json5, the two
+    ///   modifiers from Hoi4Modifiers: the mobilisation law gives conscription, national spirits both).
+    /// - Start: the pool is the recruitable manpower minus the manpower of the divisions already in the field.
+    /// - When the recruitable manpower changes (a new mobilisation law, a spirit), the pool changes by as much, at
+    ///   once (Refresh, from the law change), or at the next day for other changes; never below 0.
     /// - Daily: the pool grows by the yearly population growth (POPULATION_YEARLY_GROWTH_BASE, 1.5%) of the
     ///   recruitable manpower, a 365th a day.
     /// - Daily: every division short of men gets up to 10% of its manpower back (REINFORCEMENT_MANPOWER_CHUNK) from the
@@ -40,6 +43,7 @@ namespace Hoi4.Units
 
         GameState gameState;
         readonly Dictionary<ushort, FP> recruitable = new Dictionary<ushort, FP>();
+        readonly Dictionary<ushort, FP> population = new Dictionary<ushort, FP>();   // core + non-core counted
         readonly List<ushort> countries = new List<ushort>(); // with a pool, in id order
 
         public bool IsReady { get; private set; }
@@ -71,7 +75,8 @@ namespace Hoi4.Units
         {
             while (Hoi4Divisions.Instance == null || !Hoi4Divisions.Instance.IsLoaded
                    || Engine.ArchonEngine.Instance == null || Engine.ArchonEngine.Instance.GameState == null
-                   || Engine.ArchonEngine.Instance.GameState.Resources == null || !DataFileResolver.IsInitialized)
+                   || Engine.ArchonEngine.Instance.GameState.Resources == null || !DataFileResolver.IsInitialized
+                   || !Hoi4.Modifiers.Hoi4Modifiers.IsReady)
                 yield return null;
             gameState = Engine.ArchonEngine.Instance.GameState;
 
@@ -104,8 +109,8 @@ namespace Hoi4.Units
                 if (!(p.Value is JObject s)) continue;
                 ushort country = gameState.Countries.GetCountryIdFromTag(p.Name);
                 if (country == 0) continue;
-                FP population = Num(s["population"]) + Num(s["noncore_population"]) * NonCoreFactor;
-                FP total = population * Num(s["conscription"]);
+                population[country] = Num(s["population"]) + Num(s["noncore_population"]) * NonCoreFactor;
+                FP total = RecruitableNow(country);
                 recruitable[country] = total;
                 countries.Add(country);
                 FP used = fielded.TryGetValue(country, out var u) ? u : FP.Zero;
@@ -117,6 +122,29 @@ namespace Hoi4.Units
             ArchonLogger.Log($"Hoi4Manpower: pools for {countries.Count} countries", "game_units");
         }
 
+        /// <summary>Recruitable manpower from the population and the country's conscription modifiers now.</summary>
+        FP RecruitableNow(ushort country)
+        {
+            FP share = Hoi4.Modifiers.Hoi4Modifiers.Sum(country, Hoi4.Modifiers.Hoi4Modifiers.Conscription)
+                       * (FP.One + Hoi4.Modifiers.Hoi4Modifiers.Sum(country, Hoi4.Modifiers.Hoi4Modifiers.ConscriptionFactor));
+            return population.TryGetValue(country, out var p) ? p * FP.Max(FP.Zero, share) : FP.Zero;
+        }
+
+        /// <summary>The recruitable manpower follows the conscription modifiers: the pool gains (or loses, down to 0)
+        /// the difference. From a law change (at once) and daily.</summary>
+        public void Refresh(ushort country)
+        {
+            if (!IsReady || !recruitable.TryGetValue(country, out var old)) return;
+            FP now = RecruitableNow(country);
+            if (now == old) return;
+            recruitable[country] = now;
+            var resources = gameState.Resources;
+            FP pool = FP.Max(FP.Zero, resources.GetResource(country, ResourceId) + now - old);
+            resources.SetResource(country, ResourceId, pool);
+            Core.Recording.SessionRecorder.Note("manpower", "recruitable", country, 0, 0, 0,
+                $"recruitable {old.ToInt()} -> {now.ToInt()}, pool {pool.ToInt()}");
+        }
+
         /// <summary>Daily, from Hoi4Simulation after Hoi4Equipment: growth, men sent to the divisions missing some,
         /// then every division's strength rises to what its equipment and men now allow.</summary>
         public void SimulateDay()
@@ -126,6 +154,7 @@ namespace Hoi4.Units
             var divisions = Hoi4Divisions.Instance;
             if (divisions == null) return;
             var byCountry = Hoi4Equipment.DivisionsByCountry(gameState, divisions);
+            foreach (ushort country in countries) Refresh(country);   // a spirit changed the conscription modifiers
 
             resources.BeginBatch();
             foreach (ushort country in countries)
