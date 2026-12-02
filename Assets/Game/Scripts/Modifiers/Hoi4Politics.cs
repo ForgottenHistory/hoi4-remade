@@ -240,6 +240,9 @@ namespace Hoi4.Modifiers
         /// <summary>Daily, from Hoi4Simulation: a country that holds elections and whose election day it is holds
         /// one: HOI4's on_new_term_election runs for it (its events decide what changes: Spain's 1936 election,
         /// lar_spain.1), and the next is a period later.</summary>
+        /// <summary>Whether the country holds elections (has_elections).</summary>
+        public static bool HasElections(ushort country) => countries.TryGetValue(country, out var c) && c.Elections;
+
         public static void HoldElections(int year, int month, int day)
         {
             List<ushort> holding = null;

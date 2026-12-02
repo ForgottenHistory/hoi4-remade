@@ -283,6 +283,18 @@ namespace Hoi4.Characters
             if (now != 0) { system.SetActive(now, LeaderRoleId, false); ApplyLeader(country); }
         }
 
+        /// <summary>A revolter that won its civil war becomes the original (Hoi4CivilWars.TakeOver): its characters
+        /// go over, and the leaders of its parties lead the original's.</summary>
+        public static void TakeOver(ushort from, ushort to)
+        {
+            if (system == null || from == 0 || to == 0 || from == to) return;
+            foreach (int id in new List<int>(system.Of(from)))
+                if (system.IsAlive(id)) system.SetCountry(id, to);
+            foreach (var kv in new List<KeyValuePair<(ushort, string), int>>(partyLeaders))
+                if (kv.Key.Item1 == from) partyLeaders[(to, kv.Key.Item2)] = kv.Value;
+            RulingChanged(to);
+        }
+
         /// <summary>retire_ideology_leader: the leader of the ideology's party retires (the country's leader when it
         /// rules; else the one promoted to lead it, else the first character with a leader role of it).</summary>
         public static void RetirePartyLeader(ushort country, string ideology)

@@ -114,6 +114,11 @@ From `NDefines.NAI.DIPLOMACY_*` where they exist, otherwise simple rules (`Hoi4D
     tension `TENSION_CIVIL_WAR_IMPACT` (0.2) of a war without a goal;
   - the side that capitulates is annexed by the other, no conference; `on_civil_war_end_before_annexation` and
     `on_civil_war_end` run (ROOT the winner, FROM the loser). The loser's stockpile and manpower go to the winner.
+    A revolter that wins becomes the original tag (`Hoi4CivilWars.TakeOver`): the original's divisions are
+    disbanded; the revolter's government, leader and characters, cosmetic tag, ideas, focuses, research (joined),
+    doctrines, flags, variables, templates, divisions, stockpile and manpower become the original's, which takes all
+    the land with the revolter's capital; the dynamic tag and its cores are gone, and a player on the revolter's
+    side plays the original.
 - Scripts: `has_civil_war`, `civilwar_target`, `add_civil_war_target`; `is_original_tag` and the
   `..._country_with_original_tag` iterators include the revolters. In `start_civil_war`'s own effects THIS is the
   revolter, PREV the original and PREV.PREV the revolter again (Iraq's Kurdish revolt promotes its king that way).
@@ -128,8 +133,7 @@ From `NDefines.NAI.DIPLOMACY_*` where they exist, otherwise simple rules (`Hoi4D
 - Spain with La Resistance runs end to end: the 1936 election (`Hoi4Politics.HoldElections`: on each country's
   election day `on_new_term_election` runs, each `random_events` block a pick of its own among the events that can
   happen) fires `lar_spain.1`, the plot missions run, `lar_spain.2` swaps the tags and starts the war.
-- Not yet: navies and air forces (no split, the game has neither), a winning revolter taking the original's tag
-  (it keeps its dynamic tag, with the original tag), the player choosing a side, generals following their
+- Not yet: navies and air forces (no split, the game has neither), the player choosing a side, generals following their
   country (commanders are listed by tag), naming the revolter in panels that read the localised tag.
 
 ### Not modelled yet

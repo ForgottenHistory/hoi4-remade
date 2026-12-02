@@ -84,7 +84,7 @@ namespace Hoi4.Scripts
         }
 
         /// <summary>For effects that are not listed (flags): true in describe mode, so they return untouched.</summary>
-        static bool Silent => describing != null;
+        internal static bool Silent => describing != null;
 
         /// <summary>Content systems' effects (complete_national_focus) record themselves the same way.</summary>
         public static bool DescribeCountryEffect(ref ScriptCall call, string effect, params object[] args) =>

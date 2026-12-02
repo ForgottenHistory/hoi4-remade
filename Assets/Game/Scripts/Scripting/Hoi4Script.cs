@@ -285,6 +285,7 @@ end
             ResourceBindings(countryType, stateType);
             WorldBindings(countryType, stateType);   // armies, the map, the triggers the events and decisions ask
             ArrayBindings(countryType, stateType);
+            MiscBindings(countryType, stateType);
             NameBindings(countryType, stateType);
             DoctrineBindings(countryType);
             StateBindings(stateType);

@@ -378,6 +378,13 @@ namespace Hoi4.Diplomacy
             active.Remove(cw);
             var gs = State;
             Hoi4.Events.Hoi4OnActions.Fire("on_civil_war_end_before_annexation", winner, loser);
+            // a revolter that beats the country it rose against becomes it: the original tag goes on, as the winner
+            if (cw.Original == loser && IsRevolter(winner) && OriginalOf(winner) == loser)
+            {
+                TakeOver(gs, winner, loser);
+                Hoi4.Events.Hoi4OnActions.Fire("on_civil_war_end", loser, winner);
+                return true;
+            }
             Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(loser, winner, FP.One);
             Hoi4.Units.Hoi4Manpower.Instance?.MergeCountry(loser, winner);
             Hoi4Diplomacy.Annex(winner, loser);
@@ -389,6 +396,66 @@ namespace Hoi4.Diplomacy
             Note("end", winner, loser, $"{Tag(gs, winner)} wins the civil war and annexes {Tag(gs, loser)}");
             Hoi4.Events.Hoi4OnActions.Fire("on_civil_war_end", winner, loser);
             return true;
+        }
+
+        /// <summary>The revolter WINNER beat ORIGINAL: the original's tag takes the winner's place. The original's
+        /// divisions are gone; the winner's government, leader and people, ideas, focuses, research, doctrines, flags,
+        /// variables, templates, divisions, stockpile and manpower become the original's, and the original takes all
+        /// the land (the winner's capital its capital). The winner's dynamic tag is gone, its cores with it; a player
+        /// who played it plays the original now.</summary>
+        static void TakeOver(GameState gs, ushort winner, ushort original)
+        {
+            string winnerTag = Tag(gs, winner), tag = Tag(gs, original);
+            int capital = Hoi4Regions.State(Hoi4Capitals.Of(winnerTag));
+            var divisions = Hoi4.Units.Hoi4Divisions.Instance;
+
+            // the beaten side's army is gone
+            var lost = gs.Units.GetCountryUnits(original);
+            lost.Sort();
+            foreach (ushort u in lost)
+            {
+                divisions?.Remove(u);
+                gs.Units.DisbandUnit(u, Core.Units.DestructionReason.Event);
+            }
+
+            // the country: the winner's
+            Hoi4Politics.CloneCountry(winner, original, Hoi4Politics.Ruling(winner), FP.Zero);
+            Hoi4.Characters.Hoi4Characters.TakeOver(winner, original);
+            string cosmetic = Hoi4Cosmetic.Of(winner);
+            if (cosmetic != null) Hoi4Cosmetic.Set(original, cosmetic); else Hoi4Cosmetic.Drop(original);
+            Hoi4.Research.Hoi4Research.Instance?.TakeOver(winner, original);
+            Hoi4.Focus.Hoi4Focus.Instance?.CloneCountry(winner, original);
+            Hoi4.Production.Hoi4Production.Instance?.CloneCountry(winner, original);
+            Hoi4.Doctrines.Hoi4Doctrines.CloneCountry(winner, original);
+            foreach (string idea in Hoi4Modifiers.Ideas(original).ToList())
+                if (Hoi4.Characters.Hoi4Characters.ByToken(idea) == 0 && !Hoi4Modifiers.HasIdea(winner, idea))
+                    Hoi4Modifiers.RemoveIdea(original, idea);
+            foreach (string idea in Hoi4Modifiers.Ideas(winner).ToList())
+            {
+                if (Hoi4.Characters.Hoi4Characters.ByToken(idea) != 0) continue;
+                Hoi4Modifiers.AddIdea(original, idea);
+                ulong expiry = Hoi4Modifiers.Expiry(winner, idea);
+                if (expiry != 0) Hoi4Modifiers.SetExpiry(original, idea, expiry);
+            }
+            Hoi4Stability.AddStability(original, Hoi4Stability.StabilityParts(winner).Own - Hoi4Stability.StabilityParts(original).Own);
+            Hoi4Stability.AddWarSupport(original, Hoi4Stability.WarSupportParts(winner).Own - Hoi4Stability.WarSupportParts(original).Own);
+            Hoi4.Scripts.Hoi4Script.CloneCountry(winner, original);
+            divisions?.CloneTemplates(winnerTag, tag);
+
+            // its army, stockpile and men, then all the land
+            var units = gs.Units.GetCountryUnits(winner);
+            units.Sort();
+            foreach (ushort u in units) divisions?.Transfer(gs, u, original);
+            Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(winner, original, FP.One);
+            Hoi4.Units.Hoi4Manpower.Instance?.MergeCountry(winner, original);
+            Hoi4Diplomacy.Annex(original, winner);
+            foreach (int s in Hoi4Regions.States) Hoi4.War.Hoi4Territory.RemoveCore(s, winnerTag);
+            if (capital != 0 && Hoi4.Scripts.Hoi4Script.StateOwner(capital) == original) Hoi4Capitals.SetState(gs, tag, capital);
+
+            var player = StarterKit.Initializer.Instance?.PlayerState;
+            if (player != null && player.HasPlayerCountry && player.PlayerCountryId == winner) player.SetPlayerCountry(original);
+            Note("end", original, winner, $"{winnerTag} wins the civil war and becomes {tag} ({Hoi4Politics.Ruling(original)}): " +
+                 $"{units.Count} divisions, {lost.Count} of the beaten side's disbanded");
         }
 
         /// <summary>add_civil_war_target: a war between the two counts as a civil war (its loser is annexed).</summary>

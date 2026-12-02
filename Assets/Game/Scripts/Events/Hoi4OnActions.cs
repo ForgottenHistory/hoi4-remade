@@ -46,8 +46,7 @@ namespace Hoi4.Events
         public static bool IsLoaded => hooks != null;
 
         // the history's effects that no data file carries (start_effect: create_dynamic_country, state variables...),
-        // in the files' order: on the first day before on_startup, or on the next day when the decisions' files (which
-        // carry them) finish loading after it
+        // in the files' order, before on_startup
         static readonly List<(string tag, ScriptFunctionRef effect)> startEffects = new List<(string, ScriptFunctionRef)>();
 
         /// <summary>A country's history effect for the 1936 start (start_effect in the decisions' categories file).</summary>
@@ -187,6 +186,8 @@ namespace Hoi4.Events
         }
 
         /// <summary>The day's hooks: on_startup on the first day, then each country's daily, weekly and monthly ones.</summary>
+        static bool Loading(bool? ready) => ready == false;   // a system that exists but hasn't loaded yet
+
         static void RunStartEffects()
         {
             for (int i = 0; i < startEffects.Count; i++)
@@ -203,6 +204,11 @@ namespace Hoi4.Events
         {
             if (hooks == null) Load();
             if (hooks == null) return;
+            // the hooks fire events and call decisions' and focuses' methods: they wait (a day or two at the start)
+            // until those have loaded, or on_startup's events and the history's effects are lost
+            if (Loading(Hoi4Events.Instance?.IsReady) || Loading(Hoi4.Decisions.Hoi4Decisions.Instance?.IsReady)
+                || Loading(Hoi4.Focus.Hoi4Focus.Instance?.IsReady))
+                return;
             if (!startupDone)
             {
                 startupDone = true;

@@ -201,6 +201,55 @@ namespace Hoi4.Focus
                 Completed?.Invoke(id, focus);
                 Changed?.Invoke(id);
             });
+            // unlock_national_focus: done without its reward (Germany's Hess events, before uncompleting it)
+            country.SetMethod("unlock_national_focus", (ref ScriptCall call) =>
+            {
+                if (Hoi4Script.Silent) return;
+                ushort id = call.Self<CountryScope>().Id;
+                int focus = Find(id, call.String(1));
+                if (focus < 0 || !countries.TryGetValue(id, out var c) || !c.Done.Add(focus)) return;
+                if (c.Current == focus) { c.Current = -1; c.Progress = 0; }
+                Core.Recording.SessionRecorder.Note("focus", "unlock", id, 0, 0, 0, focuses[focus].Id);
+                Completed?.Invoke(id, focus);
+                Changed?.Invoke(id);
+            });
+            country.SetMethod("uncomplete_national_focus", (ref ScriptCall call) =>
+            {
+                if (Hoi4Script.Silent) return;
+                var t = call.Table(1);
+                if (t.IsValid) Uncomplete(call.Self<CountryScope>().Id, t.String("focus"), t.Bool("uncomplete_children"));
+                else Uncomplete(call.Self<CountryScope>().Id, call.String(1), false);
+            });
+        }
+
+        /// <summary>uncomplete_national_focus { focus, uncomplete_children }: the focus is no longer done; with
+        /// uncomplete_children, every done focus whose prerequisites no longer hold neither (until none changes). A
+        /// running focus whose prerequisites no longer hold is dropped (its political power not refunded).</summary>
+        void Uncomplete(ushort country, string id, bool children)
+        {
+            if (!countries.TryGetValue(country, out var c)) return;
+            int focus = Find(country, id);
+            if (focus < 0 || !c.Done.Remove(focus)) return;
+            Core.Recording.SessionRecorder.Note("focus", "uncomplete", country, 0, 0, 0, focuses[focus].Id);
+            for (bool changed = children; changed;)
+            {
+                changed = false;
+                foreach (int f in new List<int>(c.Done))
+                    if (!PrerequisitesDone(c, focuses[f])) { c.Done.Remove(f); changed = true; }
+            }
+            if (c.Current >= 0 && !PrerequisitesDone(c, focuses[c.Current])) { c.Current = -1; c.Progress = 0; }
+            Changed?.Invoke(country);
+        }
+
+        static bool PrerequisitesDone(CountryFocus c, FocusDef f)
+        {
+            foreach (var group in f.Prerequisites)
+            {
+                bool one = false;
+                foreach (int p in group) if (c.Done.Contains(p)) { one = true; break; }
+                if (!one) return false;
+            }
+            return true;
         }
 
         /// <summary>Whether the country has completed the focus (has_completed_focus), for checks in C# (Hoi4ScriptGate).</summary>

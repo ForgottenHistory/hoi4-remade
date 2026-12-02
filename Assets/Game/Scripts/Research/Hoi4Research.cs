@@ -716,6 +716,19 @@ namespace Hoi4.Research
             Changed?.Invoke(to);
         }
 
+        /// <summary>A revolter that won its civil war becomes the original (Hoi4CivilWars.TakeOver): what FROM knows
+        /// and has progressed joins what TO has, each technology learned once. Part of the simulation.</summary>
+        public void TakeOver(ushort from, ushort to)
+        {
+            if (!countries.TryGetValue(from, out var src) || from == to) return;
+            var c = Of(to);
+            for (int t = 0; t < techs.Count; t++)
+                if (src.Known[t] && !c.Known[t]) Learn(to, c, t, "civil war");
+            foreach (var kv in src.Progress)
+                if (!c.Progress.TryGetValue(kv.Key, out var p) || p < kv.Value) c.Progress[kv.Key] = kv.Value;
+            Changed?.Invoke(to);
+        }
+
         /// <summary>The country gets the technology at once (script: set_technology), as if researched: out of the slot
         /// researching it, its modifiers and unlocks. False when unknown or already known.</summary>
         public bool Grant(ushort country, int tech)
