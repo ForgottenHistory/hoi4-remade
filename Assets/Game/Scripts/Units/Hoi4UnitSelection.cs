@@ -117,6 +117,8 @@ namespace Hoi4.Units
             {
                 gameState.EventBus.Subscribe<UnitDestroyedEvent>(e => { context.Remove(e.UnitID); if (selection.Remove(e.UnitID)) { ordered.Remove(e.UnitID); OnSelectionChanged(true); } else Changed?.Invoke(); }),
                 gameState.EventBus.Subscribe<UnitMovedEvent>(e => { if (selection.Contains(e.UnitID)) Changed?.Invoke(); }),
+                // a selected division given to another country (a civil war) is no longer the player's to order
+                gameState.EventBus.Subscribe<UnitOwnerChangedEvent>(e => { context.Remove(e.UnitID); if (selection.Remove(e.UnitID)) { ordered.Remove(e.UnitID); OnSelectionChanged(true); } }),
                 gameState.EventBus.Subscribe<HourlyTickEvent>(_ => { if (selection.Count > 0) Changed?.Invoke(); }),
             };
             ArchonLogger.Log("Hoi4UnitSelection: ready", "game_units");

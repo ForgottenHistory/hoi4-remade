@@ -249,6 +249,7 @@ namespace Hoi4.Units
                 gameState.EventBus.Subscribe<UnitCreatedEvent>(_ => dirty = true),
                 gameState.EventBus.Subscribe<UnitDestroyedEvent>(_ => dirty = true),
                 gameState.EventBus.Subscribe<UnitMovedEvent>(_ => dirty = true),
+                gameState.EventBus.Subscribe<UnitOwnerChangedEvent>(_ => dirty = true),
             };
             dirty = true;
         }

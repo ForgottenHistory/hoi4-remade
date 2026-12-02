@@ -122,6 +122,40 @@ namespace Hoi4.Units
             ArchonLogger.Log($"Hoi4Manpower: pools for {countries.Count} countries", "game_units");
         }
 
+        /// <summary>A civil war's new country (Hoi4CivilWars): SHARE of the original's population and of its pool
+        /// (HOI4 splits by the revolt's size); its recruitable manpower then follows its own conscription. Part of
+        /// the simulation. When the war ends the winner's annexation leaves the population where it is (population
+        /// doesn't follow states yet), so Merge gives it back.</summary>
+        public void SplitCountry(ushort from, ushort to, FP share)
+        {
+            if (!IsReady || from == to || to == 0 || !population.TryGetValue(from, out var pop)) return;
+            share = FP.Clamp(share, FP.Zero, FP.One);
+            var resources = gameState.Resources;
+            FP moved = pop * share;
+            population[from] = pop - moved;
+            population[to] = (population.TryGetValue(to, out var had) ? had : FP.Zero) + moved;
+            FP pool = resources.GetResource(from, ResourceId);
+            resources.SetResource(from, ResourceId, pool - pool * share);
+            resources.SetResource(to, ResourceId, resources.GetResource(to, ResourceId) + pool * share);
+            if (!countries.Contains(to)) { countries.Add(to); countries.Sort(); }
+            recruitable[from] = RecruitableNow(from);
+            recruitable[to] = RecruitableNow(to);
+        }
+
+        /// <summary>The end of a civil war: the loser's population and pool go to the winner. Part of the simulation.</summary>
+        public void MergeCountry(ushort loser, ushort winner)
+        {
+            if (!IsReady || loser == winner || winner == 0 || !population.TryGetValue(loser, out var pop)) return;
+            var resources = gameState.Resources;
+            population[winner] = (population.TryGetValue(winner, out var had) ? had : FP.Zero) + pop;
+            population[loser] = FP.Zero;
+            resources.SetResource(winner, ResourceId, resources.GetResource(winner, ResourceId) + resources.GetResource(loser, ResourceId));
+            resources.SetResource(loser, ResourceId, FP.Zero);
+            recruitable[loser] = FP.Zero;
+            recruitable[winner] = RecruitableNow(winner);
+            if (!countries.Contains(winner)) { countries.Add(winner); countries.Sort(); }
+        }
+
         /// <summary>Recruitable manpower from the population and the country's conscription modifiers now.</summary>
         FP RecruitableNow(ushort country)
         {

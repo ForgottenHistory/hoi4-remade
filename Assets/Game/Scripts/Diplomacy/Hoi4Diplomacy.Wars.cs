@@ -84,9 +84,10 @@ namespace Hoi4.Diplomacy
         /// and its guarantors (not those also guaranteeing or allied with the attacker); the attacker's faction
         /// members get a call to arms. Tension: TENSION_CB_WAR with a goal (TENSION_NO_CB_WAR without) x the
         /// attacker's ideology's war impact (none for the wars history starts with). The attacker's guarantee of the
-        /// defender ends, and so does a war goal it held on it (used).
+        /// defender ends, and so does a war goal it held on it (used). A civil war (Hoi4CivilWars) is the two alone:
+        /// no subjects, guarantors or calls to arms, no on_declare_war, and TENSION_CIVIL_WAR_IMPACT of the tension.
         /// </summary>
-        public static War DeclareWar(ushort attacker, ushort defender, string goalType, bool start = false, string why = null)
+        public static War DeclareWar(ushort attacker, ushort defender, string goalType, bool start = false, string why = null, bool civil = false)
         {
             if (gameState == null || attacker == 0 || defender == 0 || attacker == defender) return null;
             // HOI4 refuses a war on (or by) a country with no land: a German civil war event declared war on
@@ -108,24 +109,27 @@ namespace Hoi4.Diplomacy
                 RemoveWarGoal(attacker, defender, null, quiet: true);
             }
             if (gameState.Diplomacy.IsGuaranteeing(attacker, defender)) RevokeGuarantee(attacker, defender, quiet: true);
-            foreach (ushort s in SubjectsOf(attacker)) Join(w, s, attackers: true, quiet: true);
-            foreach (ushort s in SubjectsOf(defender)) Join(w, s, attackers: false, quiet: true);
-            DefenceJoins(w, defender);
+            if (!civil)
+            {
+                foreach (ushort s in SubjectsOf(attacker)) Join(w, s, attackers: true, quiet: true);
+                foreach (ushort s in SubjectsOf(defender)) Join(w, s, attackers: false, quiet: true);
+                DefenceJoins(w, defender);
+            }
 
             if (!start)
             {
                 var rules = Rules(attacker);
-                FP impact = rules != null ? rules.WarImpact : FP.One;
+                FP impact = civil ? Hoi4DiplomacyRules.Define("TENSION_CIVIL_WAR_IMPACT", 0.2) : rules != null ? rules.WarImpact : FP.One;
                 FP amount = Hoi4DiplomacyRules.Define(cb ? "TENSION_CB_WAR" : "TENSION_NO_CB_WAR", cb ? 10 : 14) * impact;
                 Hoi4WorldTension.WarDeclared(w.Id, attacker, defender, amount);
             }
-            if (!start) Hoi4.Events.Hoi4OnActions.Queue("on_declare_war", attacker, defender); // ROOT declares, FROM the target
+            if (!start && !civil) Hoi4.Events.Hoi4OnActions.Queue("on_declare_war", attacker, defender); // ROOT declares, FROM the target
             Note("war", attacker, defender, $"{Tag(attacker)} declares war on {Tag(defender)} ({goalType ?? "no war goal"})" +
                  (why != null ? $": {why}" : "") + $"; attackers {List(w.Attackers)}, defenders {List(w.Defenders)}");
             SyncWars();
             // the attacker's faction: a call to arms each (after the war exists, so an AI answer can join it)
             var faction = FactionOf(attacker);
-            if (faction != null && !start)
+            if (faction != null && !start && !civil)
                 foreach (ushort m in new List<ushort>(faction.Members))
                     if (!w.Has(m)) CallToArms(attacker, m, w);
             Touch();

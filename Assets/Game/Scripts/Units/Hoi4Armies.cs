@@ -49,7 +49,7 @@ namespace Hoi4.Units
 
         /// <summary>How many armies a field marshal leads at most (HOI4's FIELD_MARSHAL_ARMIES_CAP).</summary>
         public const int GroupArmiesCap = 5;
-        IDisposable destroyedSub;
+        IDisposable destroyedSub, ownerSub;
 
         /// <summary>Fires when armies are created, change or are disbanded.</summary>
         public event Action Changed;
@@ -279,12 +279,15 @@ namespace Hoi4.Units
                    || Engine.ArchonEngine.Instance.GameState.EventBus == null)
                 yield return null;
             destroyedSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitDestroyedEvent>(e => Remove(e.UnitID));
+            // a division given to another country (a civil war) leaves its army, as if gone
+            ownerSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitOwnerChangedEvent>(e => Remove(e.UnitID));
         }
 
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
             destroyedSub?.Dispose();
+            ownerSub?.Dispose();
         }
 
         /// <summary>A new army of the country from these divisions (taken out of any army they were in). Null when

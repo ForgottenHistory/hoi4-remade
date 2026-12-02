@@ -41,6 +41,14 @@ namespace Hoi4.UI
                     }
                     string own = $"{dir}{tag}_{Hoi4Politics.Ruling(id)}.png";
                     if (Exists(own)) return own;
+                    // a civil war's revolter (D01) flies its original's flag of its ideology
+                    ushort original = Hoi4.Diplomacy.Hoi4CivilWars.OriginalOf(id);
+                    if (original != id)
+                    {
+                        string of = gs.Countries.GetCountryTag(original);
+                        own = $"{dir}{of}_{Hoi4Politics.Ruling(id)}.png";
+                        return Exists(own) ? own : $"{dir}{of}.png";
+                    }
                 }
             }
             return $"{dir}{tag}.png";

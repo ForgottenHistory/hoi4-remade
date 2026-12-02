@@ -240,6 +240,7 @@ namespace Hoi4.War
 
         void Capitulate(ushort loser)
         {
+            if (Hoi4.Diplomacy.Hoi4CivilWars.OnCapitulation(loser)) return; // a civil war: annexed, no conference
             var winners = new List<ushort>();
             foreach (var (a, b) in gameState.Diplomacy.GetAllWars())
             {

@@ -34,6 +34,9 @@ namespace Hoi4.Map
         {
             string worn = Hoi4.Modifiers.Hoi4Cosmetic.Of(countryId) != null && Hoi4.Modifiers.Hoi4Politics.IsReady
                 ? Hoi4.Modifiers.Hoi4Cosmetic.Name(countryId, Hoi4.Modifiers.Hoi4Politics.Ruling(countryId)) : null;
+            // a civil war's revolter: its original's name under its ideology (Nationalist Spain)
+            if (worn == null && Hoi4.Diplomacy.Hoi4CivilWars.IsRevolter(countryId) && Hoi4.Modifiers.Hoi4Politics.IsReady)
+                worn = Hoi4.Modifiers.Hoi4Politics.CountryName(countryId);
             return worn ?? base.GetLabelText(countryId, countries);
         }
 

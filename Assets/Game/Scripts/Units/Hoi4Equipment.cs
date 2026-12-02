@@ -99,6 +99,43 @@ namespace Hoi4.Units
             return byCountry;
         }
 
+        /// <summary>A civil war's new country (Hoi4CivilWars): a stockpile of its own, with SHARE of the original's of
+        /// every archetype in the same mix of versions (HOI4 splits the stockpile by the revolt's size). Part of the
+        /// simulation.</summary>
+        public void SplitCountry(ushort from, ushort to, FP share)
+        {
+            if (!IsReady || from == to || to == 0) return;
+            if (!countries.Contains(to))
+            {
+                countries.Add(to);
+                countries.Sort();
+                made[to] = new FP[Hoi4Divisions.Archetypes.Length];
+                delivered[to] = new FP[Hoi4Divisions.Archetypes.Length];
+                upgraded[to] = new FP[Hoi4Divisions.Archetypes.Length];
+            }
+            share = FP.Clamp(share, FP.Zero, FP.One);
+            var moved = new List<(Hoi4.Production.Hoi4EquipmentCatalog.Entry entry, FP amount)>();
+            for (int a = 0; a < Hoi4Divisions.Archetypes.Length; a++)
+            {
+                ushort id = (ushort)(StockResourceBase + a);
+                FP have = gameState.Resources.GetResource(from, id);
+                FP give = have * share;
+                if (give <= FP.Zero) continue;
+                // every version by its share, so the original's mix stays as it was
+                moved.Clear();
+                var mix = StockMix(from, a);
+                for (int i = 0; i < mix.Count; i++) moved.Add((mix.Entry(i), mix.Share(i) * give));
+                gameState.Resources.SetResource(from, id, have - give);
+                FP got = gameState.Resources.GetResource(to, id);
+                foreach (var (entry, amount) in moved)
+                {
+                    StockMix(to, a).Add(entry, amount, got);
+                    got += amount;
+                }
+                gameState.Resources.SetResource(to, id, got);
+            }
+        }
+
         /// <summary>The country's stockpile of an archetype (index into Hoi4Divisions.Archetypes).</summary>
         public FP Stock(ushort country, int archetype) =>
             IsReady ? gameState.Resources.GetResource(country, (ushort)(StockResourceBase + archetype)) : FP.Zero;

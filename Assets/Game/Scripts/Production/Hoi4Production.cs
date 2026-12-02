@@ -159,6 +159,20 @@ namespace Hoi4.Production
             if (Instance == this) Instance = null;
         }
 
+        /// <summary>A civil war's new country (Hoi4CivilWars): what it can build is the original's (equipment known,
+        /// marked obsolete, the version each archetype builds); no lines yet, its AI assigns them. Part of the
+        /// simulation.</summary>
+        public void CloneCountry(ushort from, ushort to)
+        {
+            if (!countries.TryGetValue(from, out var src) || from == to) return;
+            var c = new CountryProduction();
+            foreach (var kv in src.Known) c.Known[kv.Key] = kv.Value;
+            foreach (var kv in src.Buildable) c.Buildable[kv.Key] = kv.Value;
+            c.Obsolete.UnionWith(src.Obsolete);
+            countries[to] = c;
+            LinesChanged?.Invoke(to);
+        }
+
         // ---- queries ------------------------------------------------------------------------------------
 
         /// <summary>Countries with production data (an OOB), in id order.</summary>

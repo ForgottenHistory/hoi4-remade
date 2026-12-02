@@ -276,6 +276,7 @@ end
             DescribeBindings();
             RandomBindings();   // random_effect, random_list
             CountryBindings(countryType);
+            CivilWarBindings(countryType);
             DiplomacyBindings(countryType);
             DynamicModifierBindings(countryType);
             CharacterBindings(countryType, characterType);

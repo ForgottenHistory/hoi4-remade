@@ -306,6 +306,27 @@ namespace Hoi4.Doctrines
             Version++;
         }
 
+        /// <summary>A civil war's new country (Hoi4CivilWars): the original's grand doctrines, tracks with their
+        /// subdoctrines, mastery and rewards, and the subdoctrines ever completed; what they give follows. Timed
+        /// bonuses and cost reductions stay with the original. Part of the simulation.</summary>
+        public static void CloneCountry(ushort from, ushort to)
+        {
+            if (from == to || to == 0 || !countries.TryGetValue(from, out var src)) return;
+            var c = new CountryState();
+            foreach (var kv in src.Grand) c.Grand[kv.Key] = kv.Value;
+            foreach (var kv in src.Tracks)
+            {
+                var list = new List<TrackState>();
+                foreach (var t in kv.Value)
+                    list.Add(new TrackState { Track = t.Track, Sub = t.Sub, Mastery = t.Mastery, Rewards = t.Rewards, Banked = t.Banked });
+                c.Tracks[kv.Key] = list;
+            }
+            c.Completed.UnionWith(src.Completed);
+            countries[to] = c;
+            Apply(to, quiet: true);
+            Version++;
+        }
+
         // ---- reads -----------------------------------------------------------------------------------------------
 
         static CountryState Of(ushort country)

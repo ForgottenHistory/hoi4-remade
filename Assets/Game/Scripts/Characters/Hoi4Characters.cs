@@ -283,6 +283,27 @@ namespace Hoi4.Characters
             if (now != 0) { system.SetActive(now, LeaderRoleId, false); ApplyLeader(country); }
         }
 
+        /// <summary>A civil war's new country (Hoi4CivilWars) takes the revolting party's leader with it: the one
+        /// promoted to lead it, else the first of the original's characters with a leader role of its ideology, not
+        /// the original's leader. The new country's leader is then picked as for any change of government.</summary>
+        public static void CivilWarLeader(ushort from, ushort to, string ideology)
+        {
+            if (system == null || from == 0 || to == 0) return;
+            string group = GroupOf(ideology);
+            int now = Leader(from), pick = 0;
+            if (partyLeaders.TryGetValue((from, group), out int chosen) && chosen != now && system.IsAlive(chosen)
+                && system.Country(chosen) == from)
+                pick = chosen;
+            if (pick == 0)
+            {
+                system.WithRole(from, LeaderRoleId, false, scratch);
+                foreach (int id in scratch)
+                    if (id != now && infos.TryGetValue(id, out var info) && info.Leader.Exists(r => r.Group == group)) { pick = id; break; }
+            }
+            if (pick != 0) { Recruit(to, pick); partyLeaders[(to, group)] = pick; }
+            RulingChanged(to);
+        }
+
         /// <summary>Give a character a leader role (add_country_leader_role). promote (promote_leader): they lead
         /// that ideology's party, and the country when the party rules (else when it comes to power).</summary>
         public static void AddLeaderRole(ushort country, int id, string ideology, string[] traits, bool promote)

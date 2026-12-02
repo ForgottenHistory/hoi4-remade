@@ -229,6 +229,30 @@ namespace Hoi4.Units
 
         readonly Dictionary<string, List<string>> subUnitsByTag = new Dictionary<string, List<string>>();
 
+        /// <summary>A civil war's new country (Hoi4CivilWars): the original's division templates, with their priorities
+        /// and the sub-units it can use. Part of the simulation.</summary>
+        public void CloneTemplates(string fromTag, string toTag)
+        {
+            if (fromTag == null || toTag == null || fromTag == toTag) return;
+            if (templatesByTag.TryGetValue(fromTag, out var t)) templatesByTag[toTag] = (JObject)t.DeepClone();
+            if (subUnitsByTag.TryGetValue(fromTag, out var subs)) subUnitsByTag[toTag] = new List<string>(subs);
+            string prefix = fromTag + "/";
+            var copied = new List<KeyValuePair<string, int>>();
+            foreach (var kv in templatePriority)
+                if (kv.Key.StartsWith(prefix, System.StringComparison.Ordinal)) copied.Add(kv);
+            foreach (var kv in copied) templatePriority[toTag + "/" + kv.Key.Substring(prefix.Length)] = kv.Value;
+        }
+
+        /// <summary>Give a division to another country (a civil war's split): the engine unit changes owner and the
+        /// division its tag; its stats follow the new owner's bonuses. Part of the simulation.</summary>
+        public void Transfer(GameState gameState, ushort unitId, ushort to)
+        {
+            if (!divisions.TryGetValue(unitId, out var d) || to == 0) return;
+            gameState.Units.TransferUnit(unitId, to);
+            d.Tag = gameState.Countries.GetCountryTag(to);
+            RefreshStats(d);
+        }
+
         /// <summary>A sub-unit's data (common/units: stats, group, need, name), null when unknown.</summary>
         public JObject SubUnit(string name) => name != null && subUnitData != null ? subUnitData[name] as JObject : null;
 

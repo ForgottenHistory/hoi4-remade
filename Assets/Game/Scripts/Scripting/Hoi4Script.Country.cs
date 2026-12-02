@@ -81,8 +81,6 @@ namespace Hoi4.Scripts
             });
             // the AI's weights for other countries: quiet until the AI reads strategies (Docs/germany-playable.md)
             t.SetMethod("add_ai_strategy", (ref ScriptCall call) => { });
-            // no civil wars in the game yet: never in one
-            t.SetMethod("has_civil_war", (ref ScriptCall call) => call.Return(false == call.Bool(1)));
             // the men in the country's divisions (has_army_manpower = { size > 849999 })
             t.SetMethod("has_army_manpower", (ref ScriptCall call) =>
             {
@@ -91,17 +89,12 @@ namespace Hoi4.Scripts
                 call.Return(size.IsValid ? Compare(size[1].String ?? "=", men, size[2].Number())
                                          : Compare(">=", men, call.Table(1).Number("size")));
             });
-            // countries whose original tag is the one given: a country never changes tag here, so that country
-            // (all_: true when it doesn't exist)
+            // countries whose original tag is the one given: that country and the civil wars' revolters split from
+            // it (all_: true when none exists)
             t.SetMethod("any_country_with_original_tag", (ref ScriptCall call) =>
                 call.Return(Any(ref call, WithOriginalTag(call.Table(2).String("original_tag_to_check")), call.Function(1))));
             t.SetMethod("all_country_with_original_tag", (ref ScriptCall call) =>
                 call.Return(Any(ref call, WithOriginalTag(call.Table(2).String("original_tag_to_check")), call.Function(1), all: true)));
-            t.SetMethod("is_original_tag", (ref ScriptCall call) =>
-            {
-                ushort id = call.Self<CountryScope>().Id;
-                call.Return(id != 0 && id == CountryArg(ref call, 1).Id);
-            });
             t.SetMethod("exists", (ref ScriptCall call) => call.Return(Existing().Contains(call.Self<CountryScope>()) == call.Bool(1)));
             // an ideology ("fascism"), or a country (ROOT, a tag): the same government as it, as HOI4 reads it
             t.SetMethod("has_government", (ref ScriptCall call) =>
@@ -380,12 +373,12 @@ namespace Hoi4.Scripts
                 call.Return(Compare(ref call, 1, Hoi4Experience.Of(call.Self<CountryScope>().Id, kind).ToDouble())));
         }
 
-        /// <summary>The existing country of an original tag (no country changes tag here): it, or none.</summary>
+        /// <summary>The existing countries of an original tag: its country and the civil wars' revolters from it.</summary>
         static List<CountryScope> WithOriginalTag(string tag)
         {
             var list = new List<CountryScope>();
-            var c = Country(tag);
-            if (c.Id != 0 && Exists(c.Id)) list.Add(c);
+            foreach (ushort id in Hoi4.Diplomacy.Hoi4CivilWars.WithOriginal(Country(tag).Id))
+                if (Exists(id)) list.Add(Country(id));
             return list;
         }
 

@@ -18,6 +18,8 @@ everything is reachable through commands, scripts and the AI.
   - **Opinion** (`Hoi4Opinion`) is one-way, as in HOI4 (A's opinion of B), so it is kept in the game. The engine's
     opinion is one shared value per pair.
   - **War goals** (`Hoi4WarGoals`): justification in progress and goals held, with expiry.
+  - **Civil wars** (`Hoi4CivilWars`): a revolt becomes one of HOI4's dynamic tags (`D01`...), with the original as its
+    original tag. See "Civil wars" below.
 - **Data**: the converter writes `common/hoi4_diplomacy.json5` (see `Docs/data-formats.md`): the 1936 start from
   `history/countries` and the rules from `common/ideologies`, `common/wargoals`, `common/autonomous_states`,
   `common/opinion_modifiers` and `common/factions/templates`.
@@ -92,6 +94,32 @@ From `NDefines.NAI.DIPLOMACY_*` where they exist, otherwise simple rules (`Hoi4D
   third of the second largest country's factories. Not checked against a second case.
 - The war goal type's own `threat` (take_state 2, take_core_state 0.1...) is read but not used yet.
 
+### Civil wars
+- `start_civil_war` (363 calls in the converted content: focuses, events, decisions) splits the country (HOI4 wiki
+  "Civil war", checked against the effect's fields in the game's scripts):
+  - the revolter is the first dynamic tag not used yet, named and flagged as the original under the revolt's
+    ideology (Spain's `SPR_fascism` names, `SPR_fascism.png`), its map colour the original's moved towards the
+    ideology's;
+  - both sides keep research (the slots empty on the new side, progress kept), focuses (the one in progress too),
+    doctrines, ideas and laws (advisors stay), templates, country flags, variables and dynamic modifiers, stability
+    and war support; political power, experience and command power stay with the original;
+  - the land: the script's `states` (or `all`) passed through `states_filter`; with neither, a block of the original's
+    states grown from the one farthest from its capital up to `size` of its states. Never the capital; the original
+    keeps a state. The revolter's capital is `capital`, else its state with the most victory points; it gets cores
+    where the original has them;
+  - `size` (else the ideology's popularity) splits the stockpile (each version in proportion), the manpower pool and
+    the population; `army_ratio` (else `size`) the divisions, those standing on the revolt's land first;
+  - the revolt's party leader goes over (`Hoi4Characters.CivilWarLeader`); `ruling_party` changes the original's;
+  - the revolter declares war on the original alone: no subjects, guarantors or calls to arms, no `on_declare_war`,
+    tension `TENSION_CIVIL_WAR_IMPACT` (0.2) of a war without a goal;
+  - the side that capitulates is annexed by the other, no conference; `on_civil_war_end_before_annexation` and
+    `on_civil_war_end` run (ROOT the winner, FROM the loser). The loser's stockpile and manpower go to the winner.
+- Scripts: `has_civil_war`, `civilwar_target`, `add_civil_war_target`; `is_original_tag` and the
+  `..._country_with_original_tag` iterators include the revolters.
+- Not yet: navies and air forces (no split, the game has neither), a winning revolter taking the original's tag
+  (it keeps its dynamic tag, with the original tag), the player choosing a side, generals following their
+  country (commanders are listed by tag), naming the revolter in panels that read the localised tag.
+
 ### Not modelled yet
 - HOI4's built-in opinion (same ideology, faction members) and trust; country leader traits' tension modifiers
   (`generate_wargoal_tension` from traits: only ideas and the ideology count).
@@ -155,4 +183,4 @@ From `NDefines.NAI.DIPLOMACY_*` where they exist, otherwise simple rules (`Hoi4D
 - The diplomacy screen (UI)
 - Faction rules, initiative, manifestos and goals (the newer faction system)
 - Volunteers, lend-lease, expeditionary forces, attachés, improve relations, coups, embargoes
-- Conditional surrender, governments in exile, civil wars
+- Conditional surrender, governments in exile

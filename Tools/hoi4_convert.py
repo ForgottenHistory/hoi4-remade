@@ -337,6 +337,16 @@ def convert(hoi4: Path, out: Path, only=None):
         m = re.match(r'^\s*([A-Z0-9]{3})\s*=\s*"([^"]+)"', line)
         if m:
             tags[m.group(1)] = m.group(2)
+    # HOI4's dynamic tags (zz_dynamic_countries.txt: D01, D02...), the countries a civil war splits off: the first
+    # DYNAMIC_TAGS of them, as countries with no land or history until a civil war gives them some (Hoi4CivilWars)
+    dynamic_file = hoi4 / "common" / "country_tags" / "zz_dynamic_countries.txt"
+    if dynamic_file.exists():
+        n = 0
+        for line in read_text(dynamic_file).splitlines():
+            m = re.match(r'^\s*(D[0-9]{2})\s*=\s*"([^"]+)"', line)
+            if m and n < DYNAMIC_TAGS:
+                tags[m.group(1)] = m.group(2)
+                n += 1
 
     colors_root = parse_pdx(read_text(hoi4 / "common" / "countries" / "colors.txt"))
     color_override = {k: parse_color(get(v, "color")) for k, _, v in colors_root if isinstance(v, list)}
@@ -2510,6 +2520,9 @@ def numeric_modifiers(block):
                 pass
     return mods
 
+
+# HOI4's dynamic tags kept for civil wars (each civil war going on takes one; a finished one frees it)
+DYNAMIC_TAGS = 20
 
 STATIC_MODIFIERS = ("stability_good_modifier", "stability_bad_modifier", "war_support_good_modifier",
                     "war_support_bad_modifier", "war_support_during_war")
@@ -4923,7 +4936,7 @@ HOI4_TEXT_KEYS = (
     "OFFICERS_SELECT_CUSTOM", "FILTER_ACTION_ENABLE", "FILTER_ACTION_DISABLE", "FILTER_ACTION_SOLO",
     "FILTER_ACTION_ENABLE_ALL", "FILTER_ACTION_DISABLE_ALL", "POLITICS_IDEA_REMOVE_COST", "POLITICS_IDEA_NO_REMOVE", "SHORTCUT",
     *(f"ADVISOR_CATEGORY_{i}" for i in range(1, 19)),
-    "EFFECT_ADD_COUNTRY_TO_TECH_SHARING_GROUP", "EFFECT_REMOVE_COUNTRY_FROM_TECH_SHARING_GROUP",
+    "EFFECT_ADD_COUNTRY_TO_TECH_SHARING_GROUP", "EFFECT_REMOVE_COUNTRY_FROM_TECH_SHARING_GROUP", "EFFECT_START_CIVIL_WAR",
     "EFFECT_SET_STATE_NAME", "EFFECT_RESET_STATE_NAME", "EFFECT_SET_PROVINCE_NAME", "EFFECT_RESET_PROVINCE_NAME",
     # resource names and the collection resource triggers count over (Hoi4TriggerText)
     "PRODUCTION_MATERIALS_OIL", "PRODUCTION_MATERIALS_ALUMINIUM", "PRODUCTION_MATERIALS_RUBBER",

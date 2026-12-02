@@ -35,7 +35,7 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `map/hoi4_state_data.json5` | Building definitions and state categories; per state: category, population, buildings, resources, victory points, cores, continent |
 | `map/hoi4_railways.json5`, `hoi4_ports.json5`, `hoi4_river_crossings.json5`, `hoi4_weather.json5` | Supply network, naval bases, river crossings, weather zones |
 | `map/visual_style.json5` | Shader parameters. Master copy: `Tools/hoi4_visual_style.json5`; this copy is hot reloaded in play mode |
-| `common/countries/*.json5`, `history/provinces/*.json5` | Engine country and province files |
+| `common/countries/*.json5`, `history/provinces/*.json5` | Engine country and province files. The country list ends with the first 20 of HOI4's dynamic tags (`D01`...), countries with no land or history that a civil war gives the split-off side (`Hoi4CivilWars`) |
 | `common/hoi4_technologies.json5` | Tech tree: costs, positions, links, modifiers, AI weights |
 | `common/hoi4_ideas.json5` | Ideas and laws with their category (slot), name, picture and modifiers (the starting ones, every law, every idea a focus names); a law also has its political power `cost`, `order` (its place in HOI4's files: the slot's list order) and `level` |
 | `common/hoi4_country_economy.json5`, `hoi4_country_stats.json5` | Per country: research slots, laws, starting ideas; stability, war support, population, ideology |

@@ -674,6 +674,28 @@ namespace Hoi4.Research
             }
         }
 
+        /// <summary>A civil war's new country (Hoi4CivilWars): research as the original's, as in HOI4 (both sides keep
+        /// what was researched and what is in progress; the slots are as many, empty; unused bonuses stay with the
+        /// original). Its technologies' modifiers join its own. Part of the simulation.</summary>
+        public void CloneCountry(ushort from, ushort to)
+        {
+            if (!countries.TryGetValue(from, out var src) || from == to) return;
+            var c = Create(to, src.Slots.Count);
+            c.StartSlots = src.StartSlots;
+            c.Speed = src.Speed;
+            foreach (var kv in src.CategoryBonus) c.CategoryBonus[kv.Key] = kv.Value;
+            foreach (var kv in src.Progress) c.Progress[kv.Key] = kv.Value;
+            foreach (var sl in src.Slots)
+                if (!sl.Empty) c.Progress[sl.Technology] = ProgressNow(src, sl);
+            for (int t = 0; t < techs.Count; t++)
+                if (src.Known[t])
+                {
+                    c.Known[t] = true;
+                    Hoi4.Modifiers.Hoi4Modifiers.AddTechnology(to, t, techs[t].Modifiers);
+                }
+            Changed?.Invoke(to);
+        }
+
         /// <summary>The country gets the technology at once (script: set_technology), as if researched: out of the slot
         /// researching it, its modifiers and unlocks. False when unknown or already known.</summary>
         public bool Grant(ushort country, int tech)

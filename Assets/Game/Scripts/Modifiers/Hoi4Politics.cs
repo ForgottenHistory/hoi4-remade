@@ -269,6 +269,30 @@ namespace Hoi4.Modifiers
             c.Share[i] = now;
         }
 
+        /// <summary>A civil war's new country (Hoi4CivilWars): the original's parties, leaders, names and popularity,
+        /// ruled by the revolt's ideology (HOI4 names the side by its ideology: SPA_fascism "Nationalist Spain"). Its
+        /// popularity of that ideology is at least POPULARITY. No elections. No on_actions: the civil war queues its
+        /// own. Part of the simulation.</summary>
+        public static void CloneCountry(ushort from, ushort to, string ideology, FP popularity)
+        {
+            if (from == to || to == 0) return;
+            var src = Of(from);
+            var c = new Country { Ruling = Index(ideology) < 0 ? src.Ruling : Index(ideology),
+                                  Name = src.Name, Def = src.Def, Adj = src.Adj };
+            for (int i = 0; i < 4; i++)
+            {
+                c.Share[i] = src.Share[i];
+                c.Party[i] = src.Party[i];
+                c.Leader[i] = src.Leader[i];
+                c.Names[i] = src.Names[i];
+                c.Defs[i] = src.Defs[i];
+                c.Adjs[i] = src.Adjs[i];
+            }
+            countries[to] = c;
+            if (c.Share[c.Ruling] < popularity) AddPopularity(to, Ideologies[c.Ruling], popularity - c.Share[c.Ruling]);
+            Core.Recording.SessionRecorder.Note("politics", "government", to, 0, 0, from, Ideologies[c.Ruling] + " (civil war)");
+        }
+
         static Country Mutable(ushort country)
         {
             if (!countries.TryGetValue(country, out var c)) countries[country] = c = new Country();

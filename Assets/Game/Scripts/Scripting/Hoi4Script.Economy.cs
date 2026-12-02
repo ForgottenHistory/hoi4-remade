@@ -199,8 +199,8 @@ namespace Hoi4.Scripts
                                           : Compare(">=", 0, call.Table(1).Number("count")));
             });
 
-            // any_country_with_original_tag_of(fn, { target = { "LIT", "LAT" } }): no country changes tag, so the
-            // countries of those tags that exist; the any_other_ form leaves this country out
+            // any_country_with_original_tag_of(fn, { target = { "LIT", "LAT" } }): the countries of those tags and
+            // their civil wars' revolters that exist; the any_other_ form leaves this country out
             country.SetMethod("any_country_with_original_tag_of", (ref ScriptCall call) =>
                 call.Return(Any(ref call, OriginalTagsOf(call.Table(2).Table("target"), 0), call.Function(1))));
             country.SetMethod("any_other_country_with_original_tag_of", (ref ScriptCall call) =>
@@ -221,10 +221,8 @@ namespace Hoi4.Scripts
         {
             var list = new List<CountryScope>();
             for (int i = 1; i <= targets.Length; i++)
-            {
-                var c = Country(targets[i].String);
-                if (c.Id != 0 && c.Id != except && Exists(c.Id)) list.Add(c);
-            }
+                foreach (ushort id in Hoi4.Diplomacy.Hoi4CivilWars.WithOriginal(Country(targets[i].String).Id))
+                    if (id != except && Exists(id)) list.Add(Country(id));
             return list;
         }
 

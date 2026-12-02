@@ -351,6 +351,17 @@ namespace Hoi4.Focus
             f.Y += focuses[at].Y;
         }
 
+        /// <summary>A civil war's new country (Hoi4CivilWars): the original's tree, completed focuses and the focus in
+        /// progress, as in HOI4 (both sides inherit them). Part of the simulation.</summary>
+        public void CloneCountry(ushort from, ushort to)
+        {
+            if (!countries.TryGetValue(from, out var src) || from == to) return;
+            var c = new CountryFocus { Tree = src.Tree, Current = src.Current, Progress = src.Progress, Saved = src.Saved };
+            c.Done.UnionWith(src.Done);
+            countries[to] = c;
+            Changed?.Invoke(to);
+        }
+
         /// <summary>Each country its tree: the highest weight, the default tree when none weighs anything.</summary>
         void AssignTrees()
         {

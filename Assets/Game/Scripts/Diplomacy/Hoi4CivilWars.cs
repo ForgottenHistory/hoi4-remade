@@ -1,0 +1,354 @@
+using System.Collections.Generic;
+using System.Linq;
+using Core;
+using Hoi4.Map;
+using Hoi4.Modifiers;
+using UnityEngine;
+using FP = Core.Data.FixedPoint64;
+
+namespace Hoi4.Diplomacy
+{
+    /// <summary>
+    /// GAME: HOI4's civil wars (start_civil_war). Part of the country rises against it as a new country: one of
+    /// HOI4's dynamic tags (D01...) not used yet, named and flagged as the original under the revolt's ideology
+    /// (Nationalist Spain), with the original as its original tag (is_original_tag, any_country_with_original_tag).
+    /// As in HOI4:
+    /// - both sides keep the research, focuses, doctrines, ideas (advisors stay), laws, templates, flags and
+    ///   variables; political power, experience and command power stay with the original;
+    /// - the land is the states the script names (and its states_filter), else a block of states sized by the
+    ///   revolt (its ideology's popularity when no size is given), never the original's capital;
+    /// - divisions (army_ratio, else size), the stockpile and the manpower are split by the revolt's size;
+    /// - the revolt's party leader goes over and leads it; the original may change its ruling party (ruling_party);
+    /// - the revolter declares war (tension TENSION_CIVIL_WAR_IMPACT of a war without a goal; no calls to arms,
+    ///   subjects and guarantors stay out);
+    /// - a side that capitulates is annexed by the other, with no peace conference (on_civil_war_end_before_annexation,
+    ///   on_civil_war_end: ROOT the winner, FROM the loser).
+    /// Navies and air forces aren't split (the game has neither yet).
+    /// </summary>
+    public static class Hoi4CivilWars
+    {
+        public sealed class Request
+        {
+            public string Ideology;          // the revolt's (null: the most popular one that doesn't rule)
+            public string RulingParty;       // the original's ruling party afterwards (null: unchanged)
+            public FP Size = FP.FromInt(-1); // share of the country, 0..1 (below 0: the ideology's popularity)
+            public FP ArmyRatio = FP.FromInt(-1); // share of the divisions (below 0: Size)
+            public int Capital;              // the revolt's capital state (0: its state with the most victory points)
+            public List<int> States;         // the states it takes (null: all, or by size when there's no filter)
+            public bool AllStates;           // states = all
+            public System.Func<int, bool> Filter; // states_filter
+        }
+
+        public sealed class CivilWar
+        {
+            public ushort Original, Revolter;
+            public int WarId;
+            public string Ideology;
+        }
+
+        static readonly Dictionary<ushort, ushort> originalOf = new Dictionary<ushort, ushort>(); // revolter -> original
+        static readonly List<CivilWar> active = new List<CivilWar>();
+        static readonly HashSet<ushort> used = new HashSet<ushort>();                         // dynamic tags given out
+        const int MaxDynamicTags = 99;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() { originalOf.Clear(); active.Clear(); used.Clear(); }
+
+        static GameState State => Engine.ArchonEngine.Instance != null ? Engine.ArchonEngine.Instance.GameState : null;
+
+        // ---- queries ------------------------------------------------------------------------------------------
+
+        /// <summary>The country it split from (its original tag's country): itself for any other.</summary>
+        public static ushort OriginalOf(ushort country) => originalOf.TryGetValue(country, out ushort o) ? o : country;
+
+        /// <summary>Whether the country is a civil war's new country (now or one that won).</summary>
+        public static bool IsRevolter(ushort country) => originalOf.ContainsKey(country);
+
+        public static IReadOnlyList<CivilWar> Active => active;
+
+        /// <summary>Whether the country is fighting a civil war, on either side (has_civil_war).</summary>
+        public static bool InCivilWar(ushort country)
+        {
+            foreach (var w in active) if (w.Original == country || w.Revolter == country) return true;
+            return false;
+        }
+
+        /// <summary>Whether the two fight a civil war against each other (civilwar_target).</summary>
+        public static bool Between(ushort a, ushort b)
+        {
+            foreach (var w in active)
+                if ((w.Original == a && w.Revolter == b) || (w.Original == b && w.Revolter == a)) return true;
+            return false;
+        }
+
+        /// <summary>The countries whose original tag is the country's: it, and the revolters split from it.</summary>
+        public static IEnumerable<ushort> WithOriginal(ushort original)
+        {
+            if (original == 0) yield break;
+            yield return original;
+            foreach (var kv in originalOf.OrderBy(kv => kv.Key))
+                if (kv.Value == original) yield return kv.Key;
+        }
+
+        // ---- starting -----------------------------------------------------------------------------------------
+
+        /// <summary>start_civil_war: the new country, 0 when none could rise (no free tag, no land to take). Part
+        /// of the simulation (an effect).</summary>
+        public static ushort Start(ushort original, Request r)
+        {
+            var gs = State;
+            if (gs == null || original == 0 || !Hoi4Diplomacy.Exists(original) || !Hoi4Politics.IsReady) return 0;
+            string tag = gs.Countries.GetCountryTag(original);
+
+            string ideology = r.Ideology;
+            if (Hoi4Politics.Index(ideology) < 0) ideology = MostPopularOpposition(original);
+            FP size = r.Size >= FP.Zero ? r.Size : Hoi4Politics.Popularity(original, ideology);
+            size = FP.Clamp(size, FP.FromFraction(1, 20), FP.FromFraction(19, 20));
+            FP armyRatio = r.ArmyRatio >= FP.Zero ? FP.Clamp(r.ArmyRatio, FP.Zero, FP.One) : size;
+
+            ushort rebel = FreeTag(gs);
+            if (rebel == 0)
+            {
+                Note("refused", original, 0, $"{tag}: no free dynamic tag for a civil war");
+                return 0;
+            }
+            string rebelTag = gs.Countries.GetCountryTag(rebel);
+
+            var states = PickStates(gs, original, r, size);
+            if (states.Count == 0)
+            {
+                Note("refused", original, rebel, $"{tag}: no states for the {ideology} civil war");
+                return 0;
+            }
+            used.Add(rebel);
+            originalOf[rebel] = OriginalOf(original);
+
+            // the country itself: politics, leader, what it knows and holds
+            Hoi4Politics.CloneCountry(original, rebel, ideology, size);
+            if (Hoi4Politics.Index(r.RulingParty) >= 0 && Hoi4Politics.Ruling(original) != r.RulingParty)
+                Hoi4Politics.SetRuling(original, r.RulingParty);
+            Hoi4.Characters.Hoi4Characters.CivilWarLeader(original, rebel, ideology);
+            Hoi4.Research.Hoi4Research.Instance?.CloneCountry(original, rebel);
+            Hoi4.Focus.Hoi4Focus.Instance?.CloneCountry(original, rebel);
+            Hoi4.Production.Hoi4Production.Instance?.CloneCountry(original, rebel);
+            Hoi4.Doctrines.Hoi4Doctrines.CloneCountry(original, rebel);
+            foreach (string idea in Hoi4Modifiers.Ideas(original).ToList())
+            {
+                if (Hoi4.Characters.Hoi4Characters.ByToken(idea) != 0) continue; // advisors stay
+                Hoi4Modifiers.AddIdea(rebel, idea);
+                ulong expiry = Hoi4Modifiers.Expiry(original, idea);
+                if (expiry != 0) Hoi4Modifiers.SetExpiry(rebel, idea, expiry);
+            }
+            Hoi4Stability.AddStability(rebel, Hoi4Stability.StabilityParts(original).Own - Hoi4Stability.StabilityParts(rebel).Own);
+            Hoi4Stability.AddWarSupport(rebel, Hoi4Stability.WarSupportParts(original).Own - Hoi4Stability.WarSupportParts(rebel).Own);
+            Hoi4.Scripts.Hoi4Script.CloneCountry(original, rebel);
+            Hoi4.Units.Hoi4Divisions.Instance?.CloneTemplates(tag, rebelTag);
+            Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(original, rebel, size);
+            Hoi4.Units.Hoi4Manpower.Instance?.SplitCountry(original, rebel, size);
+
+            // its land: cores where the original has them, a capital, a colour of its own
+            foreach (int s in Hoi4Regions.States)
+                if (Hoi4.War.Hoi4Territory.IsCore(s, tag)) Hoi4.War.Hoi4Territory.AddCore(s, rebelTag);
+            int capital = r.Capital != 0 && states.Contains(r.Capital) ? r.Capital : BestState(states);
+            Hoi4Capitals.SetState(gs, rebelTag, capital);
+            gs.Countries.SetCountryColor(rebel, Tint(gs.Countries.GetCountryColor(original), ideology));
+
+            // the divisions first, those standing on its land before the others (so they aren't sent home), then the land
+            int moved = SplitDivisions(gs, original, rebel, states, armyRatio);
+            foreach (int s in states) Hoi4.War.Hoi4Territory.TransferState(gs, s, rebel, "civil war");
+
+            var war = Hoi4Diplomacy.DeclareWar(rebel, original, null, why: $"{ideology} civil war", civil: true);
+            active.Add(new CivilWar { Original = original, Revolter = rebel, WarId = war != null ? war.Id : -1, Ideology = ideology });
+            Note("start", rebel, original,
+                 $"{rebelTag} ({Hoi4Politics.CountryName(rebel) ?? rebelTag}, {ideology}) rises against {tag}: size {size.ToDouble():0.##}, " +
+                 $"{states.Count} states (capital {capital}), {moved} divisions");
+            return rebel;
+        }
+
+        static string MostPopularOpposition(ushort country)
+        {
+            string ruling = Hoi4Politics.Ruling(country), best = null;
+            FP most = FP.FromInt(-1);
+            foreach (string i in Hoi4Politics.Ideologies)
+            {
+                if (i == ruling) continue;
+                FP p = Hoi4Politics.Popularity(country, i);
+                if (p > most) { most = p; best = i; }
+            }
+            return best;
+        }
+
+        static ushort FreeTag(GameState gs)
+        {
+            for (int i = 1; i <= MaxDynamicTags; i++)
+            {
+                ushort id = gs.Countries.GetCountryIdFromTag($"D{i:00}");
+                if (id == 0) break;  // the converter writes them in order
+                if (!used.Contains(id) && !Hoi4Diplomacy.Exists(id)) return id;
+            }
+            return 0;
+        }
+
+        /// <summary>The states the revolt takes, in id order: the script's (filtered), else a block grown from the
+        /// original's state farthest from its capital until it holds SIZE of its states. Never the capital, and
+        /// always leaving the original a state.</summary>
+        static List<int> PickStates(GameState gs, ushort original, Request r, FP size)
+        {
+            var owned = new List<int>();
+            foreach (int s in Hoi4Regions.States)
+                if (Hoi4.Scripts.Hoi4Script.StateOwner(s) == original) owned.Add(s);
+            ushort capitalProvince = Hoi4Capitals.Of(gs.Countries.GetCountryTag(original));
+            int capital = capitalProvince != 0 ? Hoi4Regions.State(capitalProvince) : 0;
+
+            var picked = new List<int>();
+            if (r.States != null || r.AllStates || r.Filter != null)
+            {
+                foreach (int s in r.States != null ? (IEnumerable<int>)r.States : owned)
+                    if (s != capital && owned.Contains(s) && (r.Filter == null || r.Filter(s)) && !picked.Contains(s)) picked.Add(s);
+            }
+            else picked = Block(gs, owned, capital, size);
+            if (picked.Count >= owned.Count) picked.RemoveAt(picked.Count - 1);
+            picked.Sort();
+            return picked;
+        }
+
+        static List<int> Block(GameState gs, List<int> owned, int capital, FP size)
+        {
+            var result = new List<int>();
+            if (owned.Count < 2) return result;
+            int want = Mathf.Clamp((size * FP.FromInt(owned.Count)).ToInt(), 1, owned.Count - 1);
+            var neighbours = StateNeighbours(gs, owned);
+            // the state farthest (in state steps) over land from the capital seeds it (not an island or a colony,
+            // which would leave the block nowhere to grow)
+            var dist = Distances(neighbours, capital != 0 && owned.Contains(capital) ? capital : owned[0]);
+            var reachable = owned.Where(s => s != capital && dist.ContainsKey(s)).ToList();
+            if (reachable.Count == 0) reachable = owned.Where(s => s != capital).ToList();
+            int seed = reachable.OrderByDescending(s => dist.TryGetValue(s, out int d) ? d : 0).ThenBy(s => s).First();
+            var frontier = new SortedSet<int> { seed };
+            var seen = new HashSet<int> { seed, capital };
+            while (result.Count < want && frontier.Count > 0)
+            {
+                // the frontier state farthest from the capital next, so the capital's side stays the original's
+                int next = frontier.OrderByDescending(s => dist.TryGetValue(s, out int d) ? d : int.MaxValue).ThenBy(s => s).First();
+                frontier.Remove(next);
+                result.Add(next);
+                foreach (int n in neighbours[next])
+                    if (seen.Add(n)) frontier.Add(n);
+            }
+            return result;
+        }
+
+        static Dictionary<int, List<int>> StateNeighbours(GameState gs, List<int> states)
+        {
+            var set = new HashSet<int>(states);
+            var map = new Dictionary<int, List<int>>();
+            foreach (int s in states)
+            {
+                var near = new SortedSet<int>();
+                foreach (ushort p in Hoi4Regions.ProvincesOf(s))
+                {
+                    if (Hoi4Regions.IsWater(p)) continue;
+                    var n = gs.Adjacencies.GetNeighbors(p, Unity.Collections.Allocator.Temp);
+                    foreach (ushort q in n)
+                    {
+                        int t = Hoi4Regions.State(q);
+                        if (t != s && set.Contains(t)) near.Add(t);
+                    }
+                    n.Dispose();
+                }
+                map[s] = near.ToList();
+            }
+            return map;
+        }
+
+        static Dictionary<int, int> Distances(Dictionary<int, List<int>> neighbours, int from)
+        {
+            var dist = new Dictionary<int, int> { [from] = 0 };
+            var queue = new Queue<int>();
+            queue.Enqueue(from);
+            while (queue.Count > 0)
+            {
+                int s = queue.Dequeue();
+                foreach (int n in neighbours[s])
+                    if (!dist.ContainsKey(n)) { dist[n] = dist[s] + 1; queue.Enqueue(n); }
+            }
+            return dist;
+        }
+
+        static int BestState(List<int> states)
+        {
+            var war = Hoi4.War.Hoi4War.Instance;
+            int best = states[0], most = -1;
+            foreach (int s in states)
+            {
+                int vp = 0;
+                if (war != null) foreach (ushort p in Hoi4Regions.ProvincesOf(s)) vp += war.VictoryPoints(p);
+                if (vp > most) { most = vp; best = s; }
+            }
+            return best;
+        }
+
+        /// <summary>The original's colour moved a third of the way to the ideology's, so the two sides differ on the map.</summary>
+        static Color32 Tint(Color32 c, string ideology)
+        {
+            int i = Hoi4Politics.Index(ideology);
+            if (i < 0) return c;
+            Color32 k = Hoi4Politics.IdeologyColor(i);
+            return new Color32((byte)((c.r * 2 + k.r) / 3), (byte)((c.g * 2 + k.g) / 3), (byte)((c.b * 2 + k.b) / 3), 255);
+        }
+
+        static int SplitDivisions(GameState gs, ushort original, ushort rebel, List<int> states, FP ratio)
+        {
+            var divisions = Hoi4.Units.Hoi4Divisions.Instance;
+            if (divisions == null) return 0;
+            var units = gs.Units.GetCountryUnits(original);
+            units.Sort();
+            int want = (ratio * FP.FromInt(units.Count)).ToInt();
+            var land = new HashSet<int>(states);
+            // on its land first, then the rest from the highest id (the newest)
+            var order = units.Where(u => land.Contains(Hoi4Regions.State(gs.Units.GetUnit(u).provinceID)))
+                             .Concat(units.Where(u => !land.Contains(Hoi4Regions.State(gs.Units.GetUnit(u).provinceID))).Reverse())
+                             .Take(want).ToList();
+            foreach (ushort u in order) divisions.Transfer(gs, u, rebel);
+            return order.Count;
+        }
+
+        // ---- ending -------------------------------------------------------------------------------------------
+
+        /// <summary>From Hoi4War when a country capitulates: true when that ends a civil war (the other side annexes
+        /// it; no peace conference). Part of the simulation.</summary>
+        public static bool OnCapitulation(ushort loser)
+        {
+            var cw = active.Find(w => w.Original == loser || w.Revolter == loser);
+            if (cw == null) return false;
+            ushort winner = cw.Original == loser ? cw.Revolter : cw.Original;
+            if (!Hoi4Diplomacy.Exists(winner)) return false;
+            active.Remove(cw);
+            var gs = State;
+            Hoi4.Events.Hoi4OnActions.Fire("on_civil_war_end_before_annexation", winner, loser);
+            Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(loser, winner, FP.One);
+            Hoi4.Units.Hoi4Manpower.Instance?.MergeCountry(loser, winner);
+            Hoi4Diplomacy.Annex(winner, loser);
+            if (IsRevolter(loser))   // a beaten revolter is gone for good: its cores go with it
+            {
+                string lost = Tag(gs, loser);
+                foreach (int s in Hoi4Regions.States) Hoi4.War.Hoi4Territory.RemoveCore(s, lost);
+            }
+            Note("end", winner, loser, $"{Tag(gs, winner)} wins the civil war and annexes {Tag(gs, loser)}");
+            Hoi4.Events.Hoi4OnActions.Fire("on_civil_war_end", winner, loser);
+            return true;
+        }
+
+        /// <summary>add_civil_war_target: a war between the two counts as a civil war (its loser is annexed).</summary>
+        public static void AddTarget(ushort country, ushort target)
+        {
+            if (country == 0 || target == 0 || Between(country, target)) return;
+            active.Add(new CivilWar { Original = country, Revolter = target, WarId = -1 });
+        }
+
+        static string Tag(GameState gs, ushort c) => gs != null && c != 0 ? gs.Countries.GetCountryTag(c) : "";
+
+        static void Note(string kind, ushort country, ushort target, string text) =>
+            Core.Recording.SessionRecorder.Note("civil_war", kind, country, 0, 0, target, text);
+    }
+}

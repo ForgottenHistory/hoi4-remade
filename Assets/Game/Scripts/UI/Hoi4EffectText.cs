@@ -275,6 +275,8 @@ namespace Hoi4.UI
                 case "transfer_state_to":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_" + x.Effect.ToUpperInvariant()).Replace("@$TAG$", ""),
                         ("COUNTRY", CountryName((ushort)Num(a[0]))));
+                case "start_civil_war":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_START_CIVIL_WAR"), ("IDEOLOGY", Hoi4Characters.IdeologyName((string)a[0])));
                 case "retire_character":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_RETIRE_CHARACTER"),
                         ("NAME", Hoi4Script.CharacterName((string)a[0])), ("COUNTRY", CountryName(country)));

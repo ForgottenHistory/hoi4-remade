@@ -556,6 +556,12 @@ def scoped(expr, kind, body_items, ctx, ind, name=None):
     return [f"{ind}do", f"{ind}  local {var} = {expr}"] + body(var, ind + "  ") + [f"{ind}end"]
 
 
+# start_civil_war's own fields; the rest of its block is effects run on the new country
+CIVIL_WAR_PARAMS = {"ideology", "ruling_party", "size", "army_ratio", "navy_ratio", "air_ratio", "capital", "states",
+                    "states_filter", "keep_all_characters", "keep_unit_leaders", "keep_unit_leaders_trigger",
+                    "keep_scientists_trigger", "keep_political_leader", "keep_political_party_members"}
+
+
 def effect(k, op, v, ctx, ind):
     kl = k.lower()
     block = isinstance(v, list)
@@ -666,6 +672,34 @@ def effect(k, op, v, ctx, ind):
         if name in LUA_KEYWORDS:      # FOR (Formosa)
             name += "_"
         return scoped(scope[0], scope[1], v, ctx, ind, name)
+
+    if block and kl == "start_civil_war":
+        # start_civil_war { ideology, ruling_party, size, *_ratio, capital, states (a list or "all"),
+        # states_filter = function(s) trigger end, effects = function(c2) ... end }: the effects HOI4 lists in the
+        # block run on the new country; the keep_* character rules are left out (characters don't split yet)
+        stats[kl] += 1
+        parts = []
+        for key, _, x in v:
+            k2 = (key or "").lower()
+            if k2 in ("ideology", "ruling_party", "size", "army_ratio", "navy_ratio", "air_ratio", "capital")                     and isinstance(x, str):
+                parts.append(f"{inner}{k2} = {lit(x, ctx)},")
+            elif k2 == "states":
+                parts.append(f"{inner}states = {table(x, ctx) if isinstance(x, list) else quote(x)},")
+        filt = get(v, "states_filter")
+        if isinstance(filt, list):
+            var = ctx.fresh("state")
+            ctx.stack.append((var, "state"))
+            head = f"{inner}states_filter = function({var}) return "
+            parts.append(head + fmt(combine("all", trig_list(filt, ctx, False), False), inner, len(head) - len(inner)) + " end,")
+            ctx.stack.pop()
+        rest = [t for t in v if (t[0] or "").lower() not in CIVIL_WAR_PARAMS]
+        if rest:
+            var = ctx.fresh("country")
+            ctx.stack.append((var, "country"))
+            body = effects(rest, ctx, inner + "  ")
+            ctx.stack.pop()
+            parts += [f"{inner}effects = function({var})"] + body + [f"{inner}end,"]
+        return [f"{ind}{recv}:start_civil_war {{"] + parts + [f"{ind}}}"]
 
     # ---- effects with a clearer shape than their block
     if kl in ("add_ideas", "remove_ideas"):
