@@ -99,3 +99,6 @@
 .tb-production.open { --sprite: "gfx/interface/topbar/production_button_1.png"; }
 .tb-deployment { --sprite: "gfx/interface/topbar/deployment_button_0.png"; left: 511px; top: 35px; width: 55px; height: 41px; }
 .tb-deployment.open { --sprite: "gfx/interface/topbar/deployment_button_1.png"; }
+/* officer_corp_button (336, 0) of the menu buttons: the Officer Corps screen */
+.tb-officers { --sprite: "gfx/interface/topbar/officer_corp_button_0.png"; left: 621px; top: 35px; width: 55px; height: 41px; }
+.tb-officers.open { --sprite: "gfx/interface/topbar/officer_corp_button_1.png"; }

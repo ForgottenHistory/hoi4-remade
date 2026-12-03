@@ -1,0 +1,80 @@
+/* HOI4 Officer Corps screen (interface/countryofficercorpview.gui). Positions and sizes are HOI4's, in HOI4 pixels.
+   Sprites from gfx/interface/officers/ (converter: Tools/hoi4_officers.py), the advisor badges and portraits from
+   the political screen's. Prototype: Tools/prototypes/officers/render_officer_corps.py */
+
+.oc-window { position: absolute; left: 0; top: 78px; bottom: 0; width: 550px; display: none; }
+.oc-bg {
+    --sprite: "gfx/interface/officers/bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.oc-header-bg { --sprite: "gfx/interface/officers/header_bg.png"; left: 5px; top: 7px; width: 543px; height: 41px; }
+.oc-title { left: 45px; top: 10px; height: 34px; font-size: 22px; letter-spacing: 3px; }
+.oc-close { --sprite: "gfx/interface/officers/close.png"; left: 508px; top: 9px; width: 32px; height: 33px; }
+
+/* advisor_theorist_entry (11, 45); the slots on it are placed in code */
+.oc-strip { --sprite: "gfx/interface/officers/strip.png"; left: 11px; top: 45px; width: 527px; height: 71px; }
+.oc-staff { position: absolute; left: 0; top: 0; width: 550px; height: 116px; }
+/* preferred_tactic_container (400, 0): the button at (5, 50) with the tactic's icon on it */
+.oc-tactic { --sprite: "gfx/interface/officers/tactic_button.png"; left: 405px; top: 50px; width: 101px; height: 60px; }
+.oc-tactic-icon { --sprite: "gfx/interface/officers/tactic_icon.png"; left: 39px; top: 19px; width: 23px; height: 21px; }
+
+/* an advisor slot: the empty card (GFX_select_advisor, 63 x 66) or the hired advisor's portrait, the slot's badge
+   (or the advisor's category) centred on (43, 45) */
+.oc-slot { position: absolute; width: 63px; height: 66px; }
+.oc-slot-picture { position: absolute; left: 0; top: 0; -unity-background-image-tint-color: rgb(232, 232, 232); }
+.oc-slot:hover .oc-slot-picture { -unity-background-image-tint-color: rgb(255, 245, 215); }
+.oc-slot-badge { position: absolute; left: 29px; top: 31px; width: 28px; height: 28px; }
+/* leader_text: a hired chief's name beside the slot */
+.oc-slot-name { left: 66px; top: 8px; width: 110px; height: 23px; font-size: 15px; -unity-font-style: bold; }
+
+/* officer_core_view (0, 173), 57 higher without the hq_ribbon band; margin 13 */
+.oc-view { position: absolute; left: 0; top: 116px; right: 0; bottom: 0; }
+.oc-view-bg {
+    --sprite: "gfx/interface/officers/view_bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.oc-scroll { position: absolute; left: 13px; top: 4px; right: 6px; bottom: 10px; }
+.oc-sections { position: relative; width: 513px; flex-shrink: 0; }
+
+/* a section (army_header...): its marble tiled, the banner at (0, -12), the emblem, the title at (110, 6) */
+.oc-section { position: absolute; left: 0; width: 513px; }
+.oc-marble {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden;
+    background-repeat: repeat; background-size: 516px 242px; background-position: left top;
+}
+.oc-banner-clip { position: absolute; left: 0; top: -12px; width: 516px; overflow: hidden; }
+.oc-banner { left: 0; top: 0; width: 516px; height: 242px; }
+.oc-emblem { position: absolute; }
+.oc-section-title { left: 110px; top: 2px; width: 240px; height: 26px; font-size: 16px; -unity-font-style: bold; }
+
+/* X_doctrine_button: the background at (28, 45), the grand doctrine's picture centred on it, the number box with
+   a cell a track under it */
+.oc-doctrine { position: absolute; width: 89px; height: 77px; }
+.oc-doctrine-bg { left: 0; top: 0; width: 89px; height: 77px; }
+.oc-doctrine-icon { position: absolute; }
+.oc-doctrine-numbers { position: absolute; top: 50px; height: 21px; flex-direction: row; }
+.oc-doctrine-track { flex-grow: 1; flex-basis: 0; height: 21px; align-items: center; justify-content: center; }
+.oc-doctrine-track-text {
+    color: var(--hoi4-text); font-size: 12px; -unity-font-style: bold; -unity-text-align: middle-center;
+    padding: 0; margin: 0;
+}
+.oc-doctrine-track-full { width: 14px; height: 14px; }
+
+/* the roster buttons (GFX_diplo_filter_entry frame 2). Their screens do not exist yet: dimmed */
+.oc-roster {
+    --sprite: "gfx/interface/officers/roster_1.png"; left: 382px; width: 123px; height: 34px;
+    -unity-background-image-tint-color: rgb(190, 190, 190);
+}
+.oc-roster-label { left: 0; top: 0; width: 123px; height: 32px; font-size: 13px; -unity-font-style: bold; color: rgb(190, 190, 180); }
+
+/* a spirit plaque (168 x 70 at the view's scale of 0.9) with its emblem. Spirits are not in yet: the empty look */
+.oc-plaque { position: absolute; width: 151px; height: 63px; }
+.oc-plaque-bg { --sprite: "gfx/interface/officers/plaque_empty.png"; left: 0; top: 0; width: 151px; height: 63px; }
+.oc-plaque-icon { left: 38px; top: -17px; width: 78px; height: 83px; }
+
+/* a modifier cell (modifier_entry of countryarmyview.gui): GFX_modifier_bg at (0, 1), the icon at (5, 5), the
+   value right-aligned in 39 px from x 30 */
+.oc-cell { position: absolute; width: 72px; height: 33px; }
+.oc-cell-bg { --sprite: "gfx/interface/officers/mod_bg.png"; left: 0; top: 1px; width: 74px; height: 32px; }
+.oc-cell-icon { position: absolute; left: 5px; top: 5px; }
+.oc-cell-value { left: 26px; top: 6px; width: 42px; height: 22px; font-size: 12px; -unity-font-style: bold; }

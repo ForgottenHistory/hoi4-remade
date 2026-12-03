@@ -1,0 +1,28 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- HOI4 Officer Corps screen (interface/countryofficercorpview.gui), positions in HOI4 pixels.
+         The advisor slots and the sections (army, navy, air, special forces) are built in code
+         (Hoi4OfficerCorpsPanel). Prototype: Tools/prototypes/officers/render_officer_corps.py -->
+    <ui:VisualElement name="officer-corps-panel" class="oc-window" picking-mode="Position">
+        <ui:VisualElement class="spr oc-bg" picking-mode="Ignore" />
+        <ui:VisualElement class="spr oc-header-bg" picking-mode="Ignore" />
+        <ui:Label name="oc-title" class="hoi4-label oc-title" text="OFFICER CORPS" picking-mode="Ignore" />
+
+        <!-- the strip: military high command, the theorist, the preferred tactic -->
+        <ui:VisualElement class="spr oc-strip" picking-mode="Ignore" />
+        <ui:VisualElement name="oc-staff" class="oc-staff" picking-mode="Ignore" />
+        <!-- preferred tactics are not in yet: it does nothing -->
+        <ui:VisualElement name="oc-tactic" class="spr oc-tactic" picking-mode="Position">
+            <ui:VisualElement class="spr oc-tactic-icon" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <!-- officer_core_view: the sections, scrolled -->
+        <ui:VisualElement class="oc-view" picking-mode="Ignore">
+            <ui:VisualElement class="spr oc-view-bg" picking-mode="Ignore" />
+            <ui:ScrollView name="oc-scroll" class="oc-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                <ui:VisualElement name="oc-sections" class="oc-sections" picking-mode="Ignore" />
+            </ui:ScrollView>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="oc-close" class="spr hoi4-button oc-close" picking-mode="Position" tooltip="Close" />
+    </ui:VisualElement>
+</ui:UXML>

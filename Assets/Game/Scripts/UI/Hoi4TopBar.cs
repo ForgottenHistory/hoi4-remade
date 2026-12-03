@@ -44,7 +44,7 @@ namespace Hoi4.UI
         TimeManager time;
         PlayerState player;
         UIDocument document;
-        VisualElement bar, flag, pill, productionButton, constructionButton, deploymentButton, researchButton;
+        VisualElement bar, flag, pill, productionButton, constructionButton, deploymentButton, researchButton, officersButton;
         Label politicalPower, stability, warSupport, manpower, date;
         VisualElement decisionsButton, decisionsTimeoutBg, decisionsTakeBg;
         Label decisionsTimeout, decisionsTake;
@@ -173,6 +173,8 @@ namespace Hoi4.UI
             decisionsTakeBg = bar.Q("decisions-take-bg");
             researchButton = bar.Q("research-button");
             researchButton.RegisterCallback<ClickEvent>(_ => Hoi4ResearchPanel.Instance?.Toggle());
+            officersButton = bar.Q("officers-button");
+            officersButton.RegisterCallback<ClickEvent>(_ => Hoi4OfficerCorpsPanel.Instance?.Toggle());
             bar.Q("speed-down").RegisterCallback<ClickEvent>(_ => StepSpeed(-1));
             bar.Q("speed-up").RegisterCallback<ClickEvent>(_ => StepSpeed(+1));
             for (int i = 0; i < steps.Length; i++)
@@ -212,6 +214,7 @@ namespace Hoi4.UI
             if (constructionButton != null) constructionButton.EnableInClassList("open", Hoi4ConstructionPanel.IsOpen);
             if (deploymentButton != null) deploymentButton.EnableInClassList("open", Hoi4DeploymentPanel.IsOpen);
             if (researchButton != null) researchButton.EnableInClassList("open", Hoi4ResearchPanel.IsOpen);
+            if (officersButton != null) officersButton.EnableInClassList("open", Hoi4OfficerCorpsPanel.IsOpen);
         }
 
         void LoadStats()

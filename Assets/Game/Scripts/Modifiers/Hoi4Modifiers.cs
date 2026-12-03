@@ -168,6 +168,7 @@ namespace Hoi4.Modifiers
             var used = new SortedSet<string>(System.StringComparer.Ordinal);
             foreach (string k in Keys) used.Add(k);
             foreach (string k in Hoi4.Doctrines.Hoi4Doctrines.ModifierKeys()) used.Add(k); // cost and mastery gain factors
+            foreach (string k in Hoi4.Politics.Hoi4OfficerCorps.ModifierKeys()) used.Add(k); // the Officer Corps screen's cells
             foreach (var c in Hoi4IdeaCategories.Categories)                 // a law's or advisor's cost (Hoi4Laws, Hoi4Advisors)
                 foreach (var slot in c.Slots) used.Add(slot.Slot + CostFactorSuffix);
             void See(string k) { if (IsBuildingSpeed(k)) used.Add(k); }

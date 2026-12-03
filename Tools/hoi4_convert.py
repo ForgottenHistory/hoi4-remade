@@ -556,6 +556,8 @@ def convert(hoi4: Path, out: Path, only=None):
         convert_state_view(hoi4, out, state_centers, tag_ruling)
         convert_move_arrow(hoi4, out)
         convert_politics_gfx(hoi4, out, write_idea_categories(hoi4, out, loc)[0])
+        import hoi4_officers
+        hoi4_officers.write(hoi4, out, loc)     # the Officer Corps screen: sprites and modifier cells
         convert_techtree_gfx(hoi4, out, loc)
         convert_focus_gfx(hoi4, out, loc)
         convert_scrollbar_gfx(hoi4, out)
@@ -4006,6 +4008,7 @@ TOPBAR_KEEP = [
     "button_speedstep1", "button_speedstep2", "button_speedstep3", "button_speedstep4", "button_speedstep5",
     "DateText", "menu_button", "help_button", "threat_button", "threat_value",
     "production_button", "production_button_glow", "construction_button", "deployment_button", "technology_button",
+    "officer_corp_button",
     # command power and army / navy / air experience, each in a box of GFX_tiled_generic_bg_1 (tiled_generic_bg_1.png)
     "command_power_icon", "command_power_value", "experience_icon", "experience_value",
     "navy_experience_icon", "navy_experience_value", "air_experience_icon", "air_experience_value",
@@ -5037,6 +5040,15 @@ HOI4_TEXT_KEYS = (
     "EFFECT_GIVE_MILITARY_ACCESS", "EFFECT_ADD_OPINION", "EFFECT_REVERSE_ADD_OPINION", "EFFECT_REMOVE_OPINION",
     "EFFECT_SET_COSMETIC_TAG",
     "DECISIONVIEW_TITLE", "DECISIONSVIEW_EVENT_HEADER", "POPUP_MINOR_EVENTS", "POPUP_EVENTS", "POPUP_NEWS",
+    # the Officer Corps screen (Hoi4OfficerCorpsPanel)
+    "OFFICER_CORPS_LABEL", "OFFICER_CORP_ARMY_DOCTRINE", "OFFICER_CORP_NAVY_DOCTRINE", "OFFICER_CORP_AIR_DOCTRINE",
+    "OFFICER_CORP_SPECIAL_FORCES_DOCTRINE", "COMMANDER_ROSTER_ARMY_BUTTON", "COMMANDER_ROSTER_NAVY_BUTTON",
+    "COMMANDER_ROSTER_DIVISION_BUTTON", "COMMANDER_ROSTER_ARMY_TOOLTIP", "COMMANDER_ROSTER_ARMY_TOOLTIP_DELAYED",
+    "COMMANDER_ROSTER_NAVY_TOOLTIP", "COMMANDER_ROSTER_NAVY_TOOLTIP_DELAYED", "COMMANDER_ROSTER_DIVISION_TOOLTIP",
+    "COMMANDER_ROSTER_DIVISION_TOOLTIP_DELAYED", "OFFICER_CORP_PREFERRED_TACTICS_SELECTION",
+    "OFFICER_CORP_NO_PREFERRED_TACTIC", "GRAND_DOCTRINE_TITLE", "OPEN_DOCTRINE_VIEW_PROMPT", "SELECT_GRAND_DOCTRINE_PROMPT",
+    "DOCTRINE_TRACK_INACTIVE", "DOCTRINE_TRACK_NUM_REWARDS", "DOCTRINE_TRACK_COMPLETED",
+    "MODIFIER_BASE_VALUE", "MODIFIER_BASE_VALUE_PERCENTAGE", "MOD_HOUR",
 )
 
 

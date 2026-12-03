@@ -46,6 +46,8 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `gfx/leaders/TAG_ideology.png` | The portrait of a country's leader under an ideology |
 | `gfx/interface/ideas/*.png` | The pictures of laws and national spirits (an idea's `picture` in `hoi4_ideas.json5`) |
 | `gfx/interface/politics/*.png` | The political screen's sprites |
+| `common/hoi4_officer_corps.json5` | The Officer Corps screen's modifier cells per section (army, navy, air, special_forces): the modifier, its name and description, the base value it is shown on top of, how the number is written and which way is good (`Tools/hoi4_officers.py`) |
+| `gfx/interface/officers/*.png` | The Officer Corps screen's sprites: the window's, `mod_<modifier>.png` (a cell's icon), `spirit_icon_<n>.png` and `doctrine_<grand doctrine>.png` |
 | `common/hoi4_focus_view.json5` | The focus screen's text: every focus's name (scripted localisation resolved, per ideology where it differs; `{ROOT_NAME}`, `{ROOT_PLAIN}`, `{ROOT_DEF}`, `{ROOT_ADJ}` stand for the country's own names), each focus's description the same way, the search filters (priority, name), the icon shown for a focus whose icon is chosen by triggers |
 | `gfx/interface/focus/*.png`, `gfx/interface/focus/goals/*.png` | The focus screen's sprites (the tree and the detail window) and every focus icon (by GFX name) |
 | `common/hoi4_event_texts.json5` | The texts events show (titles, descriptions, option names) by localisation key, resolved like the focus names; `{FROM_NAME}`, `{FROM_DEF}`... stand for the sender's names |

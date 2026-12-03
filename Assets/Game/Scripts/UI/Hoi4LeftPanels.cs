@@ -2,7 +2,7 @@ namespace Hoi4.UI
 {
     /// <summary>
     /// GAME: the screens that share the left side under the top bar (politics, decisions, research with its tech tree,
-    /// production, construction, deployment). A plain map click (one no screen took for itself: placing a building, picking a deploy
+    /// production, construction, deployment, officer corps). A plain map click (one no screen took for itself: placing a building, picking a deploy
     /// location) closes them all, then opens the state view (left click) or diplomacy (right click), like HOI4.
     /// Opening one closes the others (each calls CloseAll before it opens), and selecting divisions closes them all
     /// (Watch): one list here, so a new screen added to it is closed everywhere.
@@ -21,6 +21,7 @@ namespace Hoi4.UI
             if (Hoi4DeploymentPanel.IsOpen) Hoi4DeploymentPanel.Instance.Close();
             if (Hoi4PoliticsPanel.IsOpen) Hoi4PoliticsPanel.Instance.Close();
             if (Hoi4DecisionPanel.IsOpen) Hoi4DecisionPanel.Instance.Close();
+            if (Hoi4OfficerCorpsPanel.IsOpen) Hoi4OfficerCorpsPanel.Instance.Close();
         }
     }
 }
