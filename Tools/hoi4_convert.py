@@ -2445,34 +2445,63 @@ def convert_move_arrow(hoi4: Path, out: Path, arrow_name="move_thick"):
 CHOSEN_IDEA_SLOTS = ("industrial_concern",)
 
 
+def spirit_slots(hoi4: Path):
+    """{slot: (experience, cost)} of the Officer Corps' spirit slots (common/idea_tags: the idea categories of type
+    army_spirit, navy_spirit and air_spirit, academy_spirit 20 army experience...). Their ideas are chosen like an
+    industrial concern, but paid with that experience and never removed, only replaced (removal_cost = -1)."""
+    slots = {}
+    for f in sorted((hoi4 / "common" / "idea_tags").glob("*.txt")):
+        cats = get(parse_pdx(read_text(f)), "idea_categories", [])
+        for cat, _, body in cats if isinstance(cats, list) else []:
+            kind = get(body, "type") if isinstance(body, list) else None
+            if kind in ("army_spirit", "navy_spirit", "air_spirit"):
+                slots[cat] = (kind.split("_")[0], _number(get(body, "cost")) or 0.0)
+    return slots
+
+
 # Modifiers the economy uses (consumer goods and construction speed), from ideas (`modifier = {}`) and technologies
 def load_idea_modifiers(hoi4: Path):
     """{idea: {"category", "law", "default", "mods"}} from common/ideas (every numeric modifier in mods)."""
     ideas = {}
+    spirits = spirit_slots(hoi4)
+    chosen = set(CHOSEN_IDEA_SLOTS) | set(spirits)
     for f in sorted((hoi4 / "common" / "ideas").glob("*.txt")):
         root = get(parse_pdx(read_text(f)), "ideas", [])
         for cat, _, body in root if isinstance(root, list) else []:
             if not isinstance(body, list):
                 continue
-            law = get(body, "law") == "yes" or cat in CHOSEN_IDEA_SLOTS
+            law = get(body, "law") == "yes" or cat in chosen
             list_view = get(body, "use_list_view") == "yes"
             for name, _, idea in body:
                 if not isinstance(idea, list) or name is None:
                     continue
                 mods = {}
+                custom = []
                 m = get(idea, "modifier")
                 for k, _, v in (m if isinstance(m, list) else []):
-                    if isinstance(k, str):
+                    if k == "custom_modifier_tooltip":
+                        custom.append(v)
+                    elif isinstance(k, str):
                         try:
                             mods[k] = mods.get(k, 0.0) + float(v)
                         except (TypeError, ValueError):
                             pass
+                # its own equipment_bonus blocks (a spirit's; one block an equipment)
+                own_equipment = [
+                    (ek, [(sk, float(sv)) for sk, _, sv in ev if isinstance(sk, str) and sk != "instant"
+                          and _number(sv) is not None], get(ev, "instant") == "yes")
+                    for bk, _, eb in idea if bk == "equipment_bonus" and isinstance(eb, list)
+                    for ek, _, ev in eb if isinstance(ek, str) and isinstance(ev, list)]
                 avail = get(idea, "available")
                 rule = get(idea, "rule")
                 rb = get(idea, "research_bonus")
                 traits = get(idea, "traits")
                 ideas[name] = {"category": cat, "law": law, "default": get(idea, "default") == "yes", "mods": mods,
-                               "optional": cat in CHOSEN_IDEA_SLOTS, "list_view": list_view,
+                               "optional": cat in chosen, "list_view": list_view,
+                               # a spirit: the experience it is paid with (its slot's cost when it has none)
+                               "xp": spirits[cat][0] if cat in spirits else None,
+                               "slot_cost": spirits[cat][1] if cat in spirits else None,
+                               "custom": custom, "equipment": own_equipment,
                                # research_bonus = { industry = 0.15 }: research speed on the category's technologies
                                "research": {k: float(v) for k, _, v in (rb if isinstance(rb, list) else [])
                                             if isinstance(k, str) and _number(v) is not None},
@@ -2597,7 +2626,8 @@ def write_modifier_text(hoi4: Path, out: Path, loc):
             exact += 1
         else:
             percent = re.search(r"_factor|_speed|_chance|_efficiency|_bonus|_mult|_reduction|_modifier$", key)
-            fmt = "+=" + ("%" if percent else "") + decimals
+            # a cost is better lower (unit_light_armor_design_cost_factor, army_leader_cost_factor)
+            fmt = ("-=" if "_cost" in key else "+=") + ("%" if percent else "") + decimals
         out_mods[key] = {"name": loc_refs(name, loc) if name else key.replace("_", " ").capitalize(), "format": fmt}
     for key, fmt in MODIFIER_FORMAT_SEEN.items():
         if key in out_mods:
@@ -3501,6 +3531,16 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
         mods = dict(i["mods"])
         e = {"category": i["category"], "law": i["law"], "name": loc_refs(loc.get(i["name"] or n) or loc.get(n, n), loc),
              "picture": picture(n, i)}
+        if i["custom"]:
+            # custom_modifier_tooltip: lines of text after the modifiers ("Officers: 50% chance of +1 Attack...")
+            e["custom"] = [loc_refs(loc.get(k, k), loc) for k in i["custom"]]
+        equipment = []
+        bonus = {}
+        for ek, st, instant in i["equipment"]:
+            equipment.append([loc.get(ek, ek), [[stat_name(sk), sv] for sk, sv in st]])
+            b = bonus.setdefault((ek, instant), {})
+            for sk, sv in st:
+                b[sk] = round(b.get(sk, 0.0) + sv, 6)
         if i["traits"]:
             # an idea's traits (an industrial concern's "Refining Concern") add their modifiers to its own, and
             # their equipment bonuses: [equipment name, [[stat name, value]...]] (shown), and by key for the game (equipment_bonus: Hoi4EquipmentBonuses)
@@ -3519,8 +3559,6 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
                                          get(ev, "instant") == "yes")
                                         for ek, _, ev in eb if isinstance(ek, str) and isinstance(ev, list)]
             e["traits"] = [loc_refs(loc.get(t, t), loc) for t in i["traits"]]
-            equipment = []
-            bonus = {}
             for t in i["traits"]:
                 for mk, mv in trait_info["mods"].get(t, {}).items():
                     mods[mk] = mods.get(mk, 0.0) + mv
@@ -3529,11 +3567,11 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
                     b = bonus.setdefault((ek, instant), {})
                     for sk, sv in st:
                         b[sk] = round(b.get(sk, 0.0) + sv, 6)
-            if equipment:
-                e["equipment"] = equipment            # shown: [equipment name, [[stat name, value]...]]
-                # applied: [[archetype, type or group, instant, {stat: + share}]]; not instant: only equipment made
-                # after it gets it (Hoi4EquipmentBonuses)
-                e["equipment_bonus"] = [[k, inst, st] for (k, inst), st in bonus.items()]
+        if equipment:
+            e["equipment"] = equipment            # shown: [equipment name, [[stat name, value]...]]
+            # applied: [[archetype, type or group, instant, {stat: + share}]]; not instant: only equipment made
+            # after it gets it (Hoi4EquipmentBonuses)
+            e["equipment_bonus"] = [[k, inst, st] for (k, inst), st in bonus.items()]
         # in the file's order: the order the tooltip lists them in
         e["modifiers"] = {k: round(v, 6) for k, v in mods.items()}
         if i["research"]:
@@ -3541,7 +3579,9 @@ def write_country_economy(hoi4: Path, out: Path, tags, focus_lua="", loc=None, s
             e["research"] = {k: round(v, 6) for k, v in i["research"].items()}
             e["research_names"] = {k: loc.get(f"{k}_research", loc.get(k, k)) for k in i["research"]}
         if i["law"]:
-            e["cost"] = i["cost"] if i["cost"] is not None else LAW_COST
+            e["cost"] = i["cost"] if i["cost"] is not None else i["slot_cost"] if i["slot_cost"] is not None else LAW_COST
+            if i["xp"]:
+                e["xp"] = i["xp"]         # paid with army, navy or air experience; replaced, never removed
             e["order"] = i["order"]   # the political screen lists a slot's laws in HOI4's file order
             if i["optional"]:
                 e["optional"] = True      # the slot may stay empty, and the idea be removed (an industrial concern)
@@ -4972,7 +5012,12 @@ HOI4_TEXT_KEYS = (
     "POLITICS_IDEA_COST_COMPACT", "POLITICS_IDEA_STAT_TRADE", "POLITICS_IDEA_STAT_ENERGY_CONSUMPTION",
     "POLITICS_IDEA_STAT_CONSUMER_GOODS", "POLITICS_IDEA_STAT_RECRUITABLE",
     # the advisor window (Hoi4AdvisorWindow): its subtitle, the filters' names and actions, the cost to remove
-    "OFFICERS_SELECT_CUSTOM", "FILTER_ACTION_ENABLE", "FILTER_ACTION_DISABLE", "FILTER_ACTION_SOLO",
+    "HAS_GRAND_DOCTRINE", "HAS_NOT_GRAND_DOCTRINE", "HAS_SUBDOCTRINE", "HAS_NOT_SUBDOCTRINE",
+    "POLITICS_REPLACE_IDEA_TILE", "POLITICS_REPLACE_IDEA_ARMY_XP_DESC", "POLITICS_REPLACE_IDEA_NAVY_XP_DESC",
+    "POLITICS_REPLACE_IDEA_AIR_XP_DESC",
+    "OFFICERS_SELECT_CUSTOM", "SPIRIT_ADD_IDEA", "IDEA_COST_ARMY_XP", "IDEA_COST_NAVY_XP", "IDEA_COST_AIR_XP",
+    "academy_spirit", "army_spirit", "division_command_spirit", "naval_academy_spirit", "navy_spirit",
+    "naval_command_spirit", "air_force_academy_spirit", "air_force_spirit", "air_force_command_spirit", "FILTER_ACTION_ENABLE", "FILTER_ACTION_DISABLE", "FILTER_ACTION_SOLO",
     "FILTER_ACTION_ENABLE_ALL", "FILTER_ACTION_DISABLE_ALL", "POLITICS_IDEA_REMOVE_COST", "POLITICS_IDEA_NO_REMOVE", "SHORTCUT",
     *(f"ADVISOR_CATEGORY_{i}" for i in range(1, 19)),
     "EFFECT_ADD_COUNTRY_TO_TECH_SHARING_GROUP", "EFFECT_REMOVE_COUNTRY_FROM_TECH_SHARING_GROUP", "EFFECT_START_CIVIL_WAR", "EFFECT_TRANSFER_UNITS",

@@ -4,6 +4,9 @@
          Prototype: Tools/prototypes/politics/render_laws.py -->
     <ui:VisualElement name="law-window" class="law-window" picking-mode="Position">
         <ui:VisualElement class="spr law-plain-bg" picking-mode="Ignore" />
+        <!-- a spirit slot's header (the Officer Corps' spirit_window): the branch's decoration and the slot's emblem -->
+        <ui:VisualElement name="law-banner" class="spr law-banner" picking-mode="Ignore" />
+        <ui:VisualElement name="law-emblem" class="spr law-emblem" picking-mode="Ignore" />
         <ui:Label name="law-title" class="hoi4-label center law-title" picking-mode="Ignore" />
         <ui:Label name="law-switch" class="hoi4-label center law-switch" picking-mode="Ignore" />
         <ui:VisualElement class="spr law-list-bg" picking-mode="Ignore" />

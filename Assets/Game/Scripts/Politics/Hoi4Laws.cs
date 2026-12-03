@@ -17,6 +17,9 @@ namespace Hoi4.Politics
     ///   the manpower pool follows a new conscription at once (Hoi4Manpower.Refresh).
     /// - Optional slots (LawInfo.Optional: the industrial concern) start empty unless the history fills them, and
     ///   their idea can be removed for free (RemoveLawCommand; HOI4's removal_cost 0).
+    /// - The Officer Corps' spirits (LawInfo.Xp: academy_spirit, army_spirit, naval_command_spirit...) are optional
+    ///   slots too, paid with army, navy or air experience instead of political power (Funds), and only ever
+    ///   replaced: HOI4's removal_cost -1.
     /// No cooldown (HOI4 has none). The AI's choice is Hoi4PoliticsAI.
     /// </summary>
     public static class Hoi4Laws
@@ -108,6 +111,33 @@ namespace Hoi4.Politics
             return System.Math.Max(0, System.Math.Round(cost * (1 + factor), 2));
         }
 
+        /// <summary>What the country has of what the law is paid with: political power, or for a spirit its
+        /// branch's experience.</summary>
+        public static double Funds(ushort country, int law)
+        {
+            var l = Law(law);
+            return l != null && l.Xp >= 0
+                ? Hoi4.Units.Hoi4Experience.Of(country, (Hoi4.Units.Hoi4Experience.Kind)l.Xp).ToDouble()
+                : Hoi4PoliticalPower.Of(country).ToDouble();
+        }
+
+        /// <summary>Whether the slot's ideas are spirits (paid with experience).</summary>
+        public static bool IsSpiritSlot(string slot)
+        {
+            var list = LawsOf(slot);
+            return list.Count > 0 && Law(list[0]).Xp >= 0;
+        }
+
+        /// <summary>Whether the country can enact any of the slot's laws now (a spirit plaque's glow). The cheapest
+        /// cost is checked before any trigger.</summary>
+        public static bool CanChangeAny(ushort country, string slot)
+        {
+            int current = Current(country, slot);
+            foreach (int law in LawsOf(slot))
+                if (law != current && Funds(country, law) >= Cost(country, law) && CanChange(country, law)) return true;
+            return false;
+        }
+
         /// <summary>Whether the country has the law at all (its allowed trigger, asked once).</summary>
         public static bool IsAllowed(ushort country, int law)
         {
@@ -128,7 +158,7 @@ namespace Hoi4.Politics
             var l = Law(law);
             if (l == null || country == 0) return "no such law";
             if (Current(country, l.Slot) == law) return "already the law";
-            if (Hoi4PoliticalPower.Of(country).ToDouble() < Cost(country, law)) return "not enough political power";
+            if (Funds(country, law) < Cost(country, law)) return l.Xp >= 0 ? "not enough experience" : "not enough political power";
             if (!IsShown(country, law)) return "not allowed or not visible";
             if (!Hoi4Script.LawChoice(l.Id).IsAvailable(country)) return "not available";
             return null;
@@ -142,6 +172,7 @@ namespace Hoi4.Politics
             var l = Law(law);
             if (l == null || country == 0) return "no such law";
             if (!l.Optional) return "a law slot is never empty";
+            if (l.Xp >= 0) return "a spirit is replaced, not removed";
             if (Current(country, l.Slot) != law) return "not held";
             return null;
         }
@@ -161,11 +192,12 @@ namespace Hoi4.Politics
             var l = Law(law);
             int old = Current(country, l.Slot);
             double cost = Cost(country, law);
-            if (cost != 0) Hoi4PoliticalPower.Add(country, FP.FromDouble(-cost));
+            if (cost != 0 && l.Xp >= 0) Hoi4.Units.Hoi4Experience.Add(country, (Hoi4.Units.Hoi4Experience.Kind)l.Xp, FP.FromDouble(-cost));
+            else if (cost != 0) Hoi4PoliticalPower.Add(country, FP.FromDouble(-cost));
             Hoi4Script.SwapIdea(country, old >= 0 ? Law(old).Id : null, l.Id);
             Hoi4.Units.Hoi4Manpower.Instance?.Refresh(country);
             Core.Recording.SessionRecorder.Note("politics", "law", country, 0, 0, 0,
-                $"{(old >= 0 ? Law(old).Id : "-")} -> {l.Id}, {cost:0.#} political power");
+                $"{(old >= 0 ? Law(old).Id : "-")} -> {l.Id}, {cost:0.#} {(l.Xp >= 0 ? "experience" : "political power")}");
             Changed?.Invoke(country);
         }
     }

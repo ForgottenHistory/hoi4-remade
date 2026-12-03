@@ -14,6 +14,15 @@
     position: relative; width: 100%; font-size: 17px; -unity-font-style: bold;
     white-space: normal; -unity-text-align: upper-center; overflow: visible;
 }
+/* ShowMarkup: the text a word at a time with its text icons in the line, wrapped and centred */
+.cd-flow { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; width: 100%; }
+.cd-word {
+    position: relative; font-size: 17px; -unity-font-style: bold; padding: 0; margin: 0; height: 24px;
+    white-space: nowrap; -unity-text-align: middle-left;
+}
+.cd-word.gap, .cd-icon.gap { margin-left: 5px; }
+.cd-icon { flex-shrink: 0; }
+.cd-break { width: 100%; height: 0; }
 
 .cd-cancel { --sprite: "gfx/interface/unitpanel/button_148.png"; left: 90px; top: 310px; width: 148px; height: 36px; }
 .cd-ok { --sprite: "gfx/interface/unitpanel/button_148.png"; left: 260px; top: 310px; width: 148px; height: 36px; }

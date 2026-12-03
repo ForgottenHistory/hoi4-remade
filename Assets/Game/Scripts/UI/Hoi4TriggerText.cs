@@ -87,6 +87,8 @@ namespace Hoi4.UI
                 bool childNegated = kind == "none" ? !negated : negated;
                 bool anyOf = kind == "any" ? !negated : negated;
                 if (Count(n) == 1) return Node(First(n), country, from, depth, lines, ticked, childNegated);
+                // an AND written at the top (available = { AND = { a b } }) is the top list itself, as HOI4 shows it
+                if (depth == 0 && kind == "all" && !negated) return Children(n, 2, country, from, depth, lines, ticked, childNegated, false);
                 int at = lines.Count;
                 lines.Add(null);
                 bool held = Children(n, 2, country, from, depth + 1, lines, ticked, childNegated, anyOf);
@@ -136,11 +138,17 @@ namespace Hoi4.UI
             }
             // a trigger
             bool ok = Check(n, country, from) ^ negated;
+            // a scripted trigger that shows a line only to the country it is written for (has_military_academy:
+            // Ethiopia's focus), and holds for everyone else without a word
+            if (ok && !negated && Unlisted.Contains(n.String("t"))) return true;
             var v = n["v"];
             bool no = v.Kind == ScriptValueKind.Boolean && !v.Truthy;     // x = no: the negative line
             lines.Add(pad + Tick(ticked, ok) + Words(n.String("t"), n.String("op"), v, negated ^ no, country, from));
             return ok;
         }
+
+        static readonly HashSet<string> Unlisted = new HashSet<string>
+            { "has_military_academy", "has_naval_academy", "has_air_academy", "has_air_force_command" };
 
         static int Count(ScriptTable n)
         {
@@ -229,6 +237,16 @@ namespace Hoi4.UI
                 case "has_trait":
                     return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_TRAIT" : "TRIGGER_HAS_TRAIT"),
                         ("NAME", Hoi4.Characters.Hoi4Characters.TraitName(v.String)));
+                case "has_doctrine":
+                {
+                    // HAS_GRAND_DOCTRINE "Has active Grand Doctrine: £doctrine_mod $NAME|H$", a subdoctrine's alike
+                    var grand = Hoi4.Doctrines.Hoi4Doctrines.Grand(v.String);
+                    var sub = grand == null ? Hoi4.Doctrines.Hoi4Doctrines.Sub(v.String) : null;
+                    if (grand == null && sub == null) break;
+                    string textKey = (negated ? "HAS_NOT_" : "HAS_") + (grand != null ? "GRAND_DOCTRINE" : "SUBDOCTRINE");
+                    if (!Has(textKey)) break;
+                    return Hoi4Text.Format(Get(textKey), ("NAME", grand != null ? grand.Name : sub.Name));
+                }
                 case "has_completed_focus":
                     return Hoi4Text.Format(Get(negated ? "TRIGGER_HAS_NOT_COMPLETED_FOCUS" : "TRIGGER_HAS_COMPLETED_FOCUS"),
                         ("FOCUS", Hoi4FocusPanel.Instance?.FocusName(country, v.String) ?? v.String));

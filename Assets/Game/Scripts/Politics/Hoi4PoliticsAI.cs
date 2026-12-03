@@ -14,6 +14,9 @@ namespace Hoi4.Politics
     ///   rather than war economy (3), and back again a week later. The current law alone is no bar: a law that
     ///   steps up from a lower one weighs 0 once in place (extensive conscription without limited), so a plain 1
     ///   would then read as a reason to step back down.
+    /// - A spirit of the Officer Corps is such a law, paid with experience: an empty spirit slot is filled as soon
+    ///   as the experience is there (ours: the AI doesn't weigh it against doctrines or templates), a held spirit
+    ///   replaced only by one that weighs more.
     /// - Else an advisor, when a slot is free and it keeps a reserve after paying (ReservePower, for the next law):
     ///   the hireable one with the highest weight above 0 (lowest id on ties).
     /// Runs on the host only (Hoi4Simulation); the choice reaches every machine as a command.
@@ -54,8 +57,13 @@ namespace Hoi4.Politics
                 foreach (int law in laws)
                 {
                     double cost = Hoi4Laws.Cost(country, law);
-                    if (law == current || power < cost || (current < 0 && power - cost < ReservePower)) continue;   // C# first
+                    // a spirit is paid with experience, of which nothing is kept back
+                    bool spirit = Hoi4Laws.Law(law).Xp >= 0;
+                    double funds = spirit ? Hoi4Laws.Funds(country, law) : power;
+                    if (law == current || funds < cost || (current < 0 && !spirit && power - cost < ReservePower)) continue;   // C# first
                     double w = Hoi4Script.LawChoice(Hoi4Laws.Law(law).Id).AiWeight(country);
+                    // an empty spirit slot is worth filling with any spirit that weighs at all (most weigh a plain 1)
+                    if (spirit && current < 0 && w > 0) w += LawThreshold;
                     if (w <= bestWeight) continue;
                     if (bar < 0) bar = System.Math.Max(0, Hoi4Script.LawChoice(Hoi4Laws.Law(current).Id).AiWeight(country));
                     if (w <= bar || !Hoi4Laws.CanChange(country, law)) continue;

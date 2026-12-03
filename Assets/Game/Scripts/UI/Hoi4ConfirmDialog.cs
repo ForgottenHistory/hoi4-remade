@@ -20,6 +20,7 @@ namespace Hoi4.UI
 
         VisualElement dialog, cancel, okButton;
         Label title, text;
+        VisualElement flow;   // ShowMarkup's words and text icons, in place of the label
         ScrollView scroll;
         Action onOk;
         bool open;
@@ -86,10 +87,91 @@ namespace Hoi4.UI
             okButton.style.left = StyleKeyword.Null;
             title.text = titleText.ToUpperInvariant();
             text.text = body;
+            text.style.display = DisplayStyle.Flex;
+            if (flow != null) flow.style.display = DisplayStyle.None;
             scroll.scrollOffset = Vector2.zero;
             onOk = ok;
             open = true;
             dialog.style.display = DisplayStyle.Flex;
+        }
+
+        /// <summary>Ask with a text in HOI4's markup (§ colours, £text icons£): a label can't show pictures, so the
+        /// text is laid out a word at a time with its icons (gfx/texticons) in the line, wrapped and centred as
+        /// HOI4 does ("...for a total cost of [star]20?").</summary>
+        public void ShowMarkup(string titleText, string markup, Action ok)
+        {
+            if (dialog == null) return;
+            Show(titleText, "", ok);
+            if (flow == null)
+            {
+                flow = new VisualElement { pickingMode = PickingMode.Ignore };
+                flow.AddToClassList("cd-flow");
+                text.parent.Add(flow);
+            }
+            flow.Clear();
+            text.style.display = DisplayStyle.None;
+            flow.style.display = DisplayStyle.Flex;
+
+            string rich = Hoi4Text.TooltipRich(markup);
+            var open = new System.Collections.Generic.List<string>();   // colour tags open where a word starts
+            var word = new System.Text.StringBuilder();
+            bool gap = false;   // a space came before the next piece
+            void Flush()
+            {
+                if (word.Length == 0) return;
+                string w = word.ToString();
+                word.Clear();
+                string prefix = string.Concat(open);
+                for (int i = w.IndexOf('<'); i >= 0; i = w.IndexOf('<', i + 1))
+                {
+                    if (string.CompareOrdinal(w, i, "</color>", 0, 8) == 0) { if (open.Count > 0) open.RemoveAt(open.Count - 1); }
+                    else if (string.CompareOrdinal(w, i, "<color=", 0, 7) == 0)
+                    {
+                        int close = w.IndexOf('>', i);
+                        if (close > i) open.Add(w.Substring(i, close - i + 1));
+                    }
+                }
+                var label = new Label(prefix + w) { pickingMode = PickingMode.Ignore, enableRichText = true };
+                label.AddToClassList("hoi4-label");
+                label.AddToClassList("cd-word");
+                label.EnableInClassList("gap", gap);
+                flow.Add(label);
+                gap = false;
+            }
+            for (int i = 0; i < rich.Length; i++)
+            {
+                char ch = rich[i];
+                if (ch == ' ') { Flush(); gap = true; }
+                else if (ch == '\n')
+                {
+                    Flush();
+                    var br = new VisualElement { pickingMode = PickingMode.Ignore };
+                    br.AddToClassList("cd-break");
+                    flow.Add(br);
+                    gap = false;
+                }
+                else if (ch == global::Utils.Tooltips.IconStart)
+                {
+                    Flush();
+                    int end = rich.IndexOf(global::Utils.Tooltips.IconEnd, i + 1);
+                    if (end < 0) break;
+                    var tex = Hoi4UiAssets.Texture($"gfx/texticons/{rich.Substring(i + 1, end - i - 1)}.png", optional: true);
+                    if (tex != null)
+                    {
+                        var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                        icon.AddToClassList("cd-icon");
+                        icon.EnableInClassList("gap", gap);
+                        icon.style.backgroundImage = new StyleBackground(tex);
+                        icon.style.width = tex.width;
+                        icon.style.height = tex.height;
+                        flow.Add(icon);
+                        gap = false;
+                    }
+                    i = end;
+                }
+                else word.Append(ch);
+            }
+            Flush();
         }
 
         /// <summary>Tell: the title and the text with OK alone, centred (HOI4's warnings).</summary>

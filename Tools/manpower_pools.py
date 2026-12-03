@@ -16,7 +16,11 @@ def json5(path):
     """The converter's json5 subset: // comments, bare keys, trailing commas."""
     t = path.read_text(encoding="utf-8")
     t = re.sub(r"^\s*//.*$", "", t, flags=re.M)
-    t = re.sub(r"([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:", r'\1"\2":', t)
+    # outside strings only (a text may hold ", HP: +5")
+    parts = re.split(r'("(?:[^"\\]|\\.)*")', t)
+    for n in range(0, len(parts), 2):
+        parts[n] = re.sub(r"([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:", r'\1"\2":', parts[n])
+    t = "".join(parts)
     t = re.sub(r",(\s*[}\]])", r"\1", t)
     return json.loads(t)
 

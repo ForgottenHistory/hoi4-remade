@@ -52,3 +52,28 @@
    480 wide: the panel's scaling rounds a narrower width down below two entries. */
 .law-list.grid { flex-direction: row; flex-wrap: wrap; width: 480px; }
 .adv-entry.pickable:hover .law-icon { -unity-background-image-tint-color: rgb(255, 245, 225); }
+
+/* a spirit slot (countryofficercorpview.gui's spirit_window, 500 x 658): the branch's decoration at y 50 (its ends
+   228 wide, the middle stretched; its left and width set in code), the slot's emblem (109 x 115) at (201, 32) at
+   0.75, the grid
+   from y 108 with the entries from (0, 6). Prototype: Tools/prototypes/officers/render_spirits.py */
+.law-banner { display: none; top: 50px; height: 66px; -unity-slice-left: 228; -unity-slice-right: 228; }
+.law-emblem { display: none; left: 201px; top: 32px; width: 82px; height: 86px; }
+.law-window.spirit { height: 658px; }
+.law-window.spirit .law-banner, .law-window.spirit .law-emblem { display: flex; }
+.law-window.spirit .law-title { top: 1px; font-size: 20px; letter-spacing: 3px; }
+.law-window.spirit .law-switch { top: 24px; }
+.law-window.spirit .law-list-bg { top: 108px; }
+.law-window.spirit .law-scroll { top: 112px; }
+.law-window.spirit .law-list { padding-left: 0; padding-top: 2px; }
+/* GFX_spirit_entry_bg_strip (241 x 83 in a 231 x 74 slot; frame 1 the held one), the name wrapped in 120 */
+.adv-entry.spirit .adv-entry-bg { --sprite: "gfx/interface/officers/spirit_entry_0.png"; width: 241px; height: 83px; }
+.adv-entry.spirit.current .adv-entry-bg { --sprite: "gfx/interface/officers/spirit_entry_1.png"; }
+.adv-entry.spirit .adv-name {
+    top: 7px; width: 128px; height: 40px; font-size: 15px; white-space: normal; text-overflow: clip;
+    -unity-text-align: upper-left;
+}
+.adv-entry.spirit .adv-cost { top: 46px; }
+.adv-glyph-xp { width: 14px; height: 14px; margin-right: 4px; }
+/* the cost of a spirit the country has the experience for */
+.adv-value.afford { color: rgb(234, 197, 34); }

@@ -67,10 +67,16 @@
 }
 .oc-roster-label { left: 0; top: 0; width: 123px; height: 32px; font-size: 13px; -unity-font-style: bold; color: rgb(190, 190, 180); }
 
-/* a spirit plaque (168 x 70 at the view's scale of 0.9) with its emblem. Spirits are not in yet: the empty look */
+/* a spirit plaque (168 x 70 at the view's scale of 0.9): its background (grey while empty, bronze with a spirit,
+   banded while its window is open), the glow (159 x 115) when a spirit can be taken, the emblem (109 x 115) and on it the held
+   spirit's picture (placed in code) */
 .oc-plaque { position: absolute; width: 151px; height: 63px; }
-.oc-plaque-bg { --sprite: "gfx/interface/officers/plaque_empty.png"; left: 0; top: 0; width: 151px; height: 63px; }
+/* no --sprite here: the code sets the state's picture, and a style resolved later would put this one back */
+.oc-plaque-bg { left: 0; top: 0; width: 151px; height: 63px; }
+.oc-plaque:hover .oc-plaque-bg { -unity-background-image-tint-color: rgb(255, 245, 215); }
+.oc-plaque-glow { left: 4px; top: -21px; width: 143px; height: 104px; display: none; }
 .oc-plaque-icon { left: 38px; top: -17px; width: 78px; height: 83px; }
+.oc-plaque-picture { position: absolute; }
 
 /* a modifier cell (modifier_entry of countryarmyview.gui): GFX_modifier_bg at (0, 1), the icon at (5, 5), the
    value right-aligned in 39 px from x 30 */

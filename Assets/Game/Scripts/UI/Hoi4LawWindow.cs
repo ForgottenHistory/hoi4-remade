@@ -29,6 +29,14 @@ namespace Hoi4.UI
     ///   with its picture (grey when not available), name, trait and cost. Its subtitle is OFFICERS_SELECT_CUSTOM
     ///   ("Select Industrial Concern") while empty. The tooltip adds the research bonus and the traits' equipment
     ///   bonuses. Prototype: Tools/prototypes/politics/render_laws.py --slot industrial_concern
+    /// - A spirit slot of the Officer Corps (LawInfo.Xp; countryofficercorpview.gui's spirit_window, opened by
+    ///   Hoi4OfficerCorpsPanel) is that grid in a taller window with the branch's decoration and the slot's emblem
+    ///   under the title: the spirits the country is shown, in HOI4's order, each with its picture, name and cost
+    ///   in army, navy or air experience (gold when the country has it, red when not, white with the cross when
+    ///   the spirit isn't available). A click takes it and closes the window; replacing the held one (never
+    ///   removed) asks first (Hoi4ConfirmDialog, "Replace Idea"). Its tooltip adds
+    ///   the custom lines, and the description under a dashed line.
+    ///   Prototype: Tools/prototypes/officers/render_spirits.py
     /// The rows are rebuilt when what they show changes: the game day (political power, triggers), the country's
     /// laws (Hoi4Laws.Changed). Prototype: Tools/prototypes/politics/render_laws.py
     /// </summary>
@@ -49,7 +57,22 @@ namespace Hoi4.UI
                 },
             };
 
-        readonly VisualElement window, list;
+        /// <summary>A spirit slot's header: the branch (its decoration and experience), the decoration's width and
+        /// the emblem's frame of GFX_officer_corp_spirit_icon_strip (the plaque's).</summary>
+        public static readonly Dictionary<string, (string branch, int width, int frame)> Spirits =
+            new Dictionary<string, (string, int, int)>
+            {
+                ["academy_spirit"] = ("army", 520, 1), ["army_spirit"] = ("army", 520, 10),
+                ["division_command_spirit"] = ("army", 520, 4),
+                ["naval_academy_spirit"] = ("navy", 508, 1), ["navy_spirit"] = ("navy", 508, 13),
+                ["naval_command_spirit"] = ("navy", 508, 4),
+                ["air_force_spirit"] = ("air", 500, 7), ["air_force_command_spirit"] = ("air", 500, 4),
+            };
+        static readonly string[] XpNames = { "army", "navy", "air" };
+        static readonly string[] XpCostKeys = { "IDEA_COST_ARMY_XP", "IDEA_COST_NAVY_XP", "IDEA_COST_AIR_XP" };
+        const string Officers = "gfx/interface/officers/";
+
+        readonly VisualElement window, list, banner, emblem;
         readonly Label title, switchLabel;
         readonly ScrollView scroll;
         readonly StringBuilder key = new StringBuilder();
@@ -69,6 +92,8 @@ namespace Hoi4.UI
             switchLabel = window.Q<Label>("law-switch");
             scroll = window.Q<ScrollView>("law-scroll");
             list = window.Q("law-list");
+            banner = window.Q("law-banner");
+            emblem = window.Q("law-emblem");
             Hoi4Scrollbar.ApplyAll(window);
             window.Q("law-close").RegisterCallback<ClickEvent>(_ => Close());
             Hoi4Laws.Changed += c => { if (c == country) lawsChanged = true; };
@@ -111,10 +136,20 @@ namespace Hoi4.UI
 
         void Build(int current)
         {
-            title.text = Hoi4Text.Rich(Hoi4Text.Get(slot));
             var cur = Hoi4Laws.Law(current);
             var laws = Hoi4Laws.LawsOf(slot);
             bool grid = laws.Count > 0 && Hoi4Laws.Law(laws[0]).Grid;
+            bool spirit = laws.Count > 0 && Hoi4Laws.Law(laws[0]).Xp >= 0;
+            title.text = spirit ? Hoi4Text.Get(slot).ToUpperInvariant() : Hoi4Text.Rich(Hoi4Text.Get(slot));
+            window.EnableInClassList("spirit", spirit);
+            if (spirit && Spirits.TryGetValue(slot, out var look))
+            {
+                // the decoration is centred on the window (HOI4 puts it a few pixels left of that)
+                Hoi4Sprites.Apply(banner, $"{Officers}spirit_banner_{look.branch}.png");
+                banner.style.width = look.width;
+                banner.style.left = (500 - look.width) / 2 - 10;
+                Hoi4Sprites.Apply(emblem, $"{Officers}spirit_icon_{look.frame}.png");
+            }
             switchLabel.text = cur != null
                 ? Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("IDEA_WINDOW_SWITCH"), ("IDEA", Name(cur.Id, country))))
                 : grid ? Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("OFFICERS_SELECT_CUSTOM"), ("NAME", Hoi4Text.Get(slot))))
@@ -122,6 +157,16 @@ namespace Hoi4.UI
             list.Clear();
             list.EnableInClassList("grid", grid);
             double pp = Hoi4PoliticalPower.Of(country).ToDouble();
+            if (spirit)
+            {
+                // spirits stay in HOI4's order, the held one in its place
+                foreach (int law in laws)
+                    if (law == current || Hoi4Laws.IsShown(country, law))
+                        list.Add(GridEntry(law, law == current,
+                                           law == current || Hoi4Script.LawChoice(Hoi4Laws.Law(law).Id).IsAvailable(country),
+                                           Hoi4Laws.Funds(country, law)));
+                return;
+            }
             if (!grid)
             {
                 foreach (int law in laws)
@@ -156,6 +201,7 @@ namespace Hoi4.UI
             e.AddToClassList("adv-entry");
             e.EnableInClassList("current", isCurrent);
             e.EnableInClassList("pickable", pickable);
+            e.EnableInClassList("spirit", info.Xp >= 0);
             e.Add(Hoi4Sprites.Make("adv-entry-bg"));
 
             var icon = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -186,11 +232,18 @@ namespace Hoi4.UI
             {
                 var costBox = Box("adv-cost");
                 if (!available) costBox.Add(Hoi4Sprites.Make("adv-glyph", "adv-glyph-no"));
-                costBox.Add(Hoi4Sprites.Make("adv-glyph", "adv-glyph-pp"));
+                if (info.Xp >= 0)
+                {
+                    var star = Hoi4Sprites.Make("adv-glyph", "adv-glyph-xp");
+                    Hoi4Sprites.Apply(star, $"{Officers}xp_{XpNames[info.Xp]}.png");
+                    costBox.Add(star);
+                }
+                else costBox.Add(Hoi4Sprites.Make("adv-glyph", "adv-glyph-pp"));
                 var value = new Label(Hoi4Text.Rich(Hoi4Text.Format(Hoi4Text.Get("POLITICS_IDEA_COST_COMPACT"), ("VALUE", cost))))
                     { pickingMode = PickingMode.Ignore };
                 value.AddToClassList("adv-value");
                 value.EnableInClassList("short", available && pp < cost);
+                value.EnableInClassList("afford", info.Xp >= 0 && available && pp >= cost);
                 costBox.Add(value);
                 e.Add(costBox);
             }
@@ -202,6 +255,22 @@ namespace Hoi4.UI
                 {
                     var gs = Engine.ArchonEngine.Instance?.GameState;
                     if (gs == null) return;
+                    if (info.Xp >= 0)
+                    {
+                        // a spirit: taken at once into an empty slot; replacing the held one asks first
+                        // (POLITICS_REPLACE_IDEA_ARMY_XP_DESC). Either way the window closes, as HOI4's does.
+                        void Take()
+                        {
+                            if (gs.TryExecuteCommand(new ChangeLawCommand { CountryId = c, Law = law }, out _)) Close();
+                        }
+                        var held = Hoi4Laws.Law(Hoi4Laws.Current(c, info.Slot));
+                        if (held == null || Hoi4ConfirmDialog.Instance == null) { Take(); return; }
+                        string text = Hoi4Text.Format(
+                            Hoi4Text.Get("POLITICS_REPLACE_IDEA_" + XpNames[info.Xp].ToUpperInvariant() + "_XP_DESC"),
+                            ("OLD_IDEA", Name(held.Id, c)), ("NEW_IDEA", Name(info.Id, c)), ("COST", Hoi4Laws.Cost(c, law)));
+                        Hoi4ConfirmDialog.Instance.ShowMarkup(Hoi4Text.Get("POLITICS_REPLACE_IDEA_TILE"), text, Take);
+                        return;
+                    }
                     bool done = isCurrent
                         ? gs.TryExecuteCommand(new RemoveLawCommand { CountryId = c, Law = law }, out _)
                         : gs.TryExecuteCommand(new ChangeLawCommand { CountryId = c, Law = law }, out _);
@@ -317,6 +386,8 @@ namespace Hoi4.UI
             // HOI4 lists a law's modifiers even at zero (Closed Economy's "Resources to Market: 0%")
             string grants = Hoi4ModifierText.Lines(Hoi4Modifiers.IdeaModifiers(info.Id), "\n", zeros: true);
             if (grants.Length > 0) sb.Append('\n').Append(grants);
+            // custom_modifier_tooltip: "Officers: 50% chance of +1 Attack on level up."
+            foreach (string line in Hoi4Modifiers.IdeaCustom(info.Id)) sb.Append('\n').Append(Hoi4Loc.Fill(line, country));
             // research_bonus: "Industrial Research Speed: +15%"
             foreach (var (_, line, v) in Hoi4Modifiers.IdeaResearch(info.Id))
                 sb.Append('\n').Append(line).Append(": §G").Append(Percent(v, 0)).Append("§!");
@@ -341,6 +412,7 @@ namespace Hoi4.UI
             if (isCurrent)
             {
                 // POLITICS_IDEA_REMOVE_COST "Cost to remove (£pol_power ): 0"
+                if (info.Xp >= 0) return Described(sb, info).ToString();   // a spirit is never removed
                 if (info.Optional)
                     sb.Append("\n\n").Append(Hoi4Text.Format(Hoi4Text.Get("POLITICS_IDEA_REMOVE_COST"), ("VALUE", 0)));
                 return sb.ToString();
@@ -354,8 +426,18 @@ namespace Hoi4.UI
                 if (!string.IsNullOrEmpty(text)) sb.Append('\n').Append(text);
             }
             // POLITICS_IDEA_COST: "Cost (£pol_power ): $VALUE|-0$"
-            sb.Append('\n').Append(Hoi4Text.Format(Hoi4Text.Get("POLITICS_IDEA_COST"), ("VALUE", Hoi4Laws.Cost(country, law))));
-            return sb.ToString();
+            // a spirit's IDEA_COST_ARMY_XP: "Cost (£army_experience ): $VALUE|-0$", then its description
+            sb.Append('\n').Append(Hoi4Text.Format(Hoi4Text.Get(info.Xp >= 0 ? XpCostKeys[info.Xp] : "POLITICS_IDEA_COST"),
+                                                   ("VALUE", Hoi4Laws.Cost(country, law))));
+            return info.Xp >= 0 ? Described(sb, info).ToString() : sb.ToString();
+        }
+
+        /// <summary>A spirit's tooltip ends with a dashed line and its description.</summary>
+        static StringBuilder Described(StringBuilder sb, LawInfo info)
+        {
+            string desc = Hoi4Modifiers.IdeaDesc(info.Id);
+            if (!string.IsNullOrEmpty(desc)) sb.Append("\n--------------\n§g").Append(desc).Append("§!");
+            return sb;
         }
     }
 }

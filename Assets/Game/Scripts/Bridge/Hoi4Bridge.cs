@@ -51,6 +51,15 @@ namespace Hoi4.Bridge
                 Hoi4PoliticalPower.Add(c, FP.FromDouble(n));
                 r.Reply($"{Tag(c)} political power {Hoi4PoliticalPower.Of(c).ToDouble():0.##}");
             });
+            DebugBridge.Register("xp", "[@TAG] N [army|navy|air]: add experience (army when not said)", r =>
+            {
+                ushort c = Who(r, out string[] w);
+                if (w.Length == 0 || !double.TryParse(w[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double n)) { r.Fail("xp [@TAG] N [army|navy|air]"); return; }
+                var kind = w.Length > 1 && w[1] == "navy" ? Hoi4.Units.Hoi4Experience.Kind.Navy
+                         : w.Length > 1 && w[1] == "air" ? Hoi4.Units.Hoi4Experience.Kind.Air : Hoi4.Units.Hoi4Experience.Kind.Army;
+                Hoi4.Units.Hoi4Experience.Add(c, kind, FP.FromDouble(n));
+                r.Reply($"{Tag(c)} {kind} experience {Hoi4.Units.Hoi4Experience.Of(c, kind).ToDouble():0.##}");
+            });
             DebugBridge.Register("save", "[NAME]: save the game (the default name: TAG_YYYY_MM_DD_HH)", r =>
             {
                 if (!Hoi4.SaveLoad.Hoi4Saves.Ready) { r.Fail("saves not set up yet"); return; }
@@ -332,7 +341,7 @@ namespace Hoi4.Bridge
                     var l = Hoi4.Politics.Hoi4Laws.Law(law);
                     string state = law == current ? "* current" : Hoi4.Politics.Hoi4Laws.WhyNot(c, law) ?? "can enact";
                     double ai = Hoi4Script.LawChoice(l.Id).AiWeight(c);
-                    sb.Append($"  {l.Id} ({Hoi4Modifiers.IdeaName(l.Id)}): {Hoi4.Politics.Hoi4Laws.Cost(c, law):0.#} pp, ai {ai:0.##}, {state}\n");
+                    sb.Append($"  {l.Id} ({Hoi4Modifiers.IdeaName(l.Id)}): {Hoi4.Politics.Hoi4Laws.Cost(c, law):0.#} {(l.Xp >= 0 ? "xp" : "pp")}, ai {ai:0.##}, {state}\n");
                 }
             }
             r.Reply(sb.ToString().TrimEnd());

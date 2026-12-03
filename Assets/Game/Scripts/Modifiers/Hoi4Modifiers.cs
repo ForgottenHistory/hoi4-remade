@@ -37,8 +37,12 @@ namespace Hoi4.Modifiers
         /// <summary>The slot may stay empty and the idea be removed (an industrial concern); HOI4's grid view
         /// (two columns) rather than a law's rows.</summary>
         public readonly bool Optional, Grid;
-        public LawInfo(string id, string slot, double cost, int order, int level, bool optional = false, bool grid = false)
-        { Id = id; Slot = slot; Cost = cost; Order = order; Level = level; Optional = optional; Grid = grid; }
+        /// <summary>A spirit of the Officer Corps: the experience its cost is paid in (Hoi4Experience.Kind as a
+        /// number: 0 army, 1 navy, 2 air), -1 for a law paid with political power. A spirit is replaced, never
+        /// removed.</summary>
+        public readonly int Xp;
+        public LawInfo(string id, string slot, double cost, int order, int level, bool optional = false, bool grid = false, int xp = -1)
+        { Id = id; Slot = slot; Cost = cost; Order = order; Level = level; Optional = optional; Grid = grid; Xp = xp; }
     }
 
     public static class Hoi4Modifiers
@@ -102,6 +106,7 @@ namespace Hoi4.Modifiers
         static readonly Dictionary<int, (string category, string name, double value)[]> ideaResearch =
             new Dictionary<int, (string, string, double)[]>();
         static readonly Dictionary<int, string[]> ideaTraits = new Dictionary<int, string[]>();
+        static readonly Dictionary<int, string[]> ideaCustom = new Dictionary<int, string[]>();
         static readonly Dictionary<int, (string equipment, (string stat, double value)[] stats)[]> ideaEquipment =
             new Dictionary<int, (string, (string, double)[])[]>();
         // the same bonuses by HOI4 key (archetype, type or group), whether instant, and stat key, for Hoi4EquipmentBonuses
@@ -137,6 +142,7 @@ namespace Hoi4.Modifiers
             ideaRules.Clear();
             ideaResearch.Clear();
             ideaTraits.Clear();
+            ideaCustom.Clear();
             ideaEquipment.Clear();
             ideaEquipmentBonus.Clear();
             expiry.Clear();
@@ -212,6 +218,7 @@ namespace Hoi4.Modifiers
                         ideaResearch[index] = list.ToArray();
                     }
                     if (p.Value["traits"] is JArray tr) ideaTraits[index] = tr.ToObject<string[]>();
+                    if (p.Value["custom"] is JArray cu) ideaCustom[index] = cu.ToObject<string[]>();
                     if (p.Value["equipment"] is JArray eq)
                     {
                         var list = new List<(string, (string, double)[])>();
@@ -243,7 +250,8 @@ namespace Hoi4.Modifiers
                                              p.Value["order"] != null ? (int)p.Value["order"] : 0,
                                              p.Value["level"] != null ? (int)p.Value["level"] : 0,
                                              p.Value["optional"] != null && (bool)p.Value["optional"],
-                                             p.Value["grid"] != null && (bool)p.Value["grid"]));
+                                             p.Value["grid"] != null && (bool)p.Value["grid"],
+                                             System.Array.IndexOf(XpKinds, (string)p.Value["xp"])));
                 }
 
             path = DataFileResolver.Resolve(EconomyFile);
@@ -292,6 +300,12 @@ namespace Hoi4.Modifiers
             idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaListed[i] : System.Array.Empty<(string, double)>();
 
         /// <summary>An idea's description (HOI4's [idea]_desc, its bracketed code not filled yet), null when none.</summary>
+        static readonly string[] XpKinds = { "army", "navy", "air" };
+
+        /// <summary>The idea's custom_modifier_tooltip texts: lines its tooltip shows after the modifiers.</summary>
+        public static IReadOnlyList<string> IdeaCustom(string idea) =>
+            idea != null && ideaIndex.TryGetValue(idea, out int i) && ideaCustom.TryGetValue(i, out var c) ? c : System.Array.Empty<string>();
+
         public static string IdeaDesc(string idea) => idea != null && ideaIndex.TryGetValue(idea, out int i) ? ideaDesc[i] : null;
 
         /// <summary>An idea's research bonus: per technology category, its tooltip line's name ("Industrial Research

@@ -22,7 +22,12 @@ namespace Hoi4.UI
     ///   click does nothing.
     /// - The modifier cells of each section (Hoi4OfficerCorps): the base value plus the country's modifier, green
     ///   or red when a source moves it the good or the bad way, with the breakdown in the tooltip.
-    /// - Not in yet, drawn but inert: the spirit plaques, the preferred tactic, the roster buttons. The hq_ribbon
+    /// - The spirit plaques of army, navy and air (academy_spirit, army_spirit...: ideas chosen like laws, paid with
+    ///   the branch's experience, Hoi4Laws): a plaque opens the spirit window (Hoi4LawWindow) and shows the held
+    ///   spirit's picture on its emblem. Grey while empty, bronze with a spirit; banded while its window is open;
+    ///   the glow on an empty one when the country can take one of its spirits now.
+    ///   Prototype: Tools/prototypes/officers/render_spirits.py
+    /// - Not in yet, drawn but inert: the preferred tactic, the roster buttons. The hq_ribbon
     ///   band (HQ templates, captured generals) is DLC content and left out, as HOI4 does without it.
     /// Selecting divisions closes it, as it does the other screens on the left.
     /// Values refresh four times a real second (a presentation throttle, not game time).
@@ -48,7 +53,7 @@ namespace Hoi4.UI
             public Vector2 Doctrine;            // X_doctrine_button
             public int GridX, GridY, SlotWidth, Columns;
             public int SpiritsY;                // the spirit view's y in officer_core_view
-            public (int x, int y, int frame)[] Spirits;
+            public (int x, int y, int frame, string slot)[] Spirits;
             public (int y, string textKey, string text, string tooltipKey)[] Rosters;
         }
 
@@ -60,7 +65,7 @@ namespace Hoi4.UI
                 Title = "Army Command", Y = 5, Height = 200 + SpiritRow, Emblem = new Vector2(-4, -7),
                 ChiefSlot = "army_chief", Chief = new Vector2(90 + 45 - 30, -26 + 15 + 50),
                 Folder = "land", Doctrine = new Vector2(260, -11), GridX = 4, GridY = 200 + SpiritRow - 68, SlotWidth = 72, Columns = 7,
-                SpiritsY = 138, Spirits = new[] { (55, -56, 1), (59, -56, 10), (63, -56, 4) },
+                SpiritsY = 138, Spirits = new[] { (55, -56, 1, "academy_spirit"), (59, -56, 10, "army_spirit"), (63, -56, 4, "division_command_spirit") },
                 Rosters = new[] { (36, "COMMANDER_ROSTER_ARMY_BUTTON", "Commanders", "COMMANDER_ROSTER_ARMY_TOOLTIP"),
                                   (70, "COMMANDER_ROSTER_DIVISION_BUTTON", "Officers", "COMMANDER_ROSTER_DIVISION_TOOLTIP") },
             },
@@ -70,7 +75,7 @@ namespace Hoi4.UI
                 Title = "Navy Command", Y = 209 + SpiritRow, Height = 200 + SpiritRow, Emblem = new Vector2(-4, -7),
                 ChiefSlot = "navy_chief", Chief = new Vector2(92 + 45 - 30, 30 - 42 + 50),
                 Folder = "naval", Doctrine = new Vector2(260, -10), GridX = 7, GridY = 200 + SpiritRow - 68, SlotWidth = 71, Columns = 7,
-                SpiritsY = 386, Spirits = new[] { (55, -42, 1), (59, -42, 13), (63, -42, 4) },
+                SpiritsY = 386, Spirits = new[] { (55, -42, 1, "naval_academy_spirit"), (59, -42, 13, "navy_spirit"), (63, -42, 4, "naval_command_spirit") },
                 Rosters = new[] { (36, "COMMANDER_ROSTER_NAVY_BUTTON", "Admirals", "COMMANDER_ROSTER_NAVY_TOOLTIP") },
             },
             new Section
@@ -79,7 +84,7 @@ namespace Hoi4.UI
                 Title = "Air Force Command", Y = 414 + 2 * SpiritRow, Height = 200 + SpiritRow, Emblem = new Vector2(0, -6),
                 ChiefSlot = "air_chief", Chief = new Vector2(94 + 45 - 30, -26 + 15 + 50),
                 Folder = "air", Doctrine = new Vector2(260, -10), GridX = 7, GridY = 200 + SpiritRow - 68, SlotWidth = 71, Columns = 7,
-                SpiritsY = 688, Spirits = new[] { (133, -88, 7), (151, -88, 4) },
+                SpiritsY = 688, Spirits = new[] { (133, -88, 7, "air_force_spirit"), (151, -88, 4, "air_force_command_spirit") },
             },
             new Section
             {
@@ -95,15 +100,18 @@ namespace Hoi4.UI
 
         UIDocument document;
         Hoi4AdvisorWindow advisors;
+        Hoi4LawWindow spirits;
         VisualElement panel, staff, sections;
         bool open, built;
         float nextRefresh;
         ushort shownCountry;
-        string shownSlots, shownDoctrines;
+        string shownSlots, shownDoctrines, shownSpirits;
 
         // what Refresh updates: an advisor slot, a doctrine button, a modifier cell
         sealed class SlotView { public string Slot; public int Index; public VisualElement Root, Picture, Badge; public Label Name; public int Hired; }
         sealed class DoctrineView { public string Folder; public VisualElement Icon, Numbers; }
+        sealed class SpiritView { public string Slot; public int Frame, Held = -1; public VisualElement Bg, Glow, GlowNext, Emblem, Picture; public bool Glowing; }
+        readonly List<SpiritView> plaques = new List<SpiritView>();
         sealed class CellView { public Hoi4OfficerCorps.Cell Cell; public Label Value; public string Shown; public int Sign = 2; }
         readonly List<SlotView> slots = new List<SlotView>();
         readonly List<DoctrineView> doctrines = new List<DoctrineView>();
@@ -131,7 +139,9 @@ namespace Hoi4.UI
             var style = Resources.Load<StyleSheet>("Hoi4UI/OfficerCorpsPanelStyle");
             var advisorTree = Resources.Load<VisualTreeAsset>("Hoi4UI/AdvisorWindow");
             var advisorStyle = Resources.Load<StyleSheet>("Hoi4UI/AdvisorWindowStyle");
-            if (tree == null || theme == null || style == null || advisorTree == null || advisorStyle == null)
+            var lawTree = Resources.Load<VisualTreeAsset>("Hoi4UI/LawWindow");
+            var lawStyle = Resources.Load<StyleSheet>("Hoi4UI/LawWindowStyle");
+            if (tree == null || theme == null || style == null || advisorTree == null || advisorStyle == null || lawTree == null || lawStyle == null)
             {
                 ArchonLogger.LogWarning("Hoi4OfficerCorpsPanel: Resources/Hoi4UI/OfficerCorpsPanel.uxml or the stylesheets are missing, panel disabled", "game_ui");
                 yield break;
@@ -155,12 +165,14 @@ namespace Hoi4.UI
             root.styleSheets.Add(theme);
             root.styleSheets.Add(style);
             root.styleSheets.Add(advisorStyle);
+            root.styleSheets.Add(lawStyle);
             Hoi4Sprites.ApplyFont(root);
 
             var made = tree.Instantiate().Q("officer-corps-panel");
             Hoi4Sprites.Bind(made);
             root.Add(made);
             advisors = new Hoi4AdvisorWindow(root, advisorTree);
+            spirits = new Hoi4LawWindow(root, lawTree);
             staff = made.Q("oc-staff");
             sections = made.Q("oc-sections");
             Hoi4Scrollbar.ApplyAll(made);
@@ -176,6 +188,7 @@ namespace Hoi4.UI
             if (Instance == this) Instance = null;
             Hoi4ScrollCapture.Remove(this);
             if (advisors != null) Hoi4ScrollCapture.Remove(advisors);
+            if (spirits != null) Hoi4ScrollCapture.Remove(spirits);
         }
 
         static ushort Player
@@ -223,6 +236,7 @@ namespace Hoi4.UI
             open = false;
             if (panel != null) panel.style.display = DisplayStyle.None;
             advisors?.Close();
+            spirits?.Close();
         }
 
         // ---- build ------------------------------------------------------------------------------------
@@ -285,7 +299,9 @@ namespace Hoi4.UI
             string opener = slot + "/" + index;
             e.RegisterCallback<ClickEvent>(_ =>
             {
-                if (shownCountry != 0 && Hoi4Advisors.SlotCount(slot) > 0) advisors.Toggle(shownCountry, slot, Mathf.Max(0, view.Hired), opener);
+                if (shownCountry == 0 || Hoi4Advisors.SlotCount(slot) == 0) return;
+                spirits.Close();
+                advisors.Toggle(shownCountry, slot, Mathf.Max(0, view.Hired), opener);
             });
             Utils.Tooltips.Set(e, () => view.Hired > 0 ? Hoi4AdvisorWindow.Tooltip(shownCountry, view.Hired, slot, true) : null);
             parent.Add(e);
@@ -344,15 +360,39 @@ namespace Hoi4.UI
                 if (s.Spirits != null)
                     for (int n = 0; n < s.Spirits.Length; n++)
                     {
-                        var (px, py, frame) = s.Spirits[n];
+                        var (px, py, frame, slot) = s.Spirits[n];
                         float cx = 18 + 0.9f * (n * 188 + px - 75 + 94), cy = s.SpiritsY - s.Y + 0.9f * (67 + py - 33 + 46);
-                        var plaque = new VisualElement { pickingMode = PickingMode.Position, tooltip = "Spirits are not in yet" };
+                        var plaque = new VisualElement { pickingMode = PickingMode.Position };
                         plaque.AddToClassList("oc-plaque");
                         plaque.style.left = Mathf.Round(cx - 75.5f);
                         plaque.style.top = Mathf.Round(cy - 31.5f);
-                        plaque.Add(Hoi4Sprites.Make("oc-plaque-bg"));
-                        // the emblem's dark frame (the one after the bright one) while no spirit is picked
-                        plaque.Add(Sprite($"{Dir}spirit_icon_{frame + 1}.png", 38, -17, "oc-plaque-icon"));
+                        var view = new SpiritView { Slot = slot, Frame = frame };
+                        view.Bg = Sprite(null, 0, 0, "oc-plaque-bg");
+                        plaque.Add(view.Bg);
+                        // X_spirit_glow, centred a pixel above the plaque's centre
+                        view.Glow = Sprite(null, 4, -21, "oc-plaque-glow");
+                        plaque.Add(view.Glow);
+                        view.GlowNext = Sprite(null, 4, -21, "oc-plaque-glow");   // the frame it blends into
+                        plaque.Add(view.GlowNext);
+                        // the emblem: its dark frame (the one after the bright one) while no spirit is picked
+                        view.Emblem = Sprite(null, 38, -17, "oc-plaque-icon");
+                        plaque.Add(view.Emblem);
+                        // spirit_icon: the held spirit's picture, centred 2 under the plaque's centre
+                        view.Picture = new VisualElement { pickingMode = PickingMode.Ignore };
+                        view.Picture.AddToClassList("oc-plaque-picture");
+                        plaque.Add(view.Picture);
+                        plaque.RegisterCallback<ClickEvent>(_ =>
+                        {
+                            if (shownCountry == 0 || Hoi4Laws.LawsOf(slot).Count == 0) return;
+                            advisors.Close();
+                            spirits.Toggle(shownCountry, slot);
+                            shownSpirits = null;
+                        });
+                        // SPIRIT_ADD_IDEA "Click to add Spirit of the Academy", or the held spirit's own tooltip
+                        Utils.Tooltips.Set(plaque, () => view.Held >= 0
+                            ? Hoi4LawWindow.Tooltip(shownCountry, view.Held, true)
+                            : Hoi4Text.Format(Text("SPIRIT_ADD_IDEA", "§GClick§! to add $GROUP|H$"), ("GROUP", Hoi4Text.Get(slot))));
+                        plaques.Add(view);
                         e.Add(plaque);
                     }
                 BuildCells(e, s);
@@ -419,22 +459,27 @@ namespace Hoi4.UI
                 if (open) Close();
                 return;
             }
-            if (open && Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
+            if (open && !Hoi4ConfirmDialog.IsOpen && Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
                 Hoi4Escape.Handled();
-                if (advisors.IsOpen) advisors.Close(); // the advisor window first, like HOI4
+                if (advisors.IsOpen) advisors.Close(); // the advisor or spirit window first, like HOI4
+                else if (spirits.IsOpen) spirits.Close();
                 else Close();
             }
             if (open) advisors.HandleKeys();
+            if (open) AnimateGlow();
             Hoi4ScrollCapture.Report(this, open ? panel : null);
             Hoi4ScrollCapture.Report(advisors, open && advisors.IsOpen ? advisors.Element : null);
+            Hoi4ScrollCapture.Report(spirits, open && spirits.IsOpen ? spirits.Element : null);
             if (!open || Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + RefreshSeconds;
             if (shownCountry != Player)
             {
                 shownCountry = Player;
-                shownSlots = shownDoctrines = null;
+                shownSlots = shownDoctrines = shownSpirits = null;
             }
+            RefreshSpirits(shownCountry);
+            spirits.Refresh();
             RefreshSlots(shownCountry);
             RefreshDoctrines(shownCountry);
             RefreshCells(shownCountry);
@@ -469,6 +514,63 @@ namespace Hoi4.UI
                 Hoi4Sprites.Apply(view.Badge, hired != 0 ? (category > 0 ? $"{Politics}trait_{category}.png" : null)
                                                          : $"{Politics}badge_{view.Slot}.png");
                 if (view.Name != null) view.Name.text = hired != 0 ? Hoi4Characters.Name(hired) : "";
+            }
+        }
+
+        int glowFrame = -1;
+
+        const float GlowFrameSeconds = 3f;
+
+        /// <summary>GFX_spirit_glow: three frames, each blended slowly into the next (HOI4's
+        /// buttonstate_blendframes), so the sparkle shifts instead of jumping. Every frame, in real time.</summary>
+        void AnimateGlow()
+        {
+            float t = Time.unscaledTime / GlowFrameSeconds;
+            int frame = (int)t % 3;
+            float blend = t - Mathf.Floor(t);
+            bool newFrame = frame != glowFrame;
+            glowFrame = frame;
+            foreach (var view in plaques)
+            {
+                if (!view.Glowing) continue;
+                if (newFrame)
+                {
+                    Hoi4Sprites.Apply(view.Glow, $"{Dir}spirit_glow_{frame}.png");
+                    Hoi4Sprites.Apply(view.GlowNext, $"{Dir}spirit_glow_{(frame + 1) % 3}.png");
+                }
+                view.Glow.style.opacity = 1f - blend;
+                view.GlowNext.style.opacity = blend;
+            }
+        }
+
+        /// <summary>The plaques: grey while empty and bronze with a spirit, banded while its window is open, the
+        /// glow on an empty slot when the country can take one of its spirits now.</summary>
+        void RefreshSpirits(ushort country)
+        {
+            if (!Hoi4Laws.IsReady) return;
+            key.Clear().Append(spirits.Slot).Append('|');
+            foreach (var view in plaques)
+            {
+                int current = Hoi4Laws.Current(country, view.Slot);
+                // the glow asks for an empty slot to be filled: none once it holds a spirit
+                key.Append(current).Append(current < 0 && Hoi4Laws.CanChangeAny(country, view.Slot) ? '+' : ',');
+            }
+            string now = key.ToString();
+            if (now == shownSpirits) return;
+            shownSpirits = now;
+            foreach (var view in plaques)
+            {
+                int held = Hoi4Laws.Current(country, view.Slot);
+                view.Held = held;
+                bool clicked = spirits.Slot == view.Slot;
+                Hoi4Sprites.Apply(view.Bg, Dir + (held >= 0 ? "plaque" : "plaque_empty") + (clicked ? "_clicked" : "") + ".png");
+                bool glow = held < 0 && Hoi4Laws.CanChangeAny(country, view.Slot);
+                view.Glow.style.display = view.GlowNext.style.display = glow ? DisplayStyle.Flex : DisplayStyle.None;
+                if (glow && !view.Glowing) glowFrame = -1;   // its sprites are set at the next frame
+                view.Glowing = glow;
+                Hoi4Sprites.Apply(view.Emblem, $"{Dir}spirit_icon_{(held >= 0 ? view.Frame : view.Frame + 1)}.png");
+                string picture = held >= 0 ? Modifiers.Hoi4Modifiers.IdeaPicture(Hoi4Laws.Law(held).Id) : null;
+                SetPicture(view.Picture, picture, 75.5f, 33.5f, true);
             }
         }
 

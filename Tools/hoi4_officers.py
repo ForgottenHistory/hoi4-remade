@@ -114,6 +114,11 @@ SPRITES = {
     "mastery": "GFX_neutral_experience",
     "roster": "GFX_diplo_filter_entry",
     "plaque": "GFX_officer_corp_spirit_bg_enabled", "plaque_empty": "GFX_officer_corp_spirit_bg_disabled",
+    "plaque_clicked": "GFX_officer_corp_spirit_bg_clicked", "plaque_empty_clicked": "GFX_officer_corp_spirit_bg_disabled_clicked",
+    "spirit_glow": "GFX_spirit_glow", "spirit_entry": "GFX_spirit_entry_bg_strip",
+    "spirit_banner_army": "GFX_spirit_banner_decoration_army", "spirit_banner_navy": "GFX_spirit_banner_decoration_navy",
+    "spirit_banner_air": "GFX_spirit_banner_decoration_air",
+    "xp_army": "GFX_army_experience", "xp_navy": "GFX_navy_experience", "xp_air": "GFX_air_experience",
     "mod_bg": "GFX_modifier_bg",
 }
 

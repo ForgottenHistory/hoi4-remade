@@ -26,7 +26,7 @@ namespace Hoi4.UI
             texts.TryGetValue(key, out var t);
             string name = t.name ?? char.ToUpperInvariant(key[0]) + key.Substring(1).Replace('_', ' ');
             // a key without a text: a percentage when its name says so (as the converter guesses), else a number
-            string format = t.format ?? (PercentKey.IsMatch(key) ? "+=%1" : "+=1");
+            string format = t.format ?? ((key.Contains("_cost") ? "-=" : "+=") + (PercentKey.IsMatch(key) ? "%1" : "1"));
             return name + ": " + Hoi4Text.Format("$V|" + format + "$", ("V", value));
         }
 
