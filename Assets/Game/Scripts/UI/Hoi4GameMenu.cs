@@ -30,7 +30,8 @@ namespace Hoi4.UI
     /// Options, Playthrough Overview, Hearts of Iron Wiki, Exit to Menu, Exit Game and Close on GFX_tiled_window. Escape
     /// opens it when no screen took the press (Hoi4Escape), Escape or Close shuts it. It pauses the game while up and
     /// resumes it if it was running. While up it holds every hotkey (KeyboardFocus.Block) and the mouse wheel. Not built yet, so shown disabled: Game Options, Playthrough Overview, the wiki and
-    /// Exit to Menu (no main menu). Load and Save do nothing yet. HOI4's social media buttons are left out.
+    /// Exit to Menu (no main menu). Load Game and Save Game open their window over it (Hoi4SaveWindow); Escape closes
+    /// that first. HOI4's social media buttons are left out.
     /// Structure is Resources/Hoi4UI/GameMenu.uxml, look is GameMenuStyle.uss + Hoi4Theme.uss.
     /// </summary>
     [DefaultExecutionOrder(-1000)] // Update first: while open, the menu takes Escape before any screen under it
@@ -42,6 +43,7 @@ namespace Hoi4.UI
         public static bool IsOpen => Instance != null && Instance.open;
 
         VisualElement blocker, menu;
+        Hoi4SaveWindow files;
         bool open, resumeOnClose;
         int escapeFrame = -1;
 
@@ -61,9 +63,11 @@ namespace Hoi4.UI
             var tree = Resources.Load<VisualTreeAsset>("Hoi4UI/GameMenu");
             var theme = Resources.Load<StyleSheet>("Hoi4UI/Hoi4Theme");
             var style = Resources.Load<StyleSheet>("Hoi4UI/GameMenuStyle");
-            if (tree == null || theme == null || style == null)
+            var filesTree = Resources.Load<VisualTreeAsset>("Hoi4UI/SaveWindow");
+            var filesStyle = Resources.Load<StyleSheet>("Hoi4UI/SaveWindowStyle");
+            if (tree == null || theme == null || style == null || filesTree == null || filesStyle == null)
             {
-                ArchonLogger.LogWarning("Hoi4GameMenu: Resources/Hoi4UI/GameMenu.uxml / GameMenuStyle.uss missing, menu disabled", "game_ui");
+                ArchonLogger.LogWarning("Hoi4GameMenu: Resources/Hoi4UI/GameMenu.uxml / GameMenuStyle.uss / SaveWindow.uxml / SaveWindowStyle.uss missing, menu disabled", "game_ui");
                 yield break;
             }
             PanelSettings settings = null;
@@ -82,14 +86,16 @@ namespace Hoi4.UI
             root.pickingMode = PickingMode.Ignore;
             root.styleSheets.Add(theme);
             root.styleSheets.Add(style);
+            root.styleSheets.Add(filesStyle);
             Hoi4Sprites.ApplyFont(root);
             blocker = tree.Instantiate().Q("gm-blocker");
             Hoi4Sprites.Bind(blocker);
             root.Add(blocker);
             menu = blocker.Q("game-menu");
+            files = new Hoi4SaveWindow(blocker, filesTree, Close);
 
-            Button("gm-load", "MENU_BAR_LOAD_GAME", null);
-            Button("gm-save", "MENU_BAR_SAVE_GAME", null);
+            Button("gm-load", "MENU_BAR_LOAD_GAME", () => { if (Hoi4.SaveLoad.Hoi4Saves.Ready) files.Open(save: false); });
+            Button("gm-save", "MENU_BAR_SAVE_GAME", () => { if (Hoi4.SaveLoad.Hoi4Saves.Ready) files.Open(save: true); });
             Button("gm-options", "MENU_BAR_GAME_OPTIONS", null, enabled: false);
             Button("gm-stats", "MENU_BAR_PLAYTHROUGH_STATS", null, enabled: false);
             Button("gm-wiki", "MENU_BAR_GAME_WIKI", null, enabled: false);
@@ -137,6 +143,7 @@ namespace Hoi4.UI
         {
             if (!open) return;
             open = false;
+            files?.Close();
             blocker.style.display = DisplayStyle.None;
             global::Utils.KeyboardFocus.Unblock(this);
             var time = Time_();
@@ -165,13 +172,16 @@ namespace Hoi4.UI
             Hoi4ScrollCapture.Report(this, open ? blocker : null); // the wheel doesn't zoom the map under it
             if (open)
             {
-                // the menu holds the hotkeys (KeyDown says no), so it reads its Escape itself, first of all
-                if (!global::Utils.KeyboardFocus.Typing && Input.GetKeyDown(KeyCode.Escape))
+                // the menu holds the hotkeys (KeyDown says no), so it reads its Escape itself, first of all; the
+                // confirmation popup over it reads its own, the save window closes before the menu
+                if (!Hoi4ConfirmDialog.IsOpen && Input.GetKeyDown(KeyCode.Escape)
+                    && (files.IsOpen || !global::Utils.KeyboardFocus.Typing))
                 {
                     global::Utils.KeyboardFocus.Consume(KeyCode.Escape);
                     Hoi4Escape.Handled();
                     escapeFrame = Time.frameCount;
-                    Close();
+                    if (files.IsOpen) files.Close();
+                    else Close();
                 }
             }
         }

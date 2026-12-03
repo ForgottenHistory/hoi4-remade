@@ -121,9 +121,14 @@ namespace Hoi4.UI
             if (dialog == null) return;
             Hoi4ScrollCapture.Report(this, open ? dialog : null); // the wheel scrolls the text, not the map
             if (!open) return;
-            if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) { Hoi4Escape.Handled(); Close(); }
-            else if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Return) || global::Utils.KeyboardFocus.KeyDown(KeyCode.KeypadEnter)) Accept();
+            if (Key(KeyCode.Escape)) { Hoi4Escape.Handled(); Close(); }
+            else if (Key(KeyCode.Return) || Key(KeyCode.KeypadEnter)) Accept();
         }
+
+        /// <summary>A key press for the popup: it sits over everything, the escape menu's hotkey block included.</summary>
+        static bool Key(KeyCode key) => global::Utils.KeyboardFocus.Blocked
+            ? Input.GetKeyDown(key) && !global::Utils.KeyboardFocus.IsConsumed(key)
+            : global::Utils.KeyboardFocus.KeyDown(key);
 
         void OnDestroy()
         {

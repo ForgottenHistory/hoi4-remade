@@ -4669,7 +4669,14 @@ def convert_tank_designer_gfx(hoi4: Path, out: Path):
 
 
 # In-game (escape) menu (interface/ingamemenu.gui): file name -> HOI4 sprite
-MENU_SPRITES = {"window_bg": "GFX_tiled_window", "button": "GFX_main_lobby_button"}
+MENU_SPRITES = {
+    "window_bg": "GFX_tiled_window", "button": "GFX_main_lobby_button",
+    # the Save Game and Load Game windows (ingamemenu_save, ingamemenu_load) and their rows (savegame_item)
+    "files_top": "GFX_load_save_top_screen", "files_bottom": "GFX_load_save_bottom",
+    "files_bottom_save": "GFX_load_save_bottom_screen", "files_tab": "GFX_save_load_file_btn",
+    "files_bg": "GFX_no_frame_special_bg", "file_entry": "GFX_load_save_entry2",
+    "flag_frame": "GFX_small_flag_frame_thin2", "delete": "GFX_NV_btn_delete", "button_148": "GFX_button_148x34",
+}
 
 
 def convert_menu_gfx(hoi4: Path, out: Path):
@@ -4946,6 +4953,9 @@ HOI4_TEXT_KEYS = (
     # the in-game (escape) menu (Hoi4GameMenu, interface/ingamemenu.gui)
     "MENU_BAR_LOAD_GAME", "MENU_BAR_SAVE_GAME", "MENU_BAR_GAME_OPTIONS", "MENU_BAR_PLAYTHROUGH_STATS",
     "MENU_BAR_GAME_WIKI", "MENU_BAR_GAME_RESIGN", "MENU_BAR_QUIT", "CLOSE",
+    # its Save Game and Load Game windows, Delete file
+    "MENU_BAR_LOCALGAMES", "MENU_BAR_CLOUDGAMES", "MENU_BAR_LOAD", "MENU_BAR_SAVE", "MENU_BAR_SAVE_GAME_FILENAME",
+    "BACK", "CONFIRMDELETETITLE",
     "EFFECT_UNLOCK_DECISION", "EFFECT_UNLOCK_DECISION_CATEGORY",
     # the top bar's stability and war support tooltips (Hoi4TopBar)
     "STABILITY", "STABILITY_DESC", "STABILITY_EFFECT_HEADER", "STABILITY_EFFECT_TITLE", "STABILITY_POPULARITY_FACTOR",

@@ -1,0 +1,53 @@
+/* The Save Game and Load Game windows (interface/ingamemenu.gui ingamemenu_save, ingamemenu_load, savegame_item;
+   prototype Tools/prototypes/menu/render_saveload.py). The window's corner is at (-236, -270) from the screen's
+   centre; coordinates below are HOI4 pixel inside it. */
+.sw { position: absolute; left: 50%; top: 50%; width: 500px; height: 560px; margin-left: -236px; margin-top: -270px; }
+.sw-top { --sprite: "gfx/interface/menu/files_top.png"; position: absolute; left: 76px; top: 60px; width: 346px; height: 69px; }
+
+/* the Local and Cloud tabs: GFX_save_load_file_btn, frame 0 off, 1 on (green), 2 cloud disconnected */
+.sw-tab { --sprite: "gfx/interface/menu/files_tab_0.png"; position: absolute; top: 84px; width: 123px; height: 34px; }
+.sw-tab.on { --sprite: "gfx/interface/menu/files_tab_1.png"; }
+.sw-tab-local { left: 105px; }
+.sw-tab-cloud { left: 262px; }
+.sw-tab-text { left: 10px; top: 7px; width: 100px; height: 20px; font-size: 17px; -unity-font-style: bold; }
+.sw-tab-cloud .sw-tab-text { left: 7px; }
+.sw-tab.disabled { -unity-background-image-tint-color: rgb(120, 120, 120); }
+.sw-tab.disabled .sw-tab-text { color: rgb(140, 140, 135); }
+
+/* games (75, 126): 350 x 320 when saving, 370 when loading; GFX_no_frame_special_bg, 64 px corners */
+.sw-list-bg {
+    --sprite: "gfx/interface/menu/files_bg.png"; position: absolute; left: 75px; top: 126px; width: 350px; height: 320px;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.sw.load .sw-list-bg { height: 370px; }
+/* games_grid (13, 24) in it, rows 55 apart; the scrollbar on the right */
+.sw-list { position: absolute; left: 88px; top: 150px; width: 335px; height: 292px; }
+.sw.load .sw-list { height: 340px; }
+
+/* savegame_item: GFX_load_save_entry2 (312 x 54, frame 1 hovered or picked) */
+.sw-row { --sprite: "gfx/interface/menu/file_entry_0.png"; position: relative; width: 312px; height: 54px; margin-bottom: 1px; flex-shrink: 0; }
+.sw-row:hover, .sw-row.picked { --sprite: "gfx/interface/menu/file_entry_1.png"; }
+.sw-flag { position: absolute; left: 6px; top: 14px; width: 41px; height: 26px; }
+.sw-flag-frame { --sprite: "gfx/interface/menu/flag_frame.png"; position: absolute; left: 1px; top: 9px; width: 51px; height: 36px; }
+.sw-name { left: 55px; top: 5px; width: 224px; height: 20px; font-size: 17px; -unity-font-style: bold; -unity-text-align: middle-left; white-space: nowrap; overflow: hidden; }
+.sw-date { left: 52px; top: 24px; width: 217px; height: 20px; font-size: 17px; -unity-font-style: bold; -unity-text-align: middle-left; white-space: nowrap; }
+.sw-delete { --sprite: "gfx/interface/menu/delete.png"; position: absolute; left: 279px; top: 18px; width: 31px; height: 31px; }
+
+/* bottom: GFX_load_save_bottom_screen (76, 446) with the file name when saving, GFX_load_save_bottom (76, 490) when loading */
+.sw-bottom { --sprite: "gfx/interface/menu/files_bottom_save.png"; position: absolute; left: 76px; top: 446px; width: 346px; height: 109px; }
+.sw.load .sw-bottom { --sprite: "gfx/interface/menu/files_bottom.png"; top: 490px; height: 64px; }
+.sw-filename-label { left: 93px; top: 445px; width: 316px; height: 20px; -unity-text-align: middle-center; font-size: 16px; -unity-font-style: bold; }
+.sw-filename { position: absolute; left: 115px; top: 465px; width: 260px; height: 34px; margin: 0; padding: 0; }
+.sw-filename .unity-text-field__input, .sw-filename .unity-base-text-field__input {
+    background-color: rgba(0, 0, 0, 0); border-width: 0; padding: 0 0 0 8px; margin: 0;
+    color: rgb(242, 240, 230); font-size: 16px; -unity-font-style: bold; -unity-text-align: middle-left;
+}
+.sw.load .sw-filename-label, .sw.load .sw-filename { display: none; }
+
+/* Back (100, 503) and Save / Load (245, 503): GFX_button_148x34 */
+.sw-button { --sprite: "gfx/interface/menu/button_148.png"; position: absolute; top: 503px; width: 148px; height: 36px; }
+.sw-back { left: 100px; }
+.sw-action { left: 245px; }
+.sw-button-text { left: 0; top: 0; width: 148px; height: 36px; font-size: 18px; -unity-font-style: bold; }
+.sw-button.disabled, .sw-button.disabled:hover, .sw-button.disabled:active { -unity-background-image-tint-color: rgb(95, 95, 95); }
+.sw-button.disabled .sw-button-text { color: rgb(140, 140, 140); }

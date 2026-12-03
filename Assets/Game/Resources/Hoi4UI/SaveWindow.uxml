@@ -1,0 +1,24 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- the Save Game and Load Game windows (interface/ingamemenu.gui ingamemenu_save / ingamemenu_load): no
+         background of their own, the top and bottom sprites frame the list. Over the escape menu. -->
+    <ui:VisualElement name="save-window" class="sw" picking-mode="Ignore">
+        <ui:VisualElement class="spr sw-top" picking-mode="Position" />
+        <ui:VisualElement name="sw-local" class="spr sw-tab sw-tab-local on" picking-mode="Position">
+            <ui:Label name="sw-local-text" class="hoi4-label center sw-tab-text" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="sw-cloud" class="spr sw-tab sw-tab-cloud disabled" picking-mode="Position">
+            <ui:Label name="sw-cloud-text" class="hoi4-label center sw-tab-text" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="sw-list-bg" class="spr sw-list-bg" picking-mode="Position" />
+        <ui:ScrollView name="sw-list" class="sw-list" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="AlwaysVisible" />
+        <ui:VisualElement name="sw-bottom" class="spr sw-bottom" picking-mode="Position" />
+        <ui:Label name="sw-filename-label" class="hoi4-label center sw-filename-label" picking-mode="Ignore" />
+        <ui:TextField name="sw-filename" class="sw-filename" max-length="60" />
+        <ui:VisualElement name="sw-back" class="spr hoi4-button sw-button sw-back" picking-mode="Position">
+            <ui:Label name="sw-back-text" class="hoi4-label center sw-button-text" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="sw-action" class="spr hoi4-button sw-button sw-action" picking-mode="Position">
+            <ui:Label name="sw-action-text" class="hoi4-label center sw-button-text" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

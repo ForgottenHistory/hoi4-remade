@@ -51,6 +51,34 @@ namespace Hoi4.Bridge
                 Hoi4PoliticalPower.Add(c, FP.FromDouble(n));
                 r.Reply($"{Tag(c)} political power {Hoi4PoliticalPower.Of(c).ToDouble():0.##}");
             });
+            DebugBridge.Register("save", "[NAME]: save the game (the default name: TAG_YYYY_MM_DD_HH)", r =>
+            {
+                if (!Hoi4.SaveLoad.Hoi4Saves.Ready) { r.Fail("saves not set up yet"); return; }
+                string name = r.Args.Length > 0 ? r.Args.Trim() : Hoi4.SaveLoad.Hoi4Saves.DefaultName();
+                if (!Hoi4.SaveLoad.Hoi4Saves.Save(name)) { r.Fail($"save {name} failed (log)"); return; }
+                r.Reply(Hoi4.SaveLoad.Hoi4Saves.Manager.GetSavePath(Hoi4.SaveLoad.Hoi4Saves.CleanName(name)));
+            });
+            DebugBridge.Register("load", "NAME: load a save (paused after)", r =>
+            {
+                if (!Hoi4.SaveLoad.Hoi4Saves.Ready) { r.Fail("saves not set up yet"); return; }
+                if (r.Args.Length == 0) { r.Fail("load NAME"); return; }
+                if (!Hoi4.SaveLoad.Hoi4Saves.Load(r.Args.Trim())) { r.Fail($"load {r.Args.Trim()} failed (log)"); return; }
+                var t = Engine.ArchonEngine.Instance.GameState.Time;
+                r.Reply($"loaded {r.Args.Trim()}: {t.GetFormattedDate()} {t.CurrentHour}:00, tick {t.CurrentTick}");
+            });
+            DebugBridge.Register("saves", ": the saves, newest first (name, player, game date)", r =>
+            {
+                if (!Hoi4.SaveLoad.Hoi4Saves.Ready) { r.Fail("saves not set up yet"); return; }
+                var sb = new System.Text.StringBuilder();
+                foreach (var (name, meta) in Hoi4.SaveLoad.Hoi4Saves.List())
+                {
+                    var m = meta;
+                    string date = m.HasValue && m.Value.gameTimeHours > 0
+                        ? Core.Systems.GameTime.FromTotalHours(m.Value.gameTimeHours).ToString() : "?";
+                    sb.Append(name).Append("  ").Append(m?.playerTag).Append("  ").Append(date).AppendLine();
+                }
+                r.Reply(sb.Length > 0 ? sb.ToString() : "no saves");
+            });
             DebugBridge.Register("wars", "[@TAG]: the AI's war strategies on, war goals held and being justified, wars", r =>
             {
                 ushort c = Who(r, out _);
