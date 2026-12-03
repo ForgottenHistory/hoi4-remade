@@ -535,6 +535,7 @@ namespace Hoi4.Units
         void EscapeTool()
         {
             toolEscapeFrame = Time.frameCount;
+            Hoi4.UI.Hoi4Escape.Handled();
             if (Active) Cancel();
             if (OffensiveActive) CancelOffensive();
             CancelFallback();

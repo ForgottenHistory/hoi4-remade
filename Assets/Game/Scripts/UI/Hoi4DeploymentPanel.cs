@@ -654,6 +654,7 @@ namespace Hoi4.UI
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.U)) Toggle();
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape) && !Hoi4ConfirmDialog.IsOpen && !Hoi4DivisionDesigner.IsOpen)
             {
+                Hoi4Escape.Handled();
                 if (pickingOrder != 0) SetPicking(0); else Close();
             }
             Hoi4ScrollCapture.Report(this, open ? window : null);

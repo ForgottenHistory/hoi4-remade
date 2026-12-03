@@ -561,6 +561,7 @@ def convert(hoi4: Path, out: Path, only=None):
         convert_scrollbar_gfx(hoi4, out)
         convert_tooltip_gfx(hoi4, out)
         convert_loading_gfx(hoi4, out, loc)
+        convert_menu_gfx(hoi4, out)
         convert_topbar(hoi4, out, tag_ruling)
         t = stage_done("gfx", t)
 
@@ -4667,6 +4668,26 @@ def convert_tank_designer_gfx(hoi4: Path, out: Path):
     print(f"Tank designer sprites written ({icons} module icons, {blueprints} blueprints)")
 
 
+# In-game (escape) menu (interface/ingamemenu.gui): file name -> HOI4 sprite
+MENU_SPRITES = {"window_bg": "GFX_tiled_window", "button": "GFX_main_lobby_button"}
+
+
+def convert_menu_gfx(hoi4: Path, out: Path):
+    """Sprites of the in-game menu under gfx/interface/menu/ for Hoi4GameMenu (multi-frame ones as name_N.png)."""
+    import hoi4_gui as gui
+    dst = out / "gfx" / "interface" / "menu"
+    dst.mkdir(parents=True, exist_ok=True)
+    sprites = gui.load_sprites(hoi4)
+    for name, spr in MENU_SPRITES.items():
+        frames = gui.sprite_frames(hoi4, sprites, spr)
+        if not frames:
+            print(f"  menu: no sprite {spr}")
+            continue
+        for i, fr in enumerate(frames):
+            fr.save(dst / (f"{name}.png" if len(frames) == 1 else f"{name}_{i}.png"))
+    print("Menu sprites written")
+
+
 def convert_deployment_gfx(hoi4: Path, out: Path):
     """Sprites of the recruit & deploy screen under gfx/interface/deployment/ for Hoi4DeploymentPanel."""
     import hoi4_gui as gui
@@ -4922,6 +4943,9 @@ def gamma_alpha(img, power=2.2):
 # HOI4 texts the game shows outside the engine's localisation (common/hoi4_texts.json5): the focus screens' labels and
 # the effect templates the describe mode fills (Hoi4EffectText)
 HOI4_TEXT_KEYS = (
+    # the in-game (escape) menu (Hoi4GameMenu, interface/ingamemenu.gui)
+    "MENU_BAR_LOAD_GAME", "MENU_BAR_SAVE_GAME", "MENU_BAR_GAME_OPTIONS", "MENU_BAR_PLAYTHROUGH_STATS",
+    "MENU_BAR_GAME_WIKI", "MENU_BAR_GAME_RESIGN", "MENU_BAR_QUIT", "CLOSE",
     "EFFECT_UNLOCK_DECISION", "EFFECT_UNLOCK_DECISION_CATEGORY",
     # the top bar's stability and war support tooltips (Hoi4TopBar)
     "STABILITY", "STABILITY_DESC", "STABILITY_EFFECT_HEADER", "STABILITY_EFFECT_TITLE", "STABILITY_POPULARITY_FACTOR",

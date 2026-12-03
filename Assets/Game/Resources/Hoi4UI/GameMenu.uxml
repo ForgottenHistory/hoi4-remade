@@ -1,0 +1,15 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- the escape menu (interface/ingamemenu.gui "ingamemenu"), centred; a full-screen blocker under it -->
+    <ui:VisualElement name="gm-blocker" class="gm-blocker" picking-mode="Position">
+        <ui:VisualElement name="game-menu" class="spr gm" picking-mode="Position">
+            <ui:VisualElement name="gm-load" class="spr hoi4-button gm-button" style="top: 18px;" picking-mode="Position"><ui:Label class="hoi4-label center gm-text" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="gm-save" class="spr hoi4-button gm-button" style="top: 58px;" picking-mode="Position"><ui:Label class="hoi4-label center gm-text" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="gm-options" class="spr hoi4-button gm-button" style="top: 98px;" picking-mode="Position"><ui:Label class="hoi4-label center gm-text" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="gm-stats" class="spr hoi4-button gm-button" style="top: 138px;" picking-mode="Position"><ui:Label class="hoi4-label center gm-text" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="gm-wiki" class="spr hoi4-button gm-button" style="top: 178px;" picking-mode="Position"><ui:Label class="hoi4-label center gm-text" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="gm-resign" class="spr hoi4-button gm-button" style="top: 218px;" picking-mode="Position"><ui:Label class="hoi4-label center gm-text" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="gm-quit" class="spr hoi4-button gm-button" style="top: 258px;" picking-mode="Position"><ui:Label class="hoi4-label center gm-text" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="gm-close" class="spr hoi4-button gm-button" style="top: 340px;" picking-mode="Position"><ui:Label class="hoi4-label center gm-text" picking-mode="Ignore" /></ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

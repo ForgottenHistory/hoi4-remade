@@ -43,6 +43,10 @@ The pattern is shown in `Hoi4BorderClassifier` (`IBorderClassifier`) and `Hoi4Ma
 
 Screens never build their own hover label. Give an element a `tooltip` string (UXML or code), or `Utils.Tooltips.Set(element, () => text)` for text worked out on hover (`live: true` for figures that change while shown). The engine's `TooltipLayer` draws them (UI Toolkit shows `tooltip` only in Editor windows), and `Hoi4Tooltips` sets up the HOI4 look (`TooltipStyle.uss`, HOI4's box, Oswald), the `§` colour markup (HOI4's own colour codes in tooltips: `Hoi4Text.TooltipRich`), `£icon£` text icons drawn inline from `gfx/texticons` (labels show none, except the ticks as √ and ×) and the map's tooltip. Write tooltip text as raw HOI4 markup and let the layer format it: text already made rich loses its icons. `Hoi4TriggerText` ticks with `£trigger_yes£`/`£trigger_no£`; `topTicksOnly` ticks only the top lines, as HOI4's idea (law) tooltips do. Only elements that can be picked (and their parents) show one.
 
+### Escape
+
+Escape closes what is open first; the escape menu (`Hoi4GameMenu`, HOI4's `ingamemenu.gui`) opens only on an Escape no screen took. So every screen or tool that does something on Escape (closes, steps back, drops a selection or a tool) calls `Hoi4Escape.Handled()` there. Without it, that Escape also opens the menu.
+
 Engine-level findings like this belong in the Archon docs (`Docs/Log/learnings/`, `Docs/Log/decisions/`, `Docs/Engine/`), not only here.
 - The HOI4-specific textures and tuning values (`_Hoi4*`) come from the visual style file, not from the material (see below).
 

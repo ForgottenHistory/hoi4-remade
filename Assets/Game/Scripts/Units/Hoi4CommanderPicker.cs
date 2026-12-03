@@ -85,6 +85,7 @@ namespace Hoi4.Units
                 // the search box has focus while typing: Escape still closes (not KeyboardFocus.KeyDown)
                 if (!IsOpen || !Input.GetKeyDown(KeyCode.Escape) || global::Utils.KeyboardFocus.IsConsumed(KeyCode.Escape)) return;
                 global::Utils.KeyboardFocus.Consume(KeyCode.Escape);
+                Hoi4.UI.Hoi4Escape.Handled();
                 Close();
             }
         }

@@ -543,6 +543,7 @@ namespace Hoi4.UI
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Y)) Toggle();
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
+                Hoi4Escape.Handled();
                 if (tankDesigner != null && tankDesigner.IsOpen) { if (!tankDesigner.Back()) tankDesigner.Close(); }
                 else if (variantWindow != null && variantWindow.IsOpen) variantWindow.Close();
                 else if (pickerOpenFor >= 0) ClosePicker();

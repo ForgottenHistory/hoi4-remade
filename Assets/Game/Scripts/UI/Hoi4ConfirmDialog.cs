@@ -121,7 +121,7 @@ namespace Hoi4.UI
             if (dialog == null) return;
             Hoi4ScrollCapture.Report(this, open ? dialog : null); // the wheel scrolls the text, not the map
             if (!open) return;
-            if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
+            if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) { Hoi4Escape.Handled(); Close(); }
             else if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Return) || global::Utils.KeyboardFocus.KeyDown(KeyCode.KeypadEnter)) Accept();
         }
 

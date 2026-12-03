@@ -648,6 +648,7 @@ namespace Hoi4.UI
             if (Input.GetMouseButtonDown(0) && !global::Map.CameraControllers.BaseCameraController.ScrollCaptured) nameField.Blur(); // a map click
             if (Input.GetKeyDown(KeyCode.Escape) && !Hoi4ConfirmDialog.IsOpen)
             {
+                Hoi4Escape.Handled();
                 if (global::Utils.KeyboardFocus.Typing) nameField.Blur();       // Escape first leaves the name field
                 else if (picker.resolvedStyle.display == DisplayStyle.Flex) PickerBack();
                 else Close();

@@ -168,7 +168,7 @@ namespace Hoi4.UI
         {
             if (panel == null) return;
             if (Player == 0) { if (open) Close(); return; }
-            if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
+            if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) { Hoi4Escape.Handled(); Close(); }
             Hoi4ScrollCapture.Report(this, open ? panel : null);
             if (!Hoi4Decisions.Instance.IsReady) return;
             // checking every decision costs milliseconds: only when something it shows may have changed (a new day,

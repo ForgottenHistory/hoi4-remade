@@ -175,7 +175,10 @@ namespace Hoi4.UI
         {
             if (!IsOpen || !typing) return;
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) Hoi4Escape.Handled();
                 nameField.Blur();
+            }
         }
 
         void Reset()

@@ -606,6 +606,7 @@ namespace Hoi4.UI
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
                 EscapeFrame = Time.frameCount;
+                Hoi4Escape.Handled();
                 Close();
             }
             Hoi4ScrollCapture.Report(this, open ? panel : null);

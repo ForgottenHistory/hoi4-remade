@@ -725,6 +725,7 @@ namespace Hoi4.UI
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.T)) Toggle();
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
+                Hoi4Escape.Handled();
                 if (selected != null) Select(selected); else Close();
             }
             Hoi4ScrollCapture.Report(this, open ? panel : null);

@@ -168,7 +168,7 @@ namespace Hoi4.UI
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.W)) Toggle();
             // Escape closes the tech tree first, then this
             if (open && !Hoi4TechTreePanel.IsOpen && Hoi4TechTreePanel.EscapeFrame != Time.frameCount
-                && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) Close();
+                && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) { Hoi4Escape.Handled(); Close(); }
             Hoi4ScrollCapture.Report(this, open ? panel : null);
             if (!open) return;
 

@@ -1,0 +1,26 @@
+/* The escape menu (interface/ingamemenu.gui "ingamemenu"): 320 wide, centred, GFX_tiled_window (192 x 192 tile,
+   64 px borders) 9-sliced. HOI4's window is 475 tall with the social media rows under Close (y 380 to 450); without
+   them it ends 19 px under Close. Coordinates are HOI4 pixel. */
+/* the screen around the menu dimmed, as HOI4 does */
+.gm-blocker { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.5); }
+.gm {
+    --sprite: "gfx/interface/menu/window_bg.png";
+    position: absolute; left: 50%; top: 50%; width: 320px; height: 395px; translate: -50% -50%;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+
+/* GFX_main_lobby_button: 288 x 36, frame 0 normal, frame 1 hovered (the chevrons), frame 2 pressed */
+.gm-button { --sprite: "gfx/interface/menu/button_0.png"; position: absolute; left: 16px; width: 288px; height: 36px; }
+.gm-button:hover { --sprite: "gfx/interface/menu/button_1.png"; }
+.gm-button:active { --sprite: "gfx/interface/menu/button_2.png"; }
+/* hoi_24header: light capitals, the first letters bigger (Hoi4GameMenu.SmallCaps) */
+.gm-text {
+    left: 0; top: 0; width: 288px; height: 36px; font-size: 20px; letter-spacing: 3px;
+    color: rgb(235, 235, 225); -unity-text-align: middle-center; white-space: nowrap;
+}
+
+/* not built yet: greyed, no hover (HOI4's buttonstate_onlydisable) */
+.gm-button.disabled, .gm-button.disabled:hover, .gm-button.disabled:active {
+    --sprite: "gfx/interface/menu/button_0.png"; -unity-background-image-tint-color: rgb(110, 110, 110);
+}
+.gm-button.disabled .gm-text { color: rgb(130, 130, 125); }

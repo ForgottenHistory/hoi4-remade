@@ -944,6 +944,7 @@ namespace Hoi4.UI
                 Close();
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
+                Hoi4Escape.Handled();
                 if (detailFocus >= 0) CloseDetail();
                 else Close();
             }

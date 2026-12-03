@@ -214,6 +214,7 @@ namespace Hoi4.UI
             }
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
+                Hoi4Escape.Handled();
                 if (laws.IsOpen) laws.Close(); // the law or advisor window first, like HOI4
                 else if (advisors.IsOpen) advisors.Close();
                 else Close();

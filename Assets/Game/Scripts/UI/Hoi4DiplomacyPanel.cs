@@ -192,7 +192,8 @@ namespace Hoi4.UI
             if (panel == null) return;
             Hoi4ScrollCapture.Report(this, panel);
             if (!open) return;
-            if (!HasCountry() || global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) { Close(); return; }
+            if (!HasCountry()) { Close(); return; }
+            if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) { Hoi4Escape.Handled(); Close(); return; }
             // selecting divisions leaves diplomacy mode, back to the normal map
             var units = Hoi4.Units.Hoi4UnitSelection.Instance;
             if (units != null && units.Selected.Count > 0) { Close(); return; }
