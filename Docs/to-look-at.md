@@ -29,8 +29,18 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 - **Base hit chance 10%** (the defines) where the wiki's worked example leaves it out.
 - **Navy experience from battle per ship-day** (FIELD_EXPERIENCE_SCALE 0.075): about 1 a day for 16 ships.
 - **Spotting's scaling of detection and visibility into percent an hour** is ours (phase 4).
-- The reference recorder reads land combats only: a naval battle recorder there would let all of the above be
+- **Convoy rules that are ours** (Hoi4Navy.Convoys.cs): a supply route's need grows by 0.5 a sea region past the
+  first (CONVOY_ROUTE_SIZE_CONVOY_SCALE, how the size counts is a guess); the detection defines' spotting terms are
+  folded into the 4.12% an hour; late escorts come as whole task forces (HOI4 sends a share of the ships); a
+  route's crossing time is a day a region (it sets the raider's cooldown); efficiency loss counted against the pool.
+  With battles' daily escape speeds a raid lasts 2 to 6 days and the raider is held there meanwhile.
+- - The reference recorder reads land combats only: a naval battle recorder there would let all of the above be
   checked against the real game.
+
+## Tools
+
+- **The bridge's `advance N` overshoots** by however many hours its last frame ran (`advance 1` took 26 hours once,
+  25 the next). Runs compared after `advance` can differ by an hour for that alone: compare at equal ticks.
 
 ## Docs
 

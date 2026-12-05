@@ -202,12 +202,13 @@ namespace Hoi4.Units
             else withdrawing.Remove(unitId);
         }
 
-        /// <summary>Engine arrival gate: no entering a province an enemy holds (EnemyHolds), and a defender whose
-        /// march was under way when the attack came stays in its battle until it is over (HOI4: only an order given
-        /// in battle withdraws).</summary>
+        /// <summary>Engine arrival gate: no entering a province an enemy holds (EnemyHolds), no going to sea without
+        /// free convoys (Hoi4Navy.BlocksEmbark), and a defender whose march was under way when the attack came stays
+        /// in its battle until it is over (HOI4: only an order given in battle withdraws).</summary>
         bool Blocks(ushort unitId, ushort province)
         {
             if (EnemyHolds(unitId, province)) return true;
+            if (Hoi4.Navy.Hoi4Navy.Instance != null && Hoi4.Navy.Hoi4Navy.Instance.BlocksEmbark(unitId, province)) return true; // no convoys free
             return fighting.Contains(unitId) && !withdrawing.Contains(unitId) && !retreating.Contains(unitId) && Defending(unitId);
         }
 

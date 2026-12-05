@@ -286,9 +286,12 @@ def main():
                 if r["system"] == "naval" and r["kind"] == "battle_end" and re.match(r"battle (\d+)", r["text"])}
         sunk = Counter((r["country"], r["text"].split(" (")[1].split(")")[0]) for r in notes
                        if r["system"] == "naval" and r["kind"] == "sunk" and " (" in r["text"])
+        # convoy raids are battles too (the start note: "... against ITA 4 convoys"): counted in ## Convoys
+        raids = {m.group(1) for r in notes if r["system"] == "naval" and r["kind"] == "battle"
+                 for m in [re.match(r"battle (\d+): .* against \w+ \d+ convoys$", r["text"])] if m}
         for b in sorted({k[0] for k in last}, key=int):
             s0, s1 = last.get((b, "0")), last.get((b, "1"))
-            if not s0 or not s1:
+            if not s0 or not s1 or b in raids:
                 continue
             state = "over" if b in ends else "going on"
             print(f"battle {b} at {s0['province']}: {s1['tag']} caught {s0['tag']}, {hours(int(s0['hour']) + 1)} ({state}); "
@@ -296,6 +299,36 @@ def main():
                   f"HP lost {s0['hp_lost']} and {s1['hp_lost']}")
         if sunk:
             print("ships sunk: " + ", ".join(f"{c} {n} {t}" for (c, t), n in sunk.most_common()))
+        if raids:
+            print(f"(and {len(raids)} convoy raids: ## Convoys)")
+
+    print("\n## Convoys")
+    _, cv = rec.load(path, "convoys")
+    cv = [r for r in cv if r.get("tick", "").isdigit()]
+    cnotes = [r for r in notes if r["system"] == "convoy"]
+    if not cv and not cnotes:
+        print("none")
+    else:
+        first, lastc = {}, {}
+        for r in cv:
+            first.setdefault(r["tag"], r)
+            lastc[r["tag"]] = r
+        kinds = Counter((r["country"], r["kind"]) for r in cnotes)
+        sunk_by = Counter()
+        for r in cnotes:
+            m = re.match(r"(\d+) of (\d+) convoys sunk", r["text"]) if r["kind"] == "raid_end" else None
+            if m:
+                sunk_by[r["country"]] += int(m.group(1))
+        shown = [t for t in lastc if int(lastc[t]["lost"]) > 0 or int(lastc[t]["need"]) > 0 or kinds[(t, "raid")]]
+        for t in sorted(shown, key=lambda t: -int(lastc[t]["lost"])):
+            f, l = first[t], lastc[t]
+            print(f"{t:4} convoys {f['convoys']} -> {l['convoys']} (lost {l['lost']}, efficiency {l['efficiency']}); "
+                  f"sea supply {l['assigned']}/{l['need']} on {l['routes']} routes; at sea {l['at_sea']}; raids made "
+                  f"{kinds[(t, 'raid')]}; transfers hit {kinds[(t, 'transfer_hit')]}, lost at sea {kinds[(t, 'lost_at_sea')]}, "
+                  f"waited for convoys {kinds[(t, 'no_convoys')]}")
+        escorts = sum(1 for r in cnotes if r["kind"] == "escort_joins")
+        print(f"raids {sum(1 for r in cnotes if r['kind'] == 'raid')}, convoys sunk in them "
+              f"{sum(sunk_by.values())}, escorts joining {escorts}")
 
     # --- territory and commands -----------------------------------------------------------------------------
     print("\n## Territory")

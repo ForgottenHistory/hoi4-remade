@@ -135,6 +135,7 @@ namespace Hoi4.Units
             session.Add(new WeatherSource());
             session.Add(new NavySource(snapshotDays));
             session.Add(new NavalBattlesSource());
+            session.Add(new ConvoysSource(snapshotDays));
             session.Add(new ProvinceControlSource(p => !Hoi4Regions.IsWater(p)));
             session.Flush();
         }
@@ -388,6 +389,41 @@ namespace Hoi4.Units
                         table.Row($"{b.Id}\t{b.Province}\t{b.Hours}\t{side}\t{r.GameState.Countries.GetCountryTag(b.Country[side])}\t{b.Sides[side].Count}\t{ships}\t{escaping}" +
                                   $"\t{hp.ToFloat():0}\t{maxHp.ToFloat():0}\t{org.ToFloat():0}\t{maxOrg.ToFloat():0}\t{b.Sunk[side]}\t{b.Escaped[side]}\t{b.HpLost[side].ToFloat():0}");
                     }
+            }
+        }
+
+        /// <summary>convoys.tsv: each country's convoys once a day when they changed, all of them every snapshot.</summary>
+        sealed class ConvoysSource : IRecordingSource
+        {
+            readonly int snapshotDays;
+            readonly Dictionary<ushort, string> last = new Dictionary<ushort, string>();
+            RecordingTable table;
+            long lastDay = -1, lastSnap = -1;
+
+            public ConvoysSource(int snapshotDays) => this.snapshotDays = System.Math.Max(1, snapshotDays);
+
+            public void Begin(SessionRecorder r) =>
+                table = r.Table("convoys", "why\ttag\tconvoys\tat_sea\troutes\tneed\tassigned\tefficiency\tlost");
+
+            public void Record(SessionRecorder r)
+            {
+                var navy = Hoi4.Navy.Hoi4Navy.Instance;
+                if (navy == null || !navy.IsLoaded || r.GameState == null) return;
+                long day = (long)(r.GameState.Time.CurrentTick / 24);
+                if (day == lastDay) return;
+                lastDay = day;
+                bool snap = lastSnap < 0 || day - lastSnap >= snapshotDays;
+                if (snap) lastSnap = day;
+                foreach (ushort c in navy.ConvoyCountries())
+                {
+                    int routes = 0, need = 0, assigned = 0;
+                    foreach (var rt in navy.RoutesOf(c)) { routes++; need += rt.Need; assigned += rt.Assigned; }
+                    string row = $"{navy.Convoys(c)}\t{navy.TransferConvoys(c)}\t{routes}\t{need}\t{assigned}" +
+                                 $"\t{navy.ConvoyEfficiency(c).ToFloat():0.00}\t{navy.ConvoysLost(c)}";
+                    bool changed = !last.TryGetValue(c, out string was) || was != row;
+                    last[c] = row;
+                    if (snap || changed) table.Row($"{(snap ? "snap" : "change")}\t{r.GameState.Countries.GetCountryTag(c)}\t{row}");
+                }
             }
         }
 

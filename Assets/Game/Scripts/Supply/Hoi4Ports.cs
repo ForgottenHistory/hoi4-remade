@@ -23,7 +23,8 @@ namespace Hoi4.Supply
     ///     into the port's sea province, and land only at such a port.
     ///   - The map (Hoi4PortIcons, Hoi4SeaRoutes): an anchor icon, and the sea supply routes in the supply map mode.
     ///
-    /// There is no navy yet: every sea province is open to everyone, nothing is intercepted, no convoys are needed.
+    /// Sea supply routes and naval transfers need convoys, which enemy raiders can sink (Hoi4Navy.Convoys.cs); the sea
+    /// itself is open to everyone (no naval supremacy yet).
     /// Two ports reach each other by sea when their sea provinces are in the same body of water (the oceans are one;
     /// the Caspian and the lakes are their own), computed once from the province adjacency.
     /// Levels change only through SetLevel, from the deterministic simulation; Version counts the changes.
@@ -136,6 +137,37 @@ namespace Hoi4.Supply
             if (b == 0 || seaProvince >= body.Length || b >= body.Length || body[seaProvince] == 0 || body[seaProvince] != body[b]) return -1;
             if (!seaDistance.TryGetValue(seaProvince, out int[] dist)) seaDistance[seaProvince] = dist = SeaDistances(seaProvince);
             return dist[b];
+        }
+
+        /// <summary>The sea provinces ships sail through between two ports, the first port's sea province first and the
+        /// second's last (one when they share it), into PATH; false when there is no way. From each province the neighbour
+        /// nearest the end by SailingDistance's measure, the lowest id on a tie.
+        /// Integers only (simulation: convoy routes).</summary>
+        public static bool SeaPath(GameState gameState, ushort fromPort, ushort toPort, List<ushort> path)
+        {
+            path.Clear();
+            if (!EnsureWater(gameState)) return false;
+            ushort a = Sea(fromPort), b = Sea(toPort);
+            if (a == 0 || b == 0 || a >= body.Length || b >= body.Length || body[a] == 0 || body[a] != body[b]) return false;
+            if (!seaDistance.TryGetValue(b, out int[] dist)) seaDistance[b] = dist = SeaDistances(b);
+            if (dist[a] < 0) return false;
+            ushort at = a;
+            path.Add(at);
+            while (at != b && path.Count < 4096)
+            {
+                ushort next = 0;
+                int best = int.MaxValue;
+                for (int i = wOff[at]; i < wOff[at + 1]; i++)
+                {
+                    ushort v = wNbr[i];
+                    if (v >= dist.Length || dist[v] < 0 || dist[v] >= dist[at]) continue;
+                    if (dist[v] < best || (dist[v] == best && v < next)) { best = dist[v]; next = v; }
+                }
+                if (next == 0) { path.Clear(); return false; }
+                at = next;
+                path.Add(at);
+            }
+            return at == b;
         }
 
         static readonly Dictionary<ushort, int[]> seaDistance = new Dictionary<ushort, int[]>(); // sea province -> px to every water province (-1: none)

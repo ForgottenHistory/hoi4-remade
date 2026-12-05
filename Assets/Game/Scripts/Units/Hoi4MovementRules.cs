@@ -19,7 +19,7 @@ namespace Hoi4.Units
     /// Naval transfer: a division may also go by sea between ports (Hoi4Ports). It goes to sea only from a province
     /// with a naval base that its country or an ally controls, into that base's sea province; it sails any water
     /// from there; it lands only at such a port, from the port's sea province (an enemy's port can't be landed at:
-    /// no naval invasions). There is no navy yet, so the sea is open and nothing needs convoys. Going to sea costs
+    /// no naval invasions). The sea is open (no naval supremacy yet); a division goes to sea only with free convoys (Hoi4Navy.BlocksEmbark, from Hoi4Combat's arrival gate). Going to sea costs
     /// EmbarkCost and every sea province SeaCost, far more than land provinces (HOI4 weighs sea distance by
     /// NAVAL_TRANSFER_BASE_NAVAL_DIST_MULT 20 and adds 100 when it picks a route): a division sails only where
     /// walking is impossible or a very long way round, and a search over land looks only a few provinces out to sea.

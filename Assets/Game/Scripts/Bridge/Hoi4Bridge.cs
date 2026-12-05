@@ -107,6 +107,7 @@ namespace Hoi4.Bridge
             DebugBridge.Register("navymission", "[@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]: set task forces' mission (hold, patrol, strike_force, convoy_raiding, convoy_escort, training, reserve_fleet) and rules (NavalMissionCommand)", NavyMission);
             DebugBridge.Register("navyregions", "[@TAG] FLEET REGION[,REGION...]|none: the strategic sea regions a fleet's missions cover (SetFleetRegionsCommand)", NavyRegions);
             DebugBridge.Register("navybattles", ": every naval battle, its sides, their task forces and ships", NavyBattles);
+            DebugBridge.Register("convoys", "[@TAG]: convoys (pool, efficiency, lost), divisions at sea, sea supply routes (regions, supply carried, need, assigned)", Convoys);
             DebugBridge.Register("navydamage", "[@TAG] TASKFORCE SHARE: test aid, each ship's HP and organisation to SHARE (0..1) of its most", NavyDamage);
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
             DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category, shared slots, dynamic modifiers", State);
@@ -626,6 +627,26 @@ namespace Hoi4.Bridge
 
         static string RegionName(int region) =>
             Hoi4.UI.Hoi4Text.Has("STRATEGICREGION_" + region) ? Hoi4.UI.Hoi4Text.Get("STRATEGICREGION_" + region) : "";
+
+        // convoys: a country's convoys, divisions at sea, sea supply routes
+        static void Convoys(DebugBridge.Request r)
+        {
+            var navy = Hoi4.Navy.Hoi4Navy.Instance;
+            if (navy == null) { r.Reply("no navy"); return; }
+            ushort c = Who(r, out _);
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"{Tag(c)} convoys {navy.Convoys(c)}, efficiency {(navy.ConvoyEfficiency(c) * FP.FromInt(100)).ToInt()}%, lost {navy.ConvoysLost(c)}\n");
+            foreach (var (d, n) in navy.TransfersOf(c)) sb.Append($"  at sea: division {d} on {n} convoys\n");
+            int need = 0, assigned = 0;
+            foreach (var rt in navy.RoutesOf(c))
+            {
+                need += rt.Need; assigned += rt.Assigned;
+                sb.Append($"  route {rt.From} -> {rt.To}: regions {string.Join(",", rt.Regions)}, supply {rt.Drawn.ToFloat():0.0}, convoys {rt.Assigned}/{rt.Need}" +
+                          $", throughput x{(Hoi4.Navy.Hoi4Navy.SupplyFactor(rt.To) * FP.FromInt(100)).ToInt()}%\n");
+            }
+            sb.Append($"  sea supply: {assigned} of {need} convoys needed, {navy.TransferConvoys(c)} carrying divisions");
+            r.Reply(sb.ToString());
+        }
 
         // navybattles: every naval battle, its sides and their ships
         static void NavyBattles(DebugBridge.Request r)

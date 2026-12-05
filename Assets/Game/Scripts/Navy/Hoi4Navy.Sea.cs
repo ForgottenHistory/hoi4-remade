@@ -152,7 +152,11 @@ namespace Hoi4.Navy
         {
             if (Units == null) return;
             SimulateBattles();
-            if (gameState.Diplomacy != null && gameState.Diplomacy.GetWarCount() > 0) SimulateSpotting();
+            if (gameState.Diplomacy != null && gameState.Diplomacy.GetWarCount() > 0)
+            {
+                SimulateSpotting();
+                SimulateRaids();
+            }
             else if (spotting.Count > 0) EndSpotting();
             var queue = Units.MovementQueue;
             foreach (var tf in taskForces.Values)
@@ -195,6 +199,7 @@ namespace Hoi4.Navy
             ReturnDamaged();
             MissionsDay();
             PruneImmune();
+            ConvoysDay();
         }
 
         void Repair()

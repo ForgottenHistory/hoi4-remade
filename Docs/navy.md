@@ -171,11 +171,34 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       `Hoi4Occupation`) moved from the queued movement events to the queue's synchronous `Started` / `Arrived`.
 
 ### 6. Convoys
-- [ ] Convoy equipment (built at dockyards), the country's pool, how many each use takes: trade (resources
-      imported), sea supply (`Hoi4Supply`'s sea routes), naval transfers, later lend-lease.
-- [ ] Convoy routes through sea regions; raiding efficiency in a region against escort efficiency; convoys sunk;
-      what a missing or sunk convoy costs (resources not arriving, supply cut, a transfer lost at sea).
-- [ ] Naval transfers carried by convoys and intercepted by enemy ships in the regions they cross.
+- [x] Prototype (`Tools/prototypes/navy/convoy_raid.py`, convoys added to `naval_battle.py`, 2026-12-05): convoys in
+      battle (the carrier group, hit profile 85, 0.5 screens and 0.25 capitals each for full screening, submarines'
+      target weight 600, running from the first hour), finding convoys (4.12% an hour x raiding efficiency, then a
+      cooldown), catching 15% of a route's convoys, escorts by efficiency (at once, or late), damaged convoys sinking
+      after the battle. Its 8 U-boats sink about a convoy a raid unescorted and none against 8 escorting destroyers
+      (they retreat); surface raiders sink five. Nothing to check against a real game: the reference recordings have
+      no convoy numbers (war_stats' convoy_attack is war score).
+- [x] Port to C# (`Hoi4Navy.Convoys.cs`, the battle rules in `Hoi4Navy.Battles.cs`). The pool starts from
+      `set_convoys` (the converter writes it into `hoi4_navy.json5`, and the convoy from `convoys.txt` as the design
+      and ship type `convoy`); `add_equipment_to_stockpile` of convoys adds to it; civil wars split it. Daily the pool
+      goes to divisions at sea first (weight rounded up each, the wiki), then to the sea supply routes
+      (`Hoi4Railways`' ports supplied by sea): SUPPLY_CONVOY_FACTOR 0.25 a supply carried yesterday x (1 + 0.5 a sea
+      region past the first; ours). A route short of convoys passes that share of its supply (`Hoi4Supply`'s
+      throughput, x the convoy efficiency, which losses lower and 7 quiet days regain). A division can't go to sea
+      without free convoys (`Hoi4Combat`'s arrival gate). Raids: hourly, a raiding task force at sea in a region the
+      enemy's convoys cross; the caught convoys fight as a task force of their own in a naval battle; escorts of the
+      convoys' side covering the region join at once or (1 - efficiency) x 100 hours late; a division at sea loses
+      the share of its convoys sunk, all of them: it is gone. Saved (section "navy" version 4). Recording
+      `convoys.tsv` (each country's convoys, at sea, routes, need, assigned, efficiency, lost), notes `convoy`
+      (embark, land, no_convoys, raid, raid_end, escort, escort_joins, transfer_hit, lost_at_sea); bridge `convoys`.
+      Checked in Play (Britain at war with Italy, 8 British submarines raiding): Italy's 1936 sea routes (Ethiopia
+      through Suez: 4.5 supply, 6 convoys); unescorted, the submarines sank 36 Italian convoys in four months and hit
+      four division transfers; with 9 Italian destroyers escorting at 100% they retreated every time and nothing was
+      sunk; with no convoys the routes pass nothing and a division waits in port; a save and load in mid-raid gave
+      the same convoys and ships. About 3 ms a game day for the navy at war.
+      Not yet: trade and lend-lease (there is no trade yet), convoys built (phase 8), naval invasions (phase 7),
+      annexation's 15% of convoys, war support and war score for convoys sunk, planes, naval supremacy lowering
+      what a route needs (CONVOY_CONTROLLED_ROUTE_COST_REDUCTION_FACTOR).
 
 ### 7. Naval supremacy and invasions
 - [ ] Naval supremacy per strategic region (ships' `naval_dominance_factor`, missions, later planes).
@@ -211,3 +234,4 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 | 2026-12-05 | Phase 3: moving at sea, range, organisation, repair in port, return for repair, region names. |
 | 2026-12-05 | Phase 4: missions (hold, patrol, strike force, raiding, escort, training, reserve), engagement rules, spotting, interception. |
 | 2026-12-05 | Phase 5: naval battles (prototype, then C#); engine determinism fixes (movement order, country ids). |
+| 2026-12-05 | Phase 6: convoys (pool, sea supply routes, transfers, raids, escorts; prototype, then C#). |

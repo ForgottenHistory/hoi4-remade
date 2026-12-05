@@ -1812,7 +1812,11 @@ def write_navy(hoi4: Path, out: Path, existing_tags, loc):
       designs (history variants and the default designs their ships use: hull, ship type, modules, stats);
     - common/hoi4_navy.json5: each country's 1936 fleets from the naval OOB its history runs with our DLC
       (set_naval_oob): fleet (name, home naval base), task forces (name, location), ships (name, ship type: the
-      OOB's definition, design, experience factor, pride of the fleet).
+      OOB's definition, design, experience factor, pride of the fleet); and its convoys (set_convoys, the last one
+      that counts at the start).
+    - The convoy (common/units/equipment/convoys.txt, the one model): written as the design "convoy" of the ship type
+      "convoy" (no sub-unit: its organisation is the equipment's max_organisation), so a raid's convoys fight in
+      naval battles like ships. Its weapons are left out (offensive_weapons = no: they never fire).
     Returns the number of ships."""
     import hoi4_ships as hs
     data = hs.ShipData(hoi4)
@@ -1842,6 +1846,12 @@ def write_navy(hoi4: Path, out: Path, existing_tags, loc):
                         del sh["pride"]
         if any(tf["ships"] for f in fl for tf in f["task_forces"]):
             navy[tag] = {"oob": oob, "fleets": fl}
+    for tag, root in sorted(roots.items()):
+        if tag not in existing_tags:
+            continue
+        convoys = [v for v in history_values(root, "set_convoys", []) if str(v).isdigit()]
+        if convoys and int(convoys[-1]) > 0:
+            navy.setdefault(tag, {"oob": None, "fleets": []})["convoys"] = int(convoys[-1])
     hulls = {}
     for t in sorted(data.eq):
         if t in data.archetypes:
@@ -1858,10 +1868,22 @@ def write_navy(hoi4: Path, out: Path, existing_tags, loc):
                       "average": hs.stats_of(get(body, "add_average_stats")),
                       "types": [v for k, _, v in body if k == "add_equipment_type"]}
     sub_units = {n: dict(s, name=loc.get(n) or n) for n, s in sorted(data.sub_units.items())}
+    convoy = {}
+    for top, _, block in parse_pdx(read_text(hoi4 / "common" / "units" / "equipment" / "convoys.txt")):
+        if top == "equipments" and isinstance(block, list):
+            convoy = next((b for n, _, b in block if n == "convoy" and isinstance(b, list)), convoy)
+    weapons = {"lg_attack", "hg_attack", "torpedo_attack", "sub_attack", "anti_air_attack"}
+    convoy_stats = {k: float(v) for k, _, v in convoy if k not in weapons and k != "year"
+                    and isinstance(v, str) and re.fullmatch(r"-?\d+(\.\d+)?", v)}
+    sub_units["convoy"] = {"hull": None, "types": ["convoy"], "modules": [], "priority": 0,
+                           "organisation": convoy_stats.pop("max_organisation", 30.0), "supply": 0.0,
+                           "hit_profile_mult": 1.0, "name": loc.get("convoy") or "Convoy"}
     used = {sh["design"] for c in navy.values() for f in c["fleets"] for tf in f["task_forces"] for sh in tf["ships"]}
     doc = {"hulls": hulls, "modules": modules, "ship_types": sub_units,
            "archetype_names": {a: loc.get(a) or a for a in sorted(data.archetypes)},
-           "designs": {d: v for d, v in sorted(designs.all.items()) if v["tag"] in existing_tags or d in used},
+           "designs": dict({d: v for d, v in sorted(designs.all.items()) if v["tag"] in existing_tags or d in used},
+                           convoy={"tag": None, "name": loc.get("convoy") or "Convoy", "hull": None, "archetype": "convoy",
+                                   "ship_type": "convoy", "year": 1910, "stats": convoy_stats, "modules": {}}),
            "tech_hulls": {t: sorted(set(v)) for t, v in sorted(data.tech_equipment.items()) if v},
            "tech_modules": {t: sorted(set(v)) for t, v in sorted(data.tech_modules.items()) if v}}
     (out / "common" / "hoi4_ship_designs.json5").write_text(

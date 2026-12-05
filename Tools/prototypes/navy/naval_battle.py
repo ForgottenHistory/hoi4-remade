@@ -47,6 +47,10 @@ Rules (the wiki's Naval battle page, current 00_defines.lua NNavy; "ours" marks 
   base hit   0.1 as the defines and the wiki's formula say; the wiki's worked example (87.9%) leaves it out.
              --base-hit 1 shows that reading: fleets wiped out in a day. Read literally, a 1936 battle lasts 3 to 5
              days and the weaker side loses about a third of its HP (see the match-ups).
+  convoys    (convoy_raid.py runs the raids) in the carrier group, hit profile 85 (CONVOY_HIT_PROFILE), no weapons;
+             each needs 0.5 screens and 0.25 capitals for full screening. Target weights: submarines on convoys 600
+             (40 with light guns), other ships 60 (4). They run from the first hour, with +20% escape speed x
+             screening and +20% x carrier screening.
   end        when a side has no ships left in the battle.
 Not in: planes and carriers' air wings, admirals, doctrines, weather and night, damaged parts, manpower.
 """
@@ -59,9 +63,11 @@ import json5
 ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "Hoi4Data" / "common"
 
-SCREEN, CAPITAL, CARRIER, SUB = "screen", "capital", "carrier", "sub"
+SCREEN, CAPITAL, CARRIER, SUB, CONVOY = "screen", "capital", "carrier", "sub", "convoy"
 LINE_OF = {"destroyer": SCREEN, "light_cruiser": SCREEN, "battleship": CAPITAL, "battle_cruiser": CAPITAL,
-           "heavy_cruiser": CAPITAL, "carrier": CARRIER, "submarine": SUB}
+           "heavy_cruiser": CAPITAL, "carrier": CARRIER, "submarine": SUB, "convoy": CONVOY}
+# convoys fight in the carrier group (the wiki: "if any convoys are present, they will also appear in this area")
+GROUP = {SCREEN: SCREEN, CAPITAL: CAPITAL, CARRIER: CARRIER, CONVOY: CARRIER, SUB: SUB}
 ENGAGE = {"never": 0, "low": 1, "medium": 2, "high": 3, "always": 4}
 AGGRESSION = [0, 0.6, 1.25, 2, 10000]
 RETREAT_LOST = [None, 0.9, 0.6, 0.4]   # repair priority never, low, medium, high: share of HP lost (ours)
@@ -72,7 +78,13 @@ MIN_HIT = 0.005
 PROFILE = {"light": 45, "heavy": 70, "torpedo": 100, "depth": 100}
 COOLDOWN = {"light": 1, "heavy": 1, "torpedo": 4}
 PIERCE = [(2, 1, 2), (1, 1, 1), (0.75, 0.7, 0.75), (0.5, 0.4, 0.5), (0.1, 0.3, 0.1), (0, 0.1, 0)]
-WEIGHT = {CAPITAL: (30, 2), SCREEN: (3, 6), SUB: (4, 4), CARRIER: (15, 1)}
+WEIGHT = {CAPITAL: (30, 2), SCREEN: (3, 6), SUB: (4, 4), CARRIER: (15, 1), CONVOY: (60, 4)}
+SUB_ON_CONVOY = (600, 40)
+CONVOY_PROFILE = 85   # CONVOY_HIT_PROFILE
+# common/units/equipment/convoys.txt (the one convoy model): no weapons used (offensive_weapons = no)
+CONVOY_DESIGN = {"ship_type": "convoy", "organisation": 30,
+          "stats": {"max_strength": 60, "surface_visibility": 14, "naval_speed": 12, "reliability": 0.8,
+                    "surface_detection": 10, "armor_value": 0}}
 
 
 class Ship:
@@ -99,6 +111,8 @@ class Ship:
         return self.gone is None
 
     def profile(self):
+        if self.line == CONVOY:
+            return CONVOY_PROFILE
         vis = self.s("sub_visibility") if self.line == SUB else self.s("surface_visibility")
         return 100 * vis / (0.5 * self.s("naval_speed") + 20)
 
@@ -184,16 +198,18 @@ class Battle:
         return max(0.0, min(1.0, pos))
 
     def screening(self, side, pos):
-        own = [s for s in self.ships(side) if s.escape is None]
-        n = {k: sum(1 for s in own if s.line == k) for k in (SCREEN, CAPITAL, CARRIER)}
+        own = [s for s in self.ships(side) if s.escape is None or s.line == CONVOY]
+        n = {k: sum(1 for s in own if s.line == k) for k in (SCREEN, CAPITAL, CARRIER, CONVOY)}
         f = 1 - 0.5 * (1 - pos)
-        big = n[CAPITAL] + n[CARRIER]
-        scr = 1.0 if big == 0 else min(1.0, n[SCREEN] * f / (3 * big))
-        car = 1.0 if n[CARRIER] == 0 else min(1.0, n[CAPITAL] * f / n[CARRIER])
+        # 3 screens a capital or carrier and 0.5 a convoy; 1 capital a carrier and 0.25 a convoy
+        need = 3 * (n[CAPITAL] + n[CARRIER]) + 0.5 * n[CONVOY]
+        scr = 1.0 if need == 0 else min(1.0, n[SCREEN] * f / need)
+        need = n[CARRIER] + 0.25 * n[CONVOY]
+        car = 1.0 if need == 0 else min(1.0, n[CAPITAL] * f / need)
         return scr, car
 
     def active(self, s):
-        if s.escape is not None or s.org <= 0:
+        if s.escape is not None or s.org <= 0 or s.line == CONVOY:
             return False
         if s.line == CARRIER:
             return True
@@ -204,7 +220,7 @@ class Battle:
     def targets(self, shooter, weapon, side, screen_eff):
         foe = [t for t in self.ships(1 - side)]
         visible = [t for t in foe if t.line != SUB or t.revealed > 0]
-        groups = [g for g in (SCREEN, CAPITAL, CARRIER) if any(t.line == g for t in visible)]
+        groups = [g for g in (SCREEN, CAPITAL, CARRIER) if any(GROUP[t.line] == g for t in visible)]
         if weapon == "depth":
             return [t for t in visible if t.line == SUB]
         if weapon == "light":
@@ -223,14 +239,15 @@ class Battle:
                     allowed.append(CAPITAL)
                     if self.rng.random() < 1 - car:
                         allowed.append(CARRIER)
-        return [t for t in visible if t.line in allowed and t.line != SUB]
+        return [t for t in visible if GROUP[t.line] in allowed and t.line != SUB]
 
-    def pick(self, cands, weapon):
+    def pick(self, cands, weapon, shooter=None):
         if not cands:
             return None
         ws = []
         for t in cands:
-            w = WEIGHT[t.line][1 if weapon == "light" else 0]
+            table = SUB_ON_CONVOY if t.line == CONVOY and shooter is not None and shooter.line == SUB else WEIGHT[t.line]
+            w = table[1 if weapon == "light" else 0]
             w *= 1 + (1 - t.hp / t.max_hp)
             w *= 0.5 if t.escape is not None else 1.5
             ws.append(w)
@@ -244,7 +261,7 @@ class Battle:
             attack = s.s({"light": "lg_attack", "heavy": "hg_attack", "torpedo": "torpedo_attack"}[weapon])
         if attack <= 0:
             return
-        t = self.pick(self.targets(s, w2, side, screen_eff), w2)
+        t = self.pick(self.targets(s, w2, side, screen_eff), w2, s)
         if t is None:
             return
         s.cool[weapon] = COOLDOWN[weapon]
@@ -324,6 +341,10 @@ class Battle:
 
     def retreats(self, pos, screen):
         if self.hour < 8:
+            for side in (0, 1):
+                for s in self.ships(side):
+                    if s.line == CONVOY:
+                        self.escape_step(s, side, screen)
             return
         for side in (0, 1):
             foe = self.ships(1 - side)
@@ -338,21 +359,30 @@ class Battle:
                         if self.log:
                             print(f"  h{self.hour:3} {tf.tag} {tf.name} retreats ({mine:.0f} against {theirs:.0f})")
                 for s in own:
-                    if s.escape is None:
+                    if s.escape is None and s.line != CONVOY:
                         lost = RETREAT_LOST[tf.repair]
                         if lost is not None and s.line in (CAPITAL, CARRIER):
                             lost = min(1.0, lost * 2)
                         if tf.retreating or s.org <= 0 or (lost is not None and 1 - s.hp / s.max_hp >= lost):
                             s.escape = 0.0
                     else:
-                        speed = 0.05 + 0.005 * s.s("naval_speed") + min(0.5, 0.015 * self.hour / 24)
-                        if s.line == SUB:
-                            speed += 0.35 if s.revealed == 0 else 0.1
-                        if s.line in (CAPITAL, CARRIER):
-                            speed *= 1 + 0.2 * screen[side][0]
-                        s.escape += speed / ESCAPE_DIVISOR
-                        if s.escape >= 1:
-                            s.gone = "escaped"
+                        self.escape_step(s, side, screen)
+
+    def escape_step(self, s, side, screen):
+        """An hour of escaping (convoys run from the first hour)."""
+        if s.escape is None:
+            s.escape = 0.0
+            return
+        speed = 0.05 + 0.005 * s.s("naval_speed") + min(0.5, 0.015 * self.hour / 24)
+        if s.line == SUB:
+            speed += 0.35 if s.revealed == 0 else 0.1
+        if s.line in (CAPITAL, CARRIER, CONVOY):
+            speed *= 1 + 0.2 * screen[side][0]
+        if s.line in (CARRIER, CONVOY):
+            speed *= 1 + 0.2 * screen[side][1]
+        s.escape += speed / ESCAPE_DIVISOR
+        if s.escape >= 1:
+            s.gone = "escaped"
 
     def run(self, max_hours=24 * 14):
         while self.hour < max_hours and self.ships(0) and self.ships(1):

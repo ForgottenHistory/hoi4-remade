@@ -34,12 +34,16 @@ namespace Hoi4.Navy
     /// A task force that got away can't be caught for a day and sails home. Sunk ships are gone; ships gain experience
     /// (EXPERIENCE_FACTOR_NON_CARRIER_GAIN 0.04 x UNIT_EXPERIENCE_PER_COMBAT_HOUR 10 points an hour, carriers twice),
     /// their country navy experience (Hoi4Experience.NavalCombatHour).
+    /// Convoys (a raid's, Hoi4Navy.Convoys.cs) fight in the carrier group with a hit profile of 85, never fire, run
+    /// from the first hour, need 0.5 screens and 0.25 capitals each for full screening; target weights 600 (40 with
+    /// light guns) from submarines, 60 (4) from other ships. Screening speeds escapes: the screen ratio for the
+    /// capital and carrier groups, the carrier screening for carriers and convoys (up to +20% each).
     /// Not yet: planes and carriers' air wings, admirals, doctrines, weather and night, damaged parts, manpower, war
     /// score for ships sunk.
     /// </summary>
     public sealed partial class Hoi4Navy
     {
-        enum Line { Screen, Capital, Carrier, Sub }
+        enum Line { Screen, Capital, Carrier, Sub, Convoy }
 
         sealed class ShipFight
         {
@@ -86,7 +90,7 @@ namespace Hoi4.Navy
             string type = s.Type ?? "";
             if (lineOfType.TryGetValue(type, out var line)) return line;
             var t = s.TypeData;
-            line = t == null ? Line.Screen : t.Is("submarine") ? Line.Sub : t.Is("carrier") ? Line.Carrier
+            line = t == null ? Line.Screen : t.Is("convoy") ? Line.Convoy : t.Is("submarine") ? Line.Sub : t.Is("carrier") ? Line.Carrier
                  : t.Is("capital_ship") ? Line.Capital : Line.Screen;
             lineOfType[type] = line;
             return line;
@@ -142,9 +146,14 @@ namespace Hoi4.Navy
 
         string Describe(Hoi4NavalBattle b, int side)
         {
-            int ships = 0;
-            foreach (ushort u in b.Sides[side]) if (taskForces.TryGetValue(u, out var tf)) ships += tf.Ships.Count;
-            return $"{Tag(b.Country[side])} {b.Sides[side].Count} task force(s), {ships} ships";
+            int ships = 0, convoys = 0;
+            foreach (ushort u in b.Sides[side])
+                if (taskForces.TryGetValue(u, out var tf))
+                {
+                    if (IsConvoyGroup(u)) convoys += tf.Ships.Count; else ships += tf.Ships.Count;
+                }
+            return convoys > 0 && ships == 0 ? $"{Tag(b.Country[side])} {convoys} convoys" // a raid (report.py tells them apart by this)
+                 : $"{Tag(b.Country[side])} {b.Sides[side].Count} task force(s), {ships} ships" + (convoys > 0 ? $", {convoys} convoys" : "");
         }
 
         // --- the hour -----------------------------------------------------------------------------------------
@@ -209,13 +218,18 @@ namespace Hoi4.Navy
                     if (f.Revealed > 0) f.Revealed--;
                     else Reveal(s, present[1 - side], pos[1 - side], false, ref rng);
                 }
-            // experience
+            // experience (convoys have none)
             for (int side = 0; side < 2; side++)
             {
+                int fighting = 0;
                 foreach (var s in present[side])
-                    if (s.Strength > FP.Zero)
-                        s.Experience = FP.Min(FP.One, s.Experience + (LineOf(s) == Line.Carrier ? ShipExpPerHour * FP.FromInt(2) : ShipExpPerHour));
-                Hoi4.Units.Hoi4Experience.NavalCombatHour(b.Country[side], present[side].Count);
+                {
+                    var line = LineOf(s);
+                    if (s.Strength <= FP.Zero || line == Line.Convoy) continue;
+                    fighting++;
+                    s.Experience = FP.Min(FP.One, s.Experience + (line == Line.Carrier ? ShipExpPerHour * FP.FromInt(2) : ShipExpPerHour));
+                }
+                if (fighting > 0) Hoi4.Units.Hoi4Experience.NavalCombatHour(b.Country[side], fighting);
             }
             Sink(b);
             Retreats(b, scr, ref rng);
@@ -229,6 +243,7 @@ namespace Hoi4.Navy
             var f = fights[s.Id];
             if (f.Escaping || s.Organisation <= FP.Zero) return false;
             var line = LineOf(s);
+            if (line == Line.Convoy) return false; // offensive_weapons = no
             return line == Line.Carrier || (line == Line.Capital ? b.Hours >= CapitalStart : b.Hours >= AllStart);
         }
 
@@ -253,11 +268,14 @@ namespace Hoi4.Navy
 
         (FP screen, FP carrier) Screening(List<Hoi4Ship> own, FP pos)
         {
-            int screens = 0, capitals = 0, carriers = 0;
+            int screens = 0, capitals = 0, carriers = 0, convoys = 0;
             foreach (var s in own)
             {
-                if (s.Strength <= FP.Zero || fights[s.Id].Escaping) continue;
-                switch (LineOf(s))
+                if (s.Strength <= FP.Zero) continue;
+                var line = LineOf(s);
+                if (line == Line.Convoy) { convoys++; continue; } // always running: still to be screened
+                if (fights[s.Id].Escaping) continue;
+                switch (line)
                 {
                     case Line.Screen: screens++; break;
                     case Line.Capital: capitals++; break;
@@ -265,9 +283,11 @@ namespace Hoi4.Navy
                 }
             }
             FP f = FP.One - FP.Half * (FP.One - pos);
-            int big = capitals + carriers;
-            FP scr = big == 0 ? FP.One : FP.Min(FP.One, FP.FromInt(screens) * f / FP.FromInt(3 * big));
-            FP car = carriers == 0 ? FP.One : FP.Min(FP.One, FP.FromInt(capitals) * f / FP.FromInt(carriers));
+            // 3 screens a capital or carrier and 0.5 a convoy; a capital a carrier and 0.25 a convoy
+            FP need = FP.FromInt(3 * (capitals + carriers)) + FP.Half * FP.FromInt(convoys);
+            FP scr = need == FP.Zero ? FP.One : FP.Min(FP.One, FP.FromInt(screens) * f / need);
+            need = FP.FromInt(carriers) + FP.FromFraction(1, 4) * FP.FromInt(convoys);
+            FP car = need == FP.Zero ? FP.One : FP.Min(FP.One, FP.FromInt(capitals) * f / need);
             return (scr, car);
         }
 
@@ -275,8 +295,11 @@ namespace Hoi4.Navy
 
         static FP Roll(ref DeterministicRandom rng) => FP.FromInt((int)rng.NextUInt(1000000)) / FP.FromInt(1000000);
 
+        static readonly FP ConvoyProfile = FP.FromInt(85);   // CONVOY_HIT_PROFILE
+
         static FP Profile(Hoi4Ship s)
         {
+            if (LineOf(s) == Line.Convoy) return ConvoyProfile;
             bool sub = LineOf(s) == Line.Sub;
             FP vis = Stat(s, sub ? "sub_visibility" : "surface_visibility");
             FP mult = s.TypeData != null ? s.TypeData.HitProfileMult : FP.One;
@@ -298,7 +321,7 @@ namespace Hoi4.Navy
             else attack = Stat(s, slot == Weapon.Light ? "lg_attack" : slot == Weapon.Heavy ? "hg_attack" : "torpedo_attack");
             if (attack <= FP.Zero) return;
             Targets(s, w, foe, scr[1 - side], ref rng);
-            var t = Pick(w, ref rng);
+            var t = Pick(w, LineOf(s) == Line.Sub, ref rng);
             if (t == null) return;
             var f = fights[s.Id];
             if (slot == Weapon.Torpedo) f.Torpedo = 3; else if (slot == Weapon.Heavy) f.Heavy = 0; else f.Light = 0; // every 4 hours, every hour
@@ -346,7 +369,7 @@ namespace Hoi4.Navy
             b.HpLost[1 - side] += FP.Min(hp, t.Strength);
             t.Strength -= hp;
             t.Organisation = FP.Max(FP.Zero, t.Organisation - dmg * (FP.One - before));
-            if (t.Strength <= FP.Zero)
+            if (t.Strength <= FP.Zero && LineOf(t) != Line.Convoy) // convoys: counted by the raid (convoy raid_end)
                 Core.Recording.SessionRecorder.Note("naval", "sunk", Units.GetUnit(t.TaskForce).countryID, t.TaskForce, b.Province, s.TaskForce,
                     $"{t.Name} ({t.Type}) sunk by {s.Name} ({w.ToString().ToLowerInvariant()}), battle {b.Id} hour {b.Hours}");
         }
@@ -370,7 +393,7 @@ namespace Hoi4.Navy
                 {
                     case Line.Screen: hasScreen = true; break;
                     case Line.Capital: hasCapital = true; break;
-                    case Line.Carrier: hasCarrier = true; break;
+                    case Line.Carrier: case Line.Convoy: hasCarrier = true; break;
                 }
             }
             bool screens, capitals, carriers;
@@ -412,11 +435,12 @@ namespace Hoi4.Navy
             {
                 if (t.Strength <= FP.Zero) continue;
                 var tl = LineOf(t);
-                if ((tl == Line.Screen && screens) || (tl == Line.Capital && capitals) || (tl == Line.Carrier && carriers)) candidates.Add(t);
+                if ((tl == Line.Screen && screens) || (tl == Line.Capital && capitals) || ((tl == Line.Carrier || tl == Line.Convoy) && carriers))
+                    candidates.Add(t);
             }
         }
 
-        Hoi4Ship Pick(Weapon w, ref DeterministicRandom rng)
+        Hoi4Ship Pick(Weapon w, bool fromSub, ref DeterministicRandom rng)
         {
             if (candidates.Count == 0) return null;
             weights.Clear();
@@ -430,6 +454,7 @@ namespace Hoi4.Navy
                     case Line.Capital: bw = light ? 2 : 30; break;
                     case Line.Screen: bw = light ? 6 : 3; break;
                     case Line.Carrier: bw = light ? 1 : 15; break;
+                    case Line.Convoy: bw = fromSub ? (light ? 40 : 600) : (light ? 4 : 60); break;
                     default: bw = 4; break;
                 }
                 FP wt = FP.FromInt(bw) * (FP.Two - t.Strength / t.MaxStrength);
@@ -474,7 +499,9 @@ namespace Hoi4.Navy
                     if (tf.Ships.Count != before)
                     {
                         b.Sunk[side] += before - tf.Ships.Count;
-                        SyncCount(tf); // an empty task force is gone
+                        ConvoySunk(u, before - tf.Ships.Count);
+                        if (tf.Ships.Count == 0 && IsConvoyGroup(u)) ConvoyGroupDone(u); // every convoy went down
+                        else SyncCount(tf); // an empty task force is gone
                     }
                 }
             for (int side = 0; side < 2; side++)
@@ -490,7 +517,7 @@ namespace Hoi4.Navy
 
         void Retreats(Hoi4NavalBattle b, (FP screen, FP carrier)[] scr, ref DeterministicRandom rng)
         {
-            if (b.Hours < MinDuration) return;
+            bool decide = b.Hours >= MinDuration; // before, only convoys run
             Gather(b);
             for (int side = 0; side < 2; side++)
             {
@@ -501,7 +528,9 @@ namespace Hoi4.Navy
                     var own = new List<Hoi4Ship>();
                     foreach (var s in tf.Ships) if (!fights[s.Id].Gone) own.Add(s);
                     if (own.Count == 0) continue;
-                    if (!b.Retreating.Contains(u))
+                    bool convoys = IsConvoyGroup(u);
+                    if (!decide && !convoys) continue;
+                    if (decide && !convoys && !b.Retreating.Contains(u))
                     {
                         FP mine = StrengthAgainst(own, foe), theirs = StrengthAgainst(foe, own);
                         int rule = System.Math.Clamp(tf.Engagement, 0, Aggression.Length - 1);
@@ -519,6 +548,11 @@ namespace Hoi4.Navy
                     {
                         var f = fights[s.Id];
                         var line = LineOf(s);
+                        if (!f.Escaping && line == Line.Convoy)
+                        {
+                            f.Escape = FP.Zero; // convoys run from the first hour
+                            continue;
+                        }
                         if (!f.Escaping)
                         {
                             FP limit = line == Line.Capital || line == Line.Carrier ? FP.Min(FP.One, lostAt * FP.Two) : lostAt;
@@ -530,7 +564,8 @@ namespace Hoi4.Navy
                         FP speed = FP.FromFraction(5, 100) + FP.FromFraction(5, 1000) * Stat(s, "naval_speed")
                                    + FP.Min(FP.Half, FP.FromFraction(15, 1000) * FP.FromInt(b.Hours) / FP.FromInt(24));
                         if (line == Line.Sub) speed += f.Revealed > 0 ? FP.FromFraction(1, 10) : FP.FromFraction(35, 100);
-                        if (line == Line.Capital || line == Line.Carrier) speed *= FP.One + ScreenEscapeBonus * scr[side].screen;
+                        if (line == Line.Capital || line == Line.Carrier || line == Line.Convoy) speed *= FP.One + ScreenEscapeBonus * scr[side].screen;
+                        if (line == Line.Carrier || line == Line.Convoy) speed *= FP.One + ScreenEscapeBonus * scr[side].carrier;
                         f.Escape += speed / FP.FromInt(24);
                         if (f.Escape >= FP.One)
                         {
@@ -556,6 +591,11 @@ namespace Hoi4.Navy
             battleOf.Remove(u);
             if (!taskForces.TryGetValue(u, out var tf)) return;
             foreach (var s in tf.Ships) fights.Remove(s.Id);
+            if (IsConvoyGroup(u))
+            {
+                ConvoyGroupDone(u); // back to the pool, the damaged may sink
+                return;
+            }
             tf.Target = 0;
             // what was spotting it lost it
             var lost = new List<ushort>();

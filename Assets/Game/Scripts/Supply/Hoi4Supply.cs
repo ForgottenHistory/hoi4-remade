@@ -8,8 +8,8 @@ using FP = Core.Data.FixedPoint64;
 namespace Hoi4.Supply
 {
     /// <summary>
-    /// GAME: HOI4 supply in every land province and each division's supply ratio (no convoys, air supply,
-    /// motorization or allies' hubs yet). Low supply weakens divisions through Lack: combat (Hoi4Combat),
+    /// GAME: HOI4 supply in every land province and each division's supply ratio (no air supply,
+    /// motorization or allies' hubs yet; a sea route passes only the share its convoys carry: Hoi4Navy.Convoys.cs). Low supply weakens divisions through Lack: combat (Hoi4Combat),
     /// max organisation and recovery (Hoi4Combat), speed (Hoi4Movement), manpower reinforcement (Hoi4Manpower) and
     /// equipment attrition below 35% (here).
     /// Prototypes: Tools/prototypes/supply/supply_flow.py (province supply, checked against HOI4 tooltips in the
@@ -658,6 +658,7 @@ namespace Hoi4.Supply
                     FP part = t * topFlow[p * Sources + k] / raw;
                     FP drawn = sourceDraw[src];
                     FP cap = capacity.TryGetValue(src, out FP c) ? c : FP.Zero;
+                    cap *= Hoi4.Navy.Hoi4Navy.SupplyFactor(src); // by sea: the share its convoys carry
                     got += drawn > cap && drawn > FP.Zero ? part * cap / drawn : part;
                 }
                 FP want = FP.Zero;

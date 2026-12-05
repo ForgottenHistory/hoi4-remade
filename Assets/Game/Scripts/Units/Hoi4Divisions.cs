@@ -120,6 +120,7 @@ namespace Hoi4.Units
 
         public static readonly FP EquipmentLossFactor = FP.FromFraction(7, 10); // HOI4 EQUIPMENT_COMBAT_LOSS_FACTOR
         public FP SupplyUse;           // supply it needs per day: sum of sub-unit supply_consumption (Hoi4Supply)
+        public FP Weight;              // sum of sub-unit weight: convoys it needs at sea, rounded up (Hoi4Navy)
         public FP Reliability;         // average of sub-unit reliability: how little attrition costs it (Hoi4Supply)
         public FP MaxOrganisation;     // average of sub-unit max_organisation
         public FP Recovery;            // organisation regained per hour at best: average of sub-unit default_morale (HOI4 recovery rate)
@@ -1057,6 +1058,7 @@ namespace Hoi4.Units
             division.MaxOrganisation = st.MaxOrganisation;
             division.Recovery = st.Recovery;
             division.SupplyUse = st.SupplyUse;
+            division.Weight = st.Weight;
             division.Reliability = st.Reliability;
             division.CombatWidth = st.CombatWidth;
             division.SpeedKmh = st.SpeedKmh;

@@ -127,6 +127,7 @@ namespace Hoi4.Navy
 
         void OnDestroy()
         {
+            TearDownConvoys();
             if (Instance == this) Instance = null;
         }
 
@@ -138,7 +139,8 @@ namespace Hoi4.Navy
             if (gs == null) yield break;
             Units = gs.CreateUnitLayer(Layer, 4000);
             SetUpSea(gs);
-            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 3, Save, Load);
+            SetUpConvoys(gs);
+            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 4, Save, Load);
             if (Units.GetUnitCount() == 0) Spawn1936(gs);
             IsLoaded = true;
         }
@@ -163,6 +165,7 @@ namespace Hoi4.Navy
             foreach (var c in root.Properties())
             {
                 ushort country = gs.Countries.GetCountryIdFromTag(c.Name);
+                if (country != 0 && (int?)c.Value["convoys"] is int convoys && convoys > 0) AddConvoys(country, convoys);
                 if (country == 0 || !(c.Value["fleets"] is JArray fl)) continue;
                 foreach (JObject f in fl)
                 {
@@ -194,7 +197,9 @@ namespace Hoi4.Navy
                     }
                 }
             }
-            ArchonLogger.Log($"Hoi4Navy: {ships} ships in {made} task forces, {fleets.Count} fleets" +
+            int pool = 0;
+            foreach (int n in convoyPool.Values) pool += n;
+            ArchonLogger.Log($"Hoi4Navy: {ships} ships in {made} task forces, {fleets.Count} fleets, {pool} convoys" +
                              (skipped > 0 ? $", {skipped} ships skipped (no province)" : "") +
                              (unknownDesigns.Count > 0 ? $", unknown designs: {string.Join(", ", unknownDesigns)}" : ""), "game_navy");
         }
@@ -282,8 +287,10 @@ namespace Hoi4.Navy
                 Transfer(tf.UnitId, to);
                 moved += tf.Ships.Count;
             }
-            if (moved > 0)
-                Core.Recording.SessionRecorder.Note("naval", "split", to, 0, 0, from, $"{moved} of {total} ships from country {from}");
+            int convoys = (FP.FromInt(Convoys(from)) * FP.Clamp(share, FP.Zero, FP.One)).ToInt();
+            if (convoys > 0) { AddConvoys(from, -convoys); AddConvoys(to, convoys); }
+            if (moved > 0 || convoys > 0)
+                Core.Recording.SessionRecorder.Note("naval", "split", to, 0, 0, from, $"{moved} of {total} ships, {convoys} convoys from country {from}");
             return moved;
         }
 
@@ -337,6 +344,7 @@ namespace Hoi4.Navy
             }
             SaveSpotting(w);
             SaveBattles(w);
+            SaveConvoys(w);
         }
 
         void Load(BinaryReader r, int version)
@@ -380,6 +388,8 @@ namespace Hoi4.Navy
             else ClearSpotting();
             if (version >= 3) LoadBattles(r);
             else ClearBattles();
+            if (version >= 4) LoadConvoys(r);
+            else ClearConvoys();
         }
     }
 }

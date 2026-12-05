@@ -34,7 +34,7 @@ namespace Hoi4.Supply
     ///   - A connected hub's capacity: RAILWAY_BASE_FLOW + RAILWAY_FLOW_PER_LEVEL * level (10 + 5 per level).
     ///   - A naval base (Hoi4Ports) is a hub too, of its province's controller. One the capital reaches by rail is
     ///     connected like any hub. One it doesn't is supplied by sea from another of the country's connected ports
-    ///     on the same body of water (no navy yet: nothing blocks the way, no convoys are needed). Its capacity is
+    ///     on the same body of water (nothing blocks the way; convoys carry it: Hoi4Navy.SupplyFactor). Its capacity is
     ///     the smallest along the way: NAVAL_BASE_FLOW + NAVAL_FLOW_PER_LEVEL * level (5 + 3 per level: 8 at level
     ///     1, 35 at 10) of both ports, and the source port's own capacity. Rail is preferred: one sea route opens
     ///     at a time (the one that carries the most, then the shortest; a port takes the source nearest by sea that

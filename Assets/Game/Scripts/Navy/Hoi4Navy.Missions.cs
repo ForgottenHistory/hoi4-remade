@@ -18,7 +18,7 @@ namespace Hoi4.Navy
     ///   strike_force    waits in port; sails to intercept an enemy its country has spotted in one of its fleet's regions,
     ///                   when its engagement rule and repair allow (MIN_REPAIR_FOR_JOINING_COMBATS by repair priority).
     ///   convoy_raiding,
-    ///   convoy_escort   one region a task force, as patrols; they spot too. What they do to convoys comes in phase 6.
+    ///   convoy_escort   one region a task force, as patrols; they spot too. Raiding and escorting convoys: Hoi4Navy.Convoys.cs.
     ///   training        exercises in the sea by its home base (else the nearest friendly one): each ship gains
     ///                   MISSION_DAILY_EXP_GAIN_PER_SHIP 0.3 x FIELD_EXPERIENCE_FACTOR 0.7 points (of NAVY_MAX_XP 100) a
     ///                   day, up to Regular (30%, as divisions' exercises) or to the most (ExerciseToMax); organisation

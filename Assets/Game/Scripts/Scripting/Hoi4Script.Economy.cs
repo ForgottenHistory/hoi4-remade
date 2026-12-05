@@ -11,7 +11,7 @@ namespace Hoi4.Scripts
     /// <summary>
     /// GAME: smaller HOI4 effects and triggers on systems the game already has:
     /// - add_manpower (country: the manpower pool), add_equipment_to_stockpile (the stockpile of a land equipment's
-    ///   archetype; planes, ships, convoys and trains have no stockpile yet: a recording note), set_technology (the
+    ///   archetype; convoys go to the navy's pool; planes, ships and trains have no stockpile yet: a recording note), set_technology (the
     ///   technologies at once, as researched), set_party_name (the party's short name), build_railway (rail along a
     ///   path of provinces, raised to the level);
     /// - states: add_resource (the state's resource production), remove_building (state buildings; a province's
@@ -52,6 +52,11 @@ namespace Hoi4.Scripts
                 ushort c = call.Self<CountryScope>().Id;
                 string equipment = StockpileEquipment(c, type);
                 if (DescribedOnCountry(ref call, "add_equipment_to_stockpile", equipment ?? type ?? "", amount)) return;
+                if (type != null && type.StartsWith("convoy"))
+                {
+                    Hoi4.Navy.Hoi4Navy.Instance?.AddConvoys(c, (int)System.Math.Round(amount)); // the navy's pool
+                    return;
+                }
                 var stock = Hoi4Equipment.Instance;
                 var e = equipment != null ? Hoi4.Production.Hoi4EquipmentCatalog.Get(equipment) : null;
                 int archetype = e != null ? System.Array.IndexOf(Hoi4Divisions.Archetypes, e.Archetype) : -1;
