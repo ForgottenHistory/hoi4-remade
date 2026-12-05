@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Core;
+using Core.AI;
 using Core.Loaders;
 using Core.Modding;
 using Core.Recording;
@@ -20,6 +21,11 @@ namespace Hoi4.AI
     /// day tick, <see cref="Poll"/>): edit Hoi4Data's copy in play, then copy the good values back to Tools.
     /// Each load leaves an `ai` / `defines` note with what differs from the built-in values.
     /// The bridge's `ai defines` lists the same.
+    ///
+    /// Per country (Docs/ai-settings.md step 2): the values are the engine's AIProfiles, so a global layer (the
+    /// player's settings) or a country's own overrides can change them. AI code reads <see cref="Acting"/>: each AI
+    /// system opens the country's scope (<see cref="Act"/>) for its turn; cadence checks made before a scope ask
+    /// <see cref="For"/>. Layers change through SetAIValueCommand and are saved (Hoi4AISettings).
     /// </summary>
     public sealed class Hoi4AIDefines
     {
@@ -238,57 +244,81 @@ namespace Hoi4.AI
         public NavyDefines Navy = new NavyDefines();
         public DesignsDefines Designs = new DesignsDefines();
 
-        // ---- loading ----
+        // ---- loading and profiles ----
 
-        static Hoi4AIDefines current, builtIn;
+        static AIProfiles<Hoi4AIDefines> profiles;
+        static bool baseLoaded;
         static string loadedPath;
         static long loadedStamp;
         static float nextPoll;
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() { current = null; loadedPath = null; loadedStamp = 0; nextPoll = 0; }
+        static void Reset() { profiles = null; baseLoaded = false; loadedPath = null; loadedStamp = 0; nextPoll = 0; }
 
-        /// <summary>The values in force: the file's over the built-in ones. Loaded on first use; asked before the
-        /// data directory is known, the built-in values (not cached, so the file is read once it is).</summary>
-        public static Hoi4AIDefines Current => current ?? Load();
-
-        /// <summary>The values in code, for comparing against the file.</summary>
-        public static Hoi4AIDefines BuiltIn => builtIn ?? (builtIn = new Hoi4AIDefines());
-
-        static Hoi4AIDefines Load()
+        /// <summary>Every country's values in layers (Docs/ai-settings.md): built-in, this file, global layers
+        /// (<see cref="SettingsLayer"/>), the country's overrides. The file is read on first use once the data
+        /// directory is known; before that the built-in values apply.</summary>
+        public static AIProfiles<Hoi4AIDefines> Profiles
         {
-            if (!DataFileResolver.IsInitialized) return BuiltIn;
-            var d = new Hoi4AIDefines();
-            loadedPath = DataFileResolver.Resolve(File_);
-            loadedStamp = Stamp(loadedPath);
-            var problems = new List<string>();
-            if (File.Exists(loadedPath)) Json5FieldBinder.Bind(Json5Loader.LoadJson5File(loadedPath), d, problems);
-            else problems.Add($"{File_} not found: built-in values");
-            foreach (var p in problems) ArchonLogger.LogWarning($"Hoi4AIDefines: {p}", "game_ai");
-            var diff = Differences(d);
-            ArchonLogger.Log($"Hoi4AIDefines: loaded {File_}, {diff.Count} values differ from the built-in ones", "game_ai");
-            SessionRecorder.Note("ai", "defines", 0, 0, 0, 0, diff.Count == 0 ? "built-in values" : string.Join("; ", diff));
-            current = d;
-            return d;
+            get
+            {
+                if (profiles == null) profiles = new AIProfiles<Hoi4AIDefines>();
+                if (!baseLoaded) LoadBase();
+                return profiles;
+            }
         }
 
-        /// <summary>Each value that differs from the built-in one, as "Section.Field: value (built-in)".</summary>
-        public static List<string> Differences(Hoi4AIDefines d) => Json5FieldBinder.Differences(d, BuiltIn);
+        /// <summary>The global layer the player's settings (and the bridge's `ai set global`) write.</summary>
+        public const string SettingsLayer = "settings";
+
+        /// <summary>The acting country's values (<see cref="Act"/>); the global ones outside a scope. The AI files'
+        /// properties read this.</summary>
+        public static Hoi4AIDefines Acting => Profiles.Acting;
+
+        /// <summary>The values of countries without overrides.</summary>
+        public static Hoi4AIDefines Global => Profiles.Global;
+
+        /// <summary>A country's values.</summary>
+        public static Hoi4AIDefines For(ushort country) => Profiles.For(country);
+
+        /// <summary>Opens a country's scope for its AI turn: <c>using (Hoi4AIDefines.Act(country)) { ... }</c>.</summary>
+        public static AIProfiles<Hoi4AIDefines>.Scope Act(ushort country) => Profiles.Act(country);
+
+        static void LoadBase()
+        {
+            if (!DataFileResolver.IsInitialized) return;
+            baseLoaded = true;
+            loadedPath = DataFileResolver.Resolve(File_);
+            loadedStamp = Stamp(loadedPath);
+            List<string> problems;
+            if (File.Exists(loadedPath)) problems = profiles.SetBase(Json5Loader.LoadJson5File(loadedPath));
+            else { problems = profiles.SetBase(null); problems.Add($"{File_} not found: built-in values"); }
+            foreach (var p in problems) ArchonLogger.LogWarning($"Hoi4AIDefines: {p}", "game_ai");
+            var diff = Json5FieldBinder.Differences(profiles.Base, profiles.BuiltIn);
+            ArchonLogger.Log($"Hoi4AIDefines: loaded {File_}, {diff.Count} values differ from the built-in ones", "game_ai");
+            SessionRecorder.Note("ai", "defines", 0, 0, 0, 0, diff.Count == 0 ? "built-in values" : string.Join("; ", diff));
+        }
+
+        /// <summary>The file's values that differ from the built-in ones, as "Section.Field: value (built-in)".</summary>
+        public static List<string> FileDifferences() => Json5FieldBinder.Differences(Profiles.Base, Profiles.BuiltIn);
+
+        /// <summary>A country's values that differ from the file's (its layers and overrides), "Section.Field: value (file)".</summary>
+        public static List<string> CountryDifferences(ushort country) => Json5FieldBinder.Differences(For(country), Profiles.Base);
 
         static long Stamp(string path) => File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : 0;
 
         /// <summary>Hot reload: at most once a real second, in the editor and development builds, reloads the file
-        /// when it changed. Called at the day tick, so values change between days, never inside one.</summary>
+        /// when it changed (layers and overrides stay). Called at the day tick, so values change between days.</summary>
         public static void Poll()
         {
-            if (current == null || loadedPath == null) return;
+            if (profiles == null || !baseLoaded) return;
             if (!UnityEngine.Application.isEditor && !UnityEngine.Debug.isDebugBuild) return;
             float now = UnityEngine.Time.unscaledTime;
             if (now < nextPoll) return;
             nextPoll = now + 1f;
             if (Stamp(loadedPath) == loadedStamp) return;
             ArchonLogger.Log($"Hoi4AIDefines: {File_} changed, reloading", "game_ai");
-            Load();
+            LoadBase();
         }
     }
 }

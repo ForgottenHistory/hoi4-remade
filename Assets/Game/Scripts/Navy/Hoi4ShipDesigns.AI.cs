@@ -24,8 +24,8 @@ namespace Hoi4.Navy
     /// </summary>
     public static partial class Hoi4ShipDesigns
     {
-        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Current.Designs.CycleDays;
-        static int FirstDays => Hoi4.AI.Hoi4AIDefines.Current.Designs.FirstDays;
+        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Acting.Designs.CycleDays;
+        static int FirstDays => Hoi4.AI.Hoi4AIDefines.Acting.Designs.FirstDays;
 
         sealed class AiSpec
         {
@@ -142,9 +142,9 @@ namespace Hoi4.Navy
             foreach (ushort c in countries)
             {
                 if (c == player || production.Dockyards(c) == 0) continue;
-                bool first = !designed.Contains(c) && c % FirstDays == day % FirstDays;
+                bool first = !designed.Contains(c) && c % Hoi4.AI.Hoi4AIDefines.For(c).Designs.FirstDays == day % Hoi4.AI.Hoi4AIDefines.For(c).Designs.FirstDays;
                 if (first) designed.Add(c);
-                if (first || due.Contains(c) || c % CycleDays == day % CycleDays) DesignFor(gameState, c, day);
+                if (first || due.Contains(c) || c % Hoi4.AI.Hoi4AIDefines.For(c).Designs.CycleDays == day % Hoi4.AI.Hoi4AIDefines.For(c).Designs.CycleDays) DesignFor(gameState, c, day);
             }
             due.Clear();
         }
@@ -160,6 +160,7 @@ namespace Hoi4.Navy
         /// <summary>Per role, the best design the country can build now; made when the role's differs.</summary>
         static void DesignFor(GameState gameState, ushort country, int day)
         {
+            using var acting = Hoi4.AI.Hoi4AIDefines.Act(country); // the AI values of this country's turn
             var haveHulls = new HashSet<string>();
             var haveModules = new HashSet<string>();
             Unlocked(country, haveHulls, haveModules);

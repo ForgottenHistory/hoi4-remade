@@ -15,7 +15,7 @@ namespace Hoi4.Decisions
     /// </summary>
     public static class Hoi4DecisionsAI
     {
-        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Current.Decisions.CycleDays;
+        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Acting.Decisions.CycleDays;
         static readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         static readonly Dictionary<int, long> spent = new Dictionary<int, long>();   // category -> ticks this week
         static int reportedWeek = -1;
@@ -57,7 +57,8 @@ namespace Hoi4.Decisions
             var open = new List<(int decision, ushort target, double weight)>();
             foreach (ushort country in new List<ushort>(Hoi4Script.ExistingCountries()))
             {
-                if (country == human || !Core.AI.AICadence.IsDue(country, day, hour, CycleDays)) continue; // its day and hour of the cycle
+                if (country == human || !Core.AI.AICadence.IsDue(country, day, hour, Hoi4.AI.Hoi4AIDefines.For(country).Decisions.CycleDays)) continue; // its day and hour of the cycle
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(country); // the AI values of this country's turn
                 open.Clear();
                 double total = 0;
                 foreach (int c in decisions.AllowedCategories(country))

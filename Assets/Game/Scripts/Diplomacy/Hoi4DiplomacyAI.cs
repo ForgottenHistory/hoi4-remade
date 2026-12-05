@@ -40,8 +40,8 @@ namespace Hoi4.Diplomacy
     public static class Hoi4DiplomacyAI
     {
         const string LuaFile = "common/ai_strategies.lua";
-        static int StrategyDays => Hoi4.AI.Hoi4AIDefines.Current.Diplomacy.StrategyDays;
-        public static double DeclareAt => Hoi4.AI.Hoi4AIDefines.Current.Diplomacy.DeclareAt;
+        static int StrategyDays => Hoi4.AI.Hoi4AIDefines.Acting.Diplomacy.StrategyDays;
+        public static double DeclareAt => Hoi4.AI.Hoi4AIDefines.Acting.Diplomacy.DeclareAt;
 
         sealed class Strategy
         {
@@ -113,7 +113,8 @@ namespace Hoi4.Diplomacy
             foreach (ushort c in countries)
             {
                 if (c == human) continue;
-                if (c % StrategyDays == day % StrategyDays)   // weekly, a seventh of the countries a day
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(c); // the AI values of this country's turn
+                if (c % Hoi4.AI.Hoi4AIDefines.For(c).Diplomacy.StrategyDays == day % Hoi4.AI.Hoi4AIDefines.For(c).Diplomacy.StrategyDays)   // weekly, a seventh of the countries a day
                 {
                     UpdateStrategies(c);
                     Justify(c);
@@ -122,7 +123,7 @@ namespace Hoi4.Diplomacy
             // declarations: only countries holding a goal (few), so daily costs next to nothing
             var holders = new SortedSet<ushort>();
             foreach (var g in Hoi4Diplomacy.Goals) if (g.Holder != human) holders.Add(g.Holder);
-            foreach (ushort c in holders) Declare(c);
+            foreach (ushort c in holders) using (Hoi4.AI.Hoi4AIDefines.Act(c)) Declare(c);
         }
 
         static void UpdateStrategies(ushort country)

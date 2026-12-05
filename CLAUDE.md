@@ -153,6 +153,7 @@ Exit code 2 means the game isn't in Play: press it yourself with the Unity CLI (
 - `country [TAG]` (party, political power, ideas, focus, flags, variables, dynamic modifiers), `state ID` (owner, controller, cores, claims, shared slots, dynamic modifiers), `supply PROVINCE` (hub supply with each source's flow, state supply, the divisions there and their supply ratio), `missing [N]` (script calls the game lacks so far);
 - `wars [@TAG]`: the AI's war strategies on, war goals held and being justified, wars;
 - `law [@TAG] [LAW]`: the law slots, the Officer Corps' spirit slots among them (current, each law's cost, AI weight and why it can't be enacted), or enact one through the command; `advisor [@TAG] [hire|fire KEY SLOT]`: the advisor slots (hired, candidates), or hire or fire through the command;
+- `ai [@TAG]`: the country's AI values that differ from the tuning file and the overrides behind them; `ai defines` (the file against the built-in values); `ai set global|@TAG Section.Field VALUE`, `ai clear global|@TAG [KEY]` (through `SetAIValueCommand`, saved);
 - `research [@TAG] [SLOT TECH|-]`: the research slots (progress / cost, daily rate, sharing bonus, finish day), or a tech put in a slot through the command.
 
 Add a command there when a check needs one.

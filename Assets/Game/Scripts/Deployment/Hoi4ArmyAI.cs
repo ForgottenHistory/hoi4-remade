@@ -38,14 +38,14 @@ namespace Hoi4.Deployment
         public static readonly string[] RoleNames = { "defence", "offence", "mobile", "breakthrough" };
         // shares of the army (divisions); a missing role's goes to defence. After a player's Germany of 1939: five
         // infantry armies of 24, 10-12 motorized and 4-6 tank divisions (88% infantry, 8% mobile, 4% tanks)
-        static double[] Mix => Hoi4.AI.Hoi4AIDefines.Current.Army.Mix;
+        static double[] Mix => Hoi4.AI.Hoi4AIDefines.Acting.Army.Mix;
         static readonly string[] NewNames = { "Infantry Division", "Assault Infantry Division", "Motorized Division", "Armored Division" };
-        static int OffenceFactories => Hoi4.AI.Hoi4AIDefines.Current.Army.OffenceFactories;
-        static int TruckFactories => Hoi4.AI.Hoi4AIDefines.Current.Army.TruckFactories;
-        static int TankFactories => Hoi4.AI.Hoi4AIDefines.Current.Army.TankFactories;
-        static int ReviewDays => Hoi4.AI.Hoi4AIDefines.Current.Army.ReviewDays;
-        static double ImproveToSave => Hoi4.AI.Hoi4AIDefines.Current.Army.ImproveToSave;
-        static double ImproveStep => Hoi4.AI.Hoi4AIDefines.Current.Army.ImproveStep;
+        static int OffenceFactories => Hoi4.AI.Hoi4AIDefines.Acting.Army.OffenceFactories;
+        static int TruckFactories => Hoi4.AI.Hoi4AIDefines.Acting.Army.TruckFactories;
+        static int TankFactories => Hoi4.AI.Hoi4AIDefines.Acting.Army.TankFactories;
+        static int ReviewDays => Hoi4.AI.Hoi4AIDefines.Acting.Army.ReviewDays;
+        static double ImproveToSave => Hoi4.AI.Hoi4AIDefines.Acting.Army.ImproveToSave;
+        static double ImproveStep => Hoi4.AI.Hoi4AIDefines.Acting.Army.ImproveStep;
         const int Columns = Hoi4TemplateDesign.Columns, Rows = Hoi4TemplateDesign.OpenRows, SupportRows = Hoi4TemplateDesign.SupportRows;
         const int RegimentalNeeds = Hoi4TemplateDesign.RegimentalBattalions;
 
@@ -101,7 +101,7 @@ namespace Hoi4.Deployment
         // Reviews due wait here, at most MaxReviewsPerDay a day: the first week had every country's first review
         // (34-105 ms a day of design searches, stutters). Biggest military first, so the majors still plan day one
         static readonly SortedSet<ushort> pending = new SortedSet<ushort>();
-        static int MaxReviewsPerDay => Hoi4.AI.Hoi4AIDefines.Current.Army.MaxReviewsPerDay;
+        static int MaxReviewsPerDay => Hoi4.AI.Hoi4AIDefines.Acting.Army.MaxReviewsPerDay;
 
         // Design searches by everything they depend on (start, role, what's on offer, equipment costs): countries
         // with the same templates and technology (most of them in 1936) get the same design, searched once
@@ -123,7 +123,7 @@ namespace Hoi4.Deployment
             foreach (ushort country in production.Countries.OrderBy(c => c))
             {
                 // the first review in the first week (each country on its weekday), then every ReviewDays
-                bool due = plans.ContainsKey(country) ? (day + country * 7) % ReviewDays == 0 : (day + country) % 7 == 0;
+                bool due = plans.ContainsKey(country) ? (day + country * 7) % Hoi4.AI.Hoi4AIDefines.For(country).Army.ReviewDays == 0 : (day + country) % 7 == 0;
                 if (country != player && due) pending.Add(country);
             }
             if (pending.Count == 0) return;
@@ -135,7 +135,7 @@ namespace Hoi4.Deployment
                 pending.Remove(country);
                 string tag = deployment.Tag(country);
                 if (tag == null || !divisions.Templates(tag).Any()) continue;
-                Review(gameState, country, tag);
+                using (Hoi4.AI.Hoi4AIDefines.Act(country)) Review(gameState, country, tag); // the AI values of this country's turn
             }
         }
 

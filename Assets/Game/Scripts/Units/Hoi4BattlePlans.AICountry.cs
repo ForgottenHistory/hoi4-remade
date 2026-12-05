@@ -52,26 +52,26 @@ namespace Hoi4.Units
         static readonly Unity.Profiling.ProfilerMarker ArmyLinesMarker = new Unity.Profiling.ProfilerMarker("Hoi4.ai_country.army_lines");
         static readonly Unity.Profiling.ProfilerMarker MembershipMarker = new Unity.Profiling.ProfilerMarker("Hoi4.ai_country.membership");
 
-        static int PlanDays => Hoi4.AI.Hoi4AIDefines.Current.Country.PlanDays;         // the country layer plans weekly (and early when the picture changes, RunCountry)
-        static int CommitDays => Hoi4.AI.Hoi4AIDefines.Current.Country.CommitDays;
-        static int FacingHops => Hoi4.AI.Hoi4AIDefines.Current.Country.FacingHops;
-        static int ArmySize => Hoi4.AI.Hoi4AIDefines.Current.Country.ArmySize;        // HOI4's army limit
-        static int FollowHops => Hoi4.AI.Hoi4AIDefines.Current.Country.FollowHops;       // between plans, a front province goes to the army of a section this close (else: plan)
-        static int CarryHops => Hoi4.AI.Hoi4AIDefines.Current.Country.CarryHops;        // a section carries over to front provinces this close to it
-        static int MergeHops => Hoi4.AI.Hoi4AIDefines.Current.Country.MergeHops;        // stretches of front this close (land hops) are one theatre ...
-        static int MinTheatre => Hoi4.AI.Hoi4AIDefines.Current.Country.MinTheatre;       // ... and one shorter than this provinces joins one up to ...
-        static int SliverHops => Hoi4.AI.Hoi4AIDefines.Current.Country.SliverHops;       // ... this far: a theatre re-cut every day re-cut its armies
-        static int MaxTransferHops => Hoi4.AI.Hoi4AIDefines.Current.Country.MaxTransferHops; // a division joins an army only this close to its section (walkable land)
-        static FP TransferKm => Hoi4.AI.Hoi4AIDefines.Current.Country.TransferKm; // a whole army takes over another theatre only this close
-        static FP ObjectiveBase => Hoi4.AI.Hoi4AIDefines.Current.Country.ObjectiveBase;   // a route to a victory point starts at 8 / (1 + VP / 5): bigger ones pull harder
-        static FP ScoreScale => Hoi4.AI.Hoi4AIDefines.Current.Country.ScoreScale;
-        static FP HomeScale => Hoi4.AI.Hoi4AIDefines.Current.Country.HomeScale;     // danger 0.5 at a route home costing 10 (about 10 plains provinces)
-        static FP HoldMin => Hoi4.AI.Hoi4AIDefines.Current.Country.HoldMin; // a front's need: the enemy facing it times HoldMin (far from home) ...
-        static FP HoldMax => Hoi4.AI.Hoi4AIDefines.Current.Country.HoldMax; // ... up to HoldMax (at our core victory points)
-        static FP AttackRatio => Hoi4.AI.Hoi4AIDefines.Current.Country.AttackRatio; // the main effort wants this many per enemy div
-        static FP OverwhelmRatio => Hoi4.AI.Hoi4AIDefines.Current.Country.OverwhelmRatio;      // any other theatre attacks at this many per enemy division facing it, and attacks only with them
-        static FP ScoreToSwitch => Hoi4.AI.Hoi4AIDefines.Current.Country.ScoreToSwitch;
-        static FP ProgressBase => Hoi4.AI.Hoi4AIDefines.Current.Country.ProgressBase;
+        static int PlanDays => Hoi4.AI.Hoi4AIDefines.Acting.Country.PlanDays;         // the country layer plans weekly (and early when the picture changes, RunCountry)
+        static int CommitDays => Hoi4.AI.Hoi4AIDefines.Acting.Country.CommitDays;
+        static int FacingHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.FacingHops;
+        static int ArmySize => Hoi4.AI.Hoi4AIDefines.Acting.Country.ArmySize;        // HOI4's army limit
+        static int FollowHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.FollowHops;       // between plans, a front province goes to the army of a section this close (else: plan)
+        static int CarryHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.CarryHops;        // a section carries over to front provinces this close to it
+        static int MergeHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.MergeHops;        // stretches of front this close (land hops) are one theatre ...
+        static int MinTheatre => Hoi4.AI.Hoi4AIDefines.Acting.Country.MinTheatre;       // ... and one shorter than this provinces joins one up to ...
+        static int SliverHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.SliverHops;       // ... this far: a theatre re-cut every day re-cut its armies
+        static int MaxTransferHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.MaxTransferHops; // a division joins an army only this close to its section (walkable land)
+        static FP TransferKm => Hoi4.AI.Hoi4AIDefines.Acting.Country.TransferKm; // a whole army takes over another theatre only this close
+        static FP ObjectiveBase => Hoi4.AI.Hoi4AIDefines.Acting.Country.ObjectiveBase;   // a route to a victory point starts at 8 / (1 + VP / 5): bigger ones pull harder
+        static FP ScoreScale => Hoi4.AI.Hoi4AIDefines.Acting.Country.ScoreScale;
+        static FP HomeScale => Hoi4.AI.Hoi4AIDefines.Acting.Country.HomeScale;     // danger 0.5 at a route home costing 10 (about 10 plains provinces)
+        static FP HoldMin => Hoi4.AI.Hoi4AIDefines.Acting.Country.HoldMin; // a front's need: the enemy facing it times HoldMin (far from home) ...
+        static FP HoldMax => Hoi4.AI.Hoi4AIDefines.Acting.Country.HoldMax; // ... up to HoldMax (at our core victory points)
+        static FP AttackRatio => Hoi4.AI.Hoi4AIDefines.Acting.Country.AttackRatio; // the main effort wants this many per enemy div
+        static FP OverwhelmRatio => Hoi4.AI.Hoi4AIDefines.Acting.Country.OverwhelmRatio;      // any other theatre attacks at this many per enemy division facing it, and attacks only with them
+        static FP ScoreToSwitch => Hoi4.AI.Hoi4AIDefines.Acting.Country.ScoreToSwitch;
+        static FP ProgressBase => Hoi4.AI.Hoi4AIDefines.Acting.Country.ProgressBase;
         // Feedback upward (step 7): what happened at a theatre's front changes its score and need at the next plan.
         // Momentum: the offensives its armies ran in the last MomentumDays, (MomentumBase + reached) / (MomentumBase +
         // given up), between 1/2 and 2, times its score (the main effort choice). Pressure: the front provinces its
@@ -81,19 +81,19 @@ namespace Hoi4.Units
         // Breakthrough role (step 7): divisions this fast (motorised, mechanised, armour; infantry 4, cavalry 6) are
         // taken from reserve by the main effort's armies first, the others' slow ones first; on an active offensive's
         // path they exploit (Hoi4EnemyAI)
-        public static FP FastKmh => Hoi4.AI.Hoi4AIDefines.Current.Country.FastKmh;
-        static int MomentumDays => Hoi4.AI.Hoi4AIDefines.Current.Country.MomentumDays;
-        static FP MomentumBase => Hoi4.AI.Hoi4AIDefines.Current.Country.MomentumBase;
-        static int PressureDays => Hoi4.AI.Hoi4AIDefines.Current.Country.PressureDays;
-        static FP PressureWeight => Hoi4.AI.Hoi4AIDefines.Current.Country.PressureWeight;
+        public static FP FastKmh => Hoi4.AI.Hoi4AIDefines.Acting.Country.FastKmh;
+        static int MomentumDays => Hoi4.AI.Hoi4AIDefines.Acting.Country.MomentumDays;
+        static FP MomentumBase => Hoi4.AI.Hoi4AIDefines.Acting.Country.MomentumBase;
+        static int PressureDays => Hoi4.AI.Hoi4AIDefines.Acting.Country.PressureDays;
+        static FP PressureWeight => Hoi4.AI.Hoi4AIDefines.Acting.Country.PressureWeight;
         // supply: a theatre takes at most what its front provinces feed (HOI4 AI_FRONT_DIVISIONS_PER_SUPPLY_POINT 1.0,
         // AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS 1), counting each division's own need
-        static FP DivisionsPerSupplyPoint => Hoi4.AI.Hoi4AIDefines.Current.Country.DivisionsPerSupplyPoint;
-        static int MinPerProvinceForSupply => Hoi4.AI.Hoi4AIDefines.Current.Country.MinPerProvinceForSupply;
-        static FP RestBelow => Hoi4.AI.Hoi4AIDefines.Current.Country.RestBelow; // a reserve division getting less than this of its need moves
-        static int RestHops => Hoi4.AI.Hoi4AIDefines.Current.Country.RestHops;                              // ... to a fed province this close (own land)
-        static int ShipTries => Hoi4.AI.Hoi4AIDefines.Current.Country.ShipTries;                              // ShipReserves: divisions with no way to a port before it gives that port up for the day
-        static int RestPerDay => Hoi4.AI.Hoi4AIDefines.Current.Country.RestPerDay;                            // ... at most this many orders a country a day
+        static FP DivisionsPerSupplyPoint => Hoi4.AI.Hoi4AIDefines.Acting.Country.DivisionsPerSupplyPoint;
+        static int MinPerProvinceForSupply => Hoi4.AI.Hoi4AIDefines.Acting.Country.MinPerProvinceForSupply;
+        static FP RestBelow => Hoi4.AI.Hoi4AIDefines.Acting.Country.RestBelow; // a reserve division getting less than this of its need moves
+        static int RestHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.RestHops;                              // ... to a fed province this close (own land)
+        static int ShipTries => Hoi4.AI.Hoi4AIDefines.Acting.Country.ShipTries;                              // ShipReserves: divisions with no way to a port before it gives that port up for the day
+        static int RestPerDay => Hoi4.AI.Hoi4AIDefines.Acting.Country.RestPerDay;                            // ... at most this many orders a country a day
 
         sealed class Theatre
         {
@@ -221,6 +221,7 @@ namespace Hoi4.Units
             BeginFrontsMemo();
             foreach (ushort c in countries)
             {
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(c); // the AI values of this country's turn
                 if (diplomacy.IsAtWar(c)) { peaceStates.Remove(c); RunCountry(c); }
                 else
                 {

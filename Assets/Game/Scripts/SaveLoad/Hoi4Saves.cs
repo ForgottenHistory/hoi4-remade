@@ -18,7 +18,7 @@ namespace Hoi4.SaveLoad
     {
         public const string Extension = "hoi4";
 
-        sealed class Pending { public string Name; public int Version; public Action<BinaryWriter> Save; public Action<BinaryReader, int> Load; }
+        sealed class Pending { public string Name; public int Version; public Action<BinaryWriter> Save; public Action<BinaryReader, int> Load; public Action Missing; }
 
         static readonly List<Pending> pending = new List<Pending>();
         static SaveManager manager;
@@ -39,11 +39,13 @@ namespace Hoi4.SaveLoad
         }
 
         /// <summary>A system's section: save writes its authoritative state, load (reader, version written with)
-        /// replaces what the system holds. Register at any time; registering the name again replaces it.</summary>
-        public static void Register(string name, int version, Action<BinaryWriter> save, Action<BinaryReader, int> load)
+        /// replaces what the system holds. Register at any time; registering the name again replaces it.
+        /// missing: called instead of load when a save has no such section (older than the system), so the system
+        /// can reset rather than keep the state of the game before.</summary>
+        public static void Register(string name, int version, Action<BinaryWriter> save, Action<BinaryReader, int> load, Action missing = null)
         {
             pending.RemoveAll(p => p.Name == name);
-            pending.Add(new Pending { Name = name, Version = version, Save = save, Load = load });
+            pending.Add(new Pending { Name = name, Version = version, Save = save, Load = load, Missing = missing });
             manager?.RegisterSection(name, version, save, load);
         }
 
@@ -120,6 +122,7 @@ namespace Hoi4.SaveLoad
                 sm.OnPlayerTag = PlayerTag;
                 sm.OnPostLoadFinalize += AfterLoad; // after the StarterKit's own (pause, map refresh)
                 foreach (var p in pending) sm.RegisterSection(p.Name, p.Version, p.Save, p.Load);
+                sm.OnSectionMissing += name => { foreach (var p in pending) if (p.Name == name) p.Missing?.Invoke(); };
                 manager = sm;
             }
 

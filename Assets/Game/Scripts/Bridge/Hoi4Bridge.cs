@@ -207,13 +207,56 @@ namespace Hoi4.Bridge
                 list.Sort(System.StringComparer.Ordinal);
                 r.Reply($"{list.Count} missing" + (list.Count == 0 ? "" : ":\n" + string.Join("\n", list.GetRange(0, System.Math.Min(n, list.Count)))));
             });
-            DebugBridge.Register("ai", "defines: the AI tuning values (common/hoi4_ai.json5) that differ from the built-in ones", r =>
+            DebugBridge.Register("ai", "[@TAG] | defines | set global|@TAG KEY VALUE | clear global|@TAG [KEY]: the AI's values (Docs/ai-settings.md): " +
+                "a country's that differ from the tuning file, with the overrides behind them; the file's that differ from the built-in ones; " +
+                "set or clear one for every country or one (SetAIValueCommand; KEY Section.Field, VALUE as JSON)", AIValues);
+        }
+
+        // ---- AI values ----------------------------------------------------------------------------------------------
+
+        static void AIValues(DebugBridge.Request r)
+        {
+            var w = r.Words;
+            if (w.Length > 0 && w[0] == "defines")
             {
-                if (r.Words.Length == 0 || r.Words[0] != "defines") { r.Reply("usage: ai defines"); return; }
-                var diff = Hoi4.AI.Hoi4AIDefines.Differences(Hoi4.AI.Hoi4AIDefines.Current);
+                var diff = Hoi4.AI.Hoi4AIDefines.FileDifferences();
                 r.Reply(diff.Count == 0 ? "all AI defines at their built-in values"
                                         : $"{diff.Count} AI defines differ (value (built-in)):\n" + string.Join("\n", diff));
-            });
+                return;
+            }
+            if (w.Length > 0 && (w[0] == "set" || w[0] == "clear"))
+            {
+                bool set = w[0] == "set";
+                if (w.Length < 2 || (w[1] != "global" && !w[1].StartsWith("@")) || (set && w.Length < 4))
+                { r.Fail("usage: ai set global|@TAG KEY VALUE | ai clear global|@TAG [KEY]"); return; }
+                ushort who = w[1] == "global" ? (ushort)0 : Hoi4Script.Country(w[1].Substring(1)).Id;
+                if (w[1] != "global" && who == 0) { r.Fail($"no country {w[1]}"); return; }
+                var cmd = new Hoi4.AI.SetAIValueCommand
+                {
+                    Country = who,
+                    Path = w.Length > 2 ? w[2] : "",
+                    Value = set ? string.Join(" ", w, 3, w.Length - 3) : "",
+                };
+                if (cmd.Path.Length > 0)
+                {
+                    string why = Hoi4.AI.Hoi4AISettings.WhyNot(cmd.Path, set ? Core.AI.AIProfiles<Hoi4.AI.Hoi4AIDefines>.ParseValue(cmd.Value) : null);
+                    if (why != null) { r.Fail(why); return; }
+                }
+                var gs = Engine.ArchonEngine.Instance.GameState;
+                if (!gs.TryExecuteCommand(cmd, out string message)) { r.Fail($"refused: {message}"); return; }
+                r.Reply($"{(set ? "set" : "cleared")} {(who == 0 ? "global" : Tag(who))} {(cmd.Path.Length > 0 ? cmd.Path : "(all)")}{(set ? " = " + cmd.Value : "")}");
+                return;
+            }
+            ushort c = Who(r, out _);
+            var p = Hoi4.AI.Hoi4AIDefines.Profiles;
+            var sb = new System.Text.StringBuilder();
+            foreach (string layer in p.LayerNames) sb.Append($"layer {layer}: {p.Layer(layer).ToString(Newtonsoft.Json.Formatting.None)}\n");
+            var own = p.CountryOverrides(c);
+            sb.Append($"{Tag(c)} overrides: {(own == null ? "none" : own.ToString(Newtonsoft.Json.Formatting.None))}\n");
+            var d = Hoi4.AI.Hoi4AIDefines.CountryDifferences(c);
+            sb.Append(d.Count == 0 ? $"{Tag(c)}: every value as the tuning file"
+                                   : $"{Tag(c)}: {d.Count} values differ from the tuning file (value (file)):\n" + string.Join("\n", d));
+            r.Reply(sb.ToString());
         }
 
         // ---- triggers ---------------------------------------------------------------------------------------------

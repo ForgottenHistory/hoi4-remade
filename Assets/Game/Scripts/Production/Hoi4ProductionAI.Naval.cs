@@ -23,7 +23,7 @@ namespace Hoi4.Production
             ("naval_screen", 4, 0), ("naval_submarine", 3, 0), ("naval_cruiser_light", 2, 0),
             ("naval_capital_bb", 1, 20), ("naval_carrier", 1, 20),
         };
-        static int NewNavalLinesPerWeek => Hoi4.AI.Hoi4AIDefines.Current.Production.NewNavalLinesPerWeek;
+        static int NewNavalLinesPerWeek => Hoi4.AI.Hoi4AIDefines.Acting.Production.NewNavalLinesPerWeek;
 
         static void NavalDay(GameState gameState, Hoi4Production production, ushort country)
         {

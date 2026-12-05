@@ -24,10 +24,10 @@ namespace Hoi4.Politics
     /// </summary>
     public static class Hoi4PoliticsAI
     {
-        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Current.Politics.CycleDays;
-        static int DayOffset => Hoi4.AI.Hoi4AIDefines.Current.Politics.DayOffset;
-        static double LawThreshold => Hoi4.AI.Hoi4AIDefines.Current.Politics.LawThreshold;
-        static double ReservePower => Hoi4.AI.Hoi4AIDefines.Current.Politics.ReservePower;   // ours: left after hiring, so a law can follow soon
+        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Acting.Politics.CycleDays;
+        static int DayOffset => Hoi4.AI.Hoi4AIDefines.Acting.Politics.DayOffset;
+        static double LawThreshold => Hoi4.AI.Hoi4AIDefines.Acting.Politics.LawThreshold;
+        static double ReservePower => Hoi4.AI.Hoi4AIDefines.Acting.Politics.ReservePower;   // ours: left after hiring, so a law can follow soon
 
         public static void SimulateHour(int day, int hour, ushort human)
         {
@@ -35,7 +35,8 @@ namespace Hoi4.Politics
             var gameState = Engine.ArchonEngine.Instance.GameState;
             foreach (ushort country in new List<ushort>(Hoi4Script.ExistingCountries()))
             {
-                if (country == human || !Core.AI.AICadence.IsDue(country + DayOffset, day, hour, CycleDays)) continue;
+                if (country == human || !Core.AI.AICadence.IsDue(country + Hoi4.AI.Hoi4AIDefines.For(country).Politics.DayOffset, day, hour, Hoi4.AI.Hoi4AIDefines.For(country).Politics.CycleDays)) continue;
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(country); // the AI values of this country's turn
                 if (PickLaw(gameState, country)) continue;
                 PickAdvisor(gameState, country);
             }

@@ -55,27 +55,27 @@ namespace Hoi4.Navy
     {
         public const string BattleFleet = "Battle Fleet", RaiderFleet = "Raider Fleet", EscortFleet = "Escort Fleet";
 
-        static int GroupMax => Hoi4.AI.Hoi4AIDefines.Current.Navy.GroupMax;
-        static int GroupOversize => Hoi4.AI.Hoi4AIDefines.Current.Navy.GroupOversize;
-        static int ScreensPerHeavy => Hoi4.AI.Hoi4AIDefines.Current.Navy.ScreensPerHeavy;
-        static double NearOwned => Hoi4.AI.Hoi4AIDefines.Current.Navy.NearOwned;   // NAI.NAVAL_MISSION_*
-        static double NearControlled => Hoi4.AI.Hoi4AIDefines.Current.Navy.NearControlled;
-        static double EscortNearOwned => Hoi4.AI.Hoi4AIDefines.Current.Navy.EscortNearOwned;
-        static double DistanceBase => Hoi4.AI.Hoi4AIDefines.Current.Navy.DistanceBase;
-        static double Enemy => Hoi4.AI.Hoi4AIDefines.Current.Navy.Enemy;      // ours
-        static double EnemyPort => Hoi4.AI.Hoi4AIDefines.Current.Navy.EnemyPort;
-        static double OwnBase => Hoi4.AI.Hoi4AIDefines.Current.Navy.OwnBase;
-        static double EnemyBase => Hoi4.AI.Hoi4AIDefines.Current.Navy.EnemyBase;
-        static double RouteFight => Hoi4.AI.Hoi4AIDefines.Current.Navy.RouteFight;
-        static int EnemyHops => Hoi4.AI.Hoi4AIDefines.Current.Navy.EnemyHops;
-        static int FrontSteps => Hoi4.AI.Hoi4AIDefines.Current.Navy.FrontSteps;
-        static int AreaSize => Hoi4.AI.Hoi4AIDefines.Current.Navy.AreaSize;
-        static int MissionRegions => Hoi4.AI.Hoi4AIDefines.Current.Navy.MissionRegions;
-        static double KeepArea => Hoi4.AI.Hoi4AIDefines.Current.Navy.KeepArea;
-        static double Regular => Hoi4.AI.Hoi4AIDefines.Current.Navy.Regular;
+        static int GroupMax => Hoi4.AI.Hoi4AIDefines.Acting.Navy.GroupMax;
+        static int GroupOversize => Hoi4.AI.Hoi4AIDefines.Acting.Navy.GroupOversize;
+        static int ScreensPerHeavy => Hoi4.AI.Hoi4AIDefines.Acting.Navy.ScreensPerHeavy;
+        static double NearOwned => Hoi4.AI.Hoi4AIDefines.Acting.Navy.NearOwned;   // NAI.NAVAL_MISSION_*
+        static double NearControlled => Hoi4.AI.Hoi4AIDefines.Acting.Navy.NearControlled;
+        static double EscortNearOwned => Hoi4.AI.Hoi4AIDefines.Acting.Navy.EscortNearOwned;
+        static double DistanceBase => Hoi4.AI.Hoi4AIDefines.Acting.Navy.DistanceBase;
+        static double Enemy => Hoi4.AI.Hoi4AIDefines.Acting.Navy.Enemy;      // ours
+        static double EnemyPort => Hoi4.AI.Hoi4AIDefines.Acting.Navy.EnemyPort;
+        static double OwnBase => Hoi4.AI.Hoi4AIDefines.Acting.Navy.OwnBase;
+        static double EnemyBase => Hoi4.AI.Hoi4AIDefines.Acting.Navy.EnemyBase;
+        static double RouteFight => Hoi4.AI.Hoi4AIDefines.Acting.Navy.RouteFight;
+        static int EnemyHops => Hoi4.AI.Hoi4AIDefines.Acting.Navy.EnemyHops;
+        static int FrontSteps => Hoi4.AI.Hoi4AIDefines.Acting.Navy.FrontSteps;
+        static int AreaSize => Hoi4.AI.Hoi4AIDefines.Acting.Navy.AreaSize;
+        static int MissionRegions => Hoi4.AI.Hoi4AIDefines.Acting.Navy.MissionRegions;
+        static double KeepArea => Hoi4.AI.Hoi4AIDefines.Acting.Navy.KeepArea;
+        static double Regular => Hoi4.AI.Hoi4AIDefines.Acting.Navy.Regular;
 
         const int Never = 0, Low = 1, Medium = 2, High = 3, Always = 4, RepairHigh = 3;
-        static double DontBother => Hoi4.AI.Hoi4AIDefines.Current.Navy.DontBother; // NAI.ENEMY_NAVY_STRENGTH_DONT_BOTHER
+        static double DontBother => Hoi4.AI.Hoi4AIDefines.Acting.Navy.DontBother; // NAI.ENEMY_NAVY_STRENGTH_DONT_BOTHER
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetCache() { seaRegions = null; distances.Clear(); }
@@ -151,7 +151,7 @@ namespace Hoi4.Navy
             if (navy?.Units == null) return;
             var gs = Engine.ArchonEngine.Instance.GameState;
             foreach (ushort c in navy.FleetCountries())
-                if (c != player && c % 7 == day % 7) Run(gs, navy, c);
+                if (c != player && c % 7 == day % 7) using (Hoi4.AI.Hoi4AIDefines.Act(c)) Run(gs, navy, c); // the AI values of this country's turn
         }
 
         static void Run(GameState gs, Hoi4Navy navy, ushort c)
@@ -635,6 +635,7 @@ namespace Hoi4.Navy
         {
             var navy = Hoi4Navy.Instance;
             if (navy?.Units == null) return "no navy";
+            using var acting = Hoi4.AI.Hoi4AIDefines.Act(c); // explained with the country's own values
             var gs = Engine.ArchonEngine.Instance.GameState;
             EnsureGeography(gs, navy);
             var tfs = TaskForcesOf(navy, c);

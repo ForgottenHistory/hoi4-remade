@@ -35,9 +35,9 @@ namespace Hoi4.Units
 
         readonly Dictionary<ushort, PeaceState> peaceStates = new Dictionary<ushort, PeaceState>();
 
-        static int BorderMax => Hoi4.AI.Hoi4AIDefines.Current.Peace.BorderMax;          // divisions per border province at most
-        static int CapitalWeight => Hoi4.AI.Hoi4AIDefines.Current.Peace.CapitalWeight;     // the capital's garrison weight, on top of its victory points
-        static int PortWeight => Hoi4.AI.Hoi4AIDefines.Current.Peace.PortWeight;         // a port's
+        static int BorderMax => Hoi4.AI.Hoi4AIDefines.Acting.Peace.BorderMax;          // divisions per border province at most
+        static int CapitalWeight => Hoi4.AI.Hoi4AIDefines.Acting.Peace.CapitalWeight;     // the capital's garrison weight, on top of its victory points
+        static int PortWeight => Hoi4.AI.Hoi4AIDefines.Acting.Peace.PortWeight;         // a port's
 
         void RunPeace(ushort country)
         {

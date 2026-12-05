@@ -38,29 +38,29 @@ namespace Hoi4.Units
     {
         static readonly Unity.Profiling.ProfilerMarker DefenceMarker = new Unity.Profiling.ProfilerMarker("Hoi4.ai_country.defence");
 
-        static FP DefendEnter => Hoi4.AI.Hoi4AIDefines.Current.Defence.DefendEnter;   // our power / the enemy's below this: defend
-        static FP DefendLeave => Hoi4.AI.Hoi4AIDefines.Current.Defence.DefendLeave; // ... above this: back to the border
-        static int EnemyHops => Hoi4.AI.Hoi4AIDefines.Current.Defence.EnemyHops;                                   // enemy divisions this many land hops from our land count
-        static int LineDays => Hoi4.AI.Hoi4AIDefines.Current.Defence.LineDays;                                    // a line is chosen again at most this old
-        static FP LineBrokenShare => Hoi4.AI.Hoi4AIDefines.Current.Defence.LineBrokenShare; // ... or when an enemy holds this share of its front
-        static FP DefHold => Hoi4.AI.Hoi4AIDefines.Current.Defence.Hold;                 // the cut's price of holding a plains province from one side
-        static FP DefEdgeShare => Hoi4.AI.Hoi4AIDefines.Current.Defence.EdgeShare;   // each direction a province is attacked from: this share of it
-        static FP DefReserve => Hoi4.AI.Hoi4AIDefines.Current.Defence.Reserve;      // a province uses up to this many times what its battle takes
-        static FP DefRotation => Hoi4.AI.Hoi4AIDefines.Current.Defence.Rotation;    // divisions behind per division fighting, swapped in as they tire
-        static FP DefDugIn => Hoi4.AI.Hoi4AIDefines.Current.Defence.DugIn;      // a held line is dug in (DIG_IN_FACTOR x UNIT_DIGIN_CAP)
-        static FP DefBuffer => Hoi4.AI.Hoi4AIDefines.Current.Defence.Buffer;    // victory points kept beyond the surrender limit
-        static FP DefMinAttack => Hoi4.AI.Hoi4AIDefines.Current.Defence.MinAttack;
-        static FP DefFactoryWorth => Hoi4.AI.Hoi4AIDefines.Current.Defence.FactoryWorth;               // all factories: this share of all victory points
-        static FP DefLandWorth => Hoi4.AI.Hoi4AIDefines.Current.Defence.LandWorth;   // all land: this share of all victory points
-        static FP DefCriticalShare => Hoi4.AI.Hoi4AIDefines.Current.Defence.CriticalShare;
-        static FP DefVpSlack => Hoi4.AI.Hoi4AIDefines.Current.Defence.VpSlack;   // no line holds: within this of the most victory points kept, the cheapest
-        static FP DefThreatFloor => Hoi4.AI.Hoi4AIDefines.Current.Defence.ThreatFloor;                // a province counts at least this share of an even spread of the enemy
-        static int DefMaxStack => Hoi4.AI.Hoi4AIDefines.Current.Defence.MaxStack;
-        static int DefPrices => Hoi4.AI.Hoi4AIDefines.Current.Defence.Prices;                                   // prices from 1 to DefPriceMax, geometric
-        static int DefPriceMax => Hoi4.AI.Hoi4AIDefines.Current.Defence.PriceMax;
-        static int DefDepths => Hoi4.AI.Hoi4AIDefines.Current.Defence.Depths;
+        static FP DefendEnter => Hoi4.AI.Hoi4AIDefines.Acting.Defence.DefendEnter;   // our power / the enemy's below this: defend
+        static FP DefendLeave => Hoi4.AI.Hoi4AIDefines.Acting.Defence.DefendLeave; // ... above this: back to the border
+        static int EnemyHops => Hoi4.AI.Hoi4AIDefines.Acting.Defence.EnemyHops;                                   // enemy divisions this many land hops from our land count
+        static int LineDays => Hoi4.AI.Hoi4AIDefines.Acting.Defence.LineDays;                                    // a line is chosen again at most this old
+        static FP LineBrokenShare => Hoi4.AI.Hoi4AIDefines.Acting.Defence.LineBrokenShare; // ... or when an enemy holds this share of its front
+        static FP DefHold => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Hold;                 // the cut's price of holding a plains province from one side
+        static FP DefEdgeShare => Hoi4.AI.Hoi4AIDefines.Acting.Defence.EdgeShare;   // each direction a province is attacked from: this share of it
+        static FP DefReserve => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Reserve;      // a province uses up to this many times what its battle takes
+        static FP DefRotation => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Rotation;    // divisions behind per division fighting, swapped in as they tire
+        static FP DefDugIn => Hoi4.AI.Hoi4AIDefines.Acting.Defence.DugIn;      // a held line is dug in (DIG_IN_FACTOR x UNIT_DIGIN_CAP)
+        static FP DefBuffer => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Buffer;    // victory points kept beyond the surrender limit
+        static FP DefMinAttack => Hoi4.AI.Hoi4AIDefines.Acting.Defence.MinAttack;
+        static FP DefFactoryWorth => Hoi4.AI.Hoi4AIDefines.Acting.Defence.FactoryWorth;               // all factories: this share of all victory points
+        static FP DefLandWorth => Hoi4.AI.Hoi4AIDefines.Acting.Defence.LandWorth;   // all land: this share of all victory points
+        static FP DefCriticalShare => Hoi4.AI.Hoi4AIDefines.Acting.Defence.CriticalShare;
+        static FP DefVpSlack => Hoi4.AI.Hoi4AIDefines.Acting.Defence.VpSlack;   // no line holds: within this of the most victory points kept, the cheapest
+        static FP DefThreatFloor => Hoi4.AI.Hoi4AIDefines.Acting.Defence.ThreatFloor;                // a province counts at least this share of an even spread of the enemy
+        static int DefMaxStack => Hoi4.AI.Hoi4AIDefines.Acting.Defence.MaxStack;
+        static int DefPrices => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Prices;                                   // prices from 1 to DefPriceMax, geometric
+        static int DefPriceMax => Hoi4.AI.Hoi4AIDefines.Acting.Defence.PriceMax;
+        static int DefDepths => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Depths;
         const long CutScale = 100000;                               // FP capacities to integers
-        static int CutHops => Hoi4.AI.Hoi4AIDefines.Current.Defence.CutHops;                                     // the cut looks at our land this close to the enemy; further back is kept
+        static int CutHops => Hoi4.AI.Hoi4AIDefines.Acting.Defence.CutHops;                                     // the cut looks at our land this close to the enemy; further back is kept
 
         sealed class DefenceLine
         {

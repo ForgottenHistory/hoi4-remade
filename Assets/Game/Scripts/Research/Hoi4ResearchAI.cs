@@ -29,11 +29,11 @@ namespace Hoi4.Research
     /// </summary>
     public static class Hoi4ResearchAI
     {
-        static int PickCycleDays => Hoi4.AI.Hoi4AIDefines.Current.Research.PickCycleDays;        // under BASE_RESEARCH_POINTS_SAVED (30): a slot never waits past what it saves
-        static double Truncation => Hoi4.AI.Hoi4AIDefines.Current.Research.Truncation;      // NAI RESEARCH_WEIGHT_TRUNCATION_THRESHOLD
-        static double AheadFactor => Hoi4.AI.Hoi4AIDefines.Current.Research.AheadFactor;      // NAI RESEARCH_AHEAD_OF_TIME_FACTOR
-        static double MaxAheadPenalty => Hoi4.AI.Hoi4AIDefines.Current.Research.MaxAheadPenalty;  // NAI MAX_AHEAD_RESEARCH_PENALTY
-        static double BaseDays => Hoi4.AI.Hoi4AIDefines.Current.Research.BaseDays;        // NAI RESEARCH_BASE_DAYS
+        static int PickCycleDays => Hoi4.AI.Hoi4AIDefines.Acting.Research.PickCycleDays;        // under BASE_RESEARCH_POINTS_SAVED (30): a slot never waits past what it saves
+        static double Truncation => Hoi4.AI.Hoi4AIDefines.Acting.Research.Truncation;      // NAI RESEARCH_WEIGHT_TRUNCATION_THRESHOLD
+        static double AheadFactor => Hoi4.AI.Hoi4AIDefines.Acting.Research.AheadFactor;      // NAI RESEARCH_AHEAD_OF_TIME_FACTOR
+        static double MaxAheadPenalty => Hoi4.AI.Hoi4AIDefines.Acting.Research.MaxAheadPenalty;  // NAI MAX_AHEAD_RESEARCH_PENALTY
+        static double BaseDays => Hoi4.AI.Hoi4AIDefines.Acting.Research.BaseDays;        // NAI RESEARCH_BASE_DAYS
         const int MinMajors = 7;             // NCountry MIN_MAJOR_COUNTRIES
         const double MajorRatio = 0.7;       // NCountry ADDITIONAL_MAJOR_COUNTRIES_IC_RATIO
 
@@ -185,7 +185,7 @@ namespace Hoi4.Research
             ushort player = PlayerCountry;
             List<ushort> picking = null;
             foreach (ushort c in research.Countries)
-                if (c != player && c % PickCycleDays == day % PickCycleDays && research.EmptySlots(c) > 0)
+                if (c != player && c % Hoi4.AI.Hoi4AIDefines.For(c).Research.PickCycleDays == day % Hoi4.AI.Hoi4AIDefines.For(c).Research.PickCycleDays && research.EmptySlots(c) > 0)
                     (picking ??= new List<ushort>()).Add(c);
             if (picking == null) return;
             if (compiledFor != research) Compile(research);
@@ -199,6 +199,7 @@ namespace Hoi4.Research
             var band = new List<int>();
             foreach (ushort country in picking)
             {
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(country); // the AI values of this country's turn
                 var ctx = new Ctx
                 {
                     Country = country, Tag = gameState.Countries.GetCountryTag(country), Major = majors.Contains(country),

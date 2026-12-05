@@ -1,6 +1,6 @@
 # AI settings: plan
 
-Status: **step 1 done** (2026-12-05). Update the checkboxes and notes as work lands.
+Status: **steps 1 and 2 done** (2026-12-05). Update the checkboxes and notes as work lands.
 
 ## Why
 
@@ -20,9 +20,10 @@ gathers them and builds settings on top.
   penalties, and information the player doesn't have. Information comes with the later intel work: until then
   the AI reads game state, and new AI code should read only what a player could see where it can.
 - **Deterministic.** Values are fixed-point (or settled before the simulation reads them), saved with the game,
-  and written to the session recording (`ai` / `defines` notes), so a recording shows the values it ran with.
+  and written to the session recording (`ai` / `defines` and `ai` / `profile` notes), so a recording shows the values
+  it ran with.
 - **Cheap.** Hot paths read plain fields. Lookups and layering happen when values change, never per read.
-- **ENGINE vs GAME.** Generic mechanisms (binding a data file to fields; later layered profiles per country) go
+- **ENGINE vs GAME.** Generic mechanisms (binding a data file to fields; layered profiles per country) go
   in the engine. Which knobs exist and the HOI4 presets stay in the game.
 
 ## The three tiers
@@ -46,7 +47,7 @@ gathers them and builds settings on top.
    - `Hoi4.AI.Hoi4AIDefines` (`Assets/Game/Scripts/AI/`) holds 143 values in 16 sections (Country, Defence,
      Offensives, Peace, Tactical, Army, Deployment, Production, Construction, Research, Politics, Decisions,
      Focus, Diplomacy, Navy, Designs). Its field initialisers are the built-in values (the fallback).
-   - Each AI file keeps its old names as properties (`static FP AttackRatio => Hoi4AIDefines.Current.Country.AttackRatio`),
+   - Each AI file keeps its old names as properties (now `static FP AttackRatio => Hoi4AIDefines.Acting.Country.AttackRatio`),
      so the code that uses them didn't change.
    - Master copy `Tools/hoi4_ai.json5` (keys are the C# field names), copied by the converter's `data` stage to
      `Hoi4Data/common/hoi4_ai.json5`.
@@ -64,11 +65,28 @@ gathers them and builds settings on top.
      `MajorRatio`), `CutScale`, and two tables that could move later: `Hoi4ArmyAI.Rules` / `Special` (role
      rules) and `Hoi4ProductionAI.NavalRoles` (naval role weights and minimum dockyards). The AI's
      content weights (`ai_will_do`, `ai_strategy`) are HOI4 data already.
-2. [ ] **Profiles.** Layering in the engine (`Core.AI`: defaults → preset → per-country override, settled into one
-   object per country when settings change), saved with the game and noted in the recording. AI code moves from
-   `Hoi4AIDefines.Current` to the country's profile where a value can differ by country. Bridge: `ai [@TAG]`
-   shows a country's profile; `ai set [@TAG] KEY VALUE` changes it (through a command, so it is saved and
-   deterministic).
+2. [x] **Profiles** (2026-12-05).
+   - Engine `Core.AI.AIProfiles<T>`: built-in values → the tuning file (base) → global layers by name → the
+     country's overrides. Overrides are JSON objects naming only what they change ({"Country": {"AttackRatio":
+     1.75}}), checked before they apply. One settled object per country, rebuilt only when a layer changes;
+     countries without overrides share the global one.
+   - Every value can differ by country. Rather than pass the country through ~390 uses, each AI system opens the
+     country's scope for its turn (`using var acting = Hoi4AIDefines.Act(country)`) and the properties read
+     `Hoi4AIDefines.Acting`; outside a scope that is the global profile. Scopes: decisions, politics, focus,
+     construction, research, production (naval too), deployment, army plans, diplomacy (strategies and
+     declarations), ship designs, the naval AI (and its `navalai` explanation), the war AI's country turn (country
+     layer, defence, offensives, peace) and the tactical layer's attacks. Cadence checks made before a turn ask
+     `Hoi4AIDefines.For(country)`; the hourly break-off reads the attacker's `For(owner)`. Global on purpose: the
+     day's review limit (`Army.MaxReviewsPerDay`), the route cache's lifetime and the decisions' timing report.
+   - The player's settings are the global layer `settings`. A change is `SetAIValueCommand` (country 0: global;
+     a value of "" clears it; no key clears all), noted as `ai` / `profile`.
+   - Saved as the section `ai_profiles` (layers and overrides; the tuning file is data). A save without it loads
+     with none (`Hoi4Saves.Register` got a `missing` callback for this).
+   - Bridge: `ai [@TAG]` (the country's values that differ from the file, and the overrides behind them);
+     `ai set global|@TAG Section.Field VALUE`; `ai clear global|@TAG [KEY]`.
+   - Checked in play: a global and a German override layered right (`ai @GER`, `ai @ITA`); saved, cleared and
+     loaded back; an older save loaded with none; unknown keys and wrong types refused with the reason; the scope
+     gave Germany's value inside and the global one after (`script eval`); four game years with no errors.
 3. [ ] **Game rules selectable.** Chosen at game start and saved; `has_game_rule` answers the chosen option, not the
    default. Bridge: `rule [NAME [OPTION]]`.
 4. [ ] **First knobs.** A skill preset and aggression, each a set of overrides on tier-3 values. Measure each

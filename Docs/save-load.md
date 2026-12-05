@@ -14,7 +14,8 @@ as if it had never stopped. HOI4's own windows: the Save Game and Load Game wind
   extension (`.hoi4`).
 - **Game:** `Hoi4Save` registers one section a system. A system's `Save` writes only its authoritative state; its
   `Load` **replaces** everything it holds (clear, then read), and its derived caches are dropped and rebuilt after
-  every section has loaded. Load happens in place, paused, at an hour boundary (not inside a tick).
+  every section has loaded. Load happens in place, paused, at an hour boundary (not inside a tick). A save older than a
+  section skips its load: `Hoi4Saves.Register`'s `missing` callback lets the system reset instead of keeping the last game's state.
 - **Ids:** country, province, unit, character and HOI4 state ids are stable across a save. Indices into lists loaded
   from data (technologies, focuses, decisions, events, ideas, equipment archetypes) are written as their **string
   ids**, so a save survives a converter run that reorders them.
@@ -68,4 +69,5 @@ files section by section (a section that differs lost or changed something on th
 - [ ] Script: variables, arrays, event targets, flags, state flags, demilitarised, dynamic modifiers, state dynamic
       modifiers (M)
 - [ ] Weather (M)
+- [x] AI profiles: the AI settings layer and countries' overrides (`ai_profiles`, Docs/ai-settings.md; a save without it loads with none) (S)
 - [ ] Rebuild after load: modifiers re-pushed, caches dropped, map and screens refreshed

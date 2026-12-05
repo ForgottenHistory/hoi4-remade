@@ -18,7 +18,7 @@ namespace Hoi4.Focus
     /// </summary>
     public static class Hoi4FocusAI
     {
-        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Current.Focus.CycleDays;
+        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Acting.Focus.CycleDays;
 
         public static void SimulateDay(int day)
         {
@@ -30,8 +30,9 @@ namespace Hoi4.Focus
             List<(int focus, double weight)> open = null;
             foreach (ushort country in focus.Countries)
             {
-                if (country == human || country % CycleDays != day % CycleDays || focus.Current(country) >= 0) continue;
+                if (country == human || country % Hoi4.AI.Hoi4AIDefines.For(country).Focus.CycleDays != day % Hoi4.AI.Hoi4AIDefines.For(country).Focus.CycleDays || focus.Current(country) >= 0) continue;
                 if (!Hoi4Script.Exists(country)) continue;      // a country with no land takes no focus
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(country); // the AI values of this country's turn
                 var tree = focus.Tree(country);
                 if (tree == null) continue;
                 open ??= new List<(int, double)>();

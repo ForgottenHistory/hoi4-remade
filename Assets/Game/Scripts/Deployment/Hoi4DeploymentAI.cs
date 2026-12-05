@@ -21,8 +21,8 @@ namespace Hoi4.Deployment
     /// </summary>
     public static class Hoi4DeploymentAI
     {
-        static FP Bank => Hoi4.AI.Hoi4AIDefines.Current.Deployment.Bank;
-        static int MaxNewPerWeek => Hoi4.AI.Hoi4AIDefines.Current.Deployment.MaxNewPerWeek;
+        static FP Bank => Hoi4.AI.Hoi4AIDefines.Acting.Deployment.Bank;
+        static int MaxNewPerWeek => Hoi4.AI.Hoi4AIDefines.Acting.Deployment.MaxNewPerWeek;
 
         /// <summary>Daily, on the host only (Hoi4Simulation). `day` counts game days.</summary>
         public static void SimulateDay(int day)
@@ -41,6 +41,7 @@ namespace Hoi4.Deployment
             foreach (ushort country in Countries(gameState, divisions))
             {
                 if (country == player || (country + 5) % 7 != day % 7) continue;
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(country); // the AI values of this country's turn
                 if (byCountry == null) byCountry = Hoi4Equipment.DivisionsByCountry(gameState, divisions);
                 byCountry.TryGetValue(country, out var field);
                 string tag = deployment.Tag(country);

@@ -19,9 +19,9 @@ namespace Hoi4.Production
     /// </summary>
     public static partial class Hoi4ProductionAI
     {
-        static FP Reserve => Hoi4.AI.Hoi4AIDefines.Current.Production.Reserve;
-        static FP StockCap => Hoi4.AI.Hoi4AIDefines.Current.Production.StockCap; // with a plan: no reserve once the stockpile holds this share of the army's use
-        static int MovesPerWeek => Hoi4.AI.Hoi4AIDefines.Current.Production.MovesPerWeek;                          // with a plan: factories moved a week towards its split
+        static FP Reserve => Hoi4.AI.Hoi4AIDefines.Acting.Production.Reserve;
+        static FP StockCap => Hoi4.AI.Hoi4AIDefines.Acting.Production.StockCap; // with a plan: no reserve once the stockpile holds this share of the army's use
+        static int MovesPerWeek => Hoi4.AI.Hoi4AIDefines.Acting.Production.MovesPerWeek;                          // with a plan: factories moved a week towards its split
 
         /// <summary>Daily, on the host only (Hoi4Simulation).</summary>
         public static void SimulateDay(int day)
@@ -38,9 +38,10 @@ namespace Hoi4.Production
             int infantry = System.Array.IndexOf(Hoi4Divisions.Archetypes, "infantry_equipment");
             var ids = new List<ushort>();
             foreach (ushort c in production.Countries) if (c != player && c % 7 == day % 7) ids.Add(c);
-            foreach (ushort country in ids) NavalDay(gameState, production, country); // dockyards (Hoi4ProductionAI.Naval.cs)
+            foreach (ushort country in ids) using (Hoi4.AI.Hoi4AIDefines.Act(country)) NavalDay(gameState, production, country); // dockyards (Hoi4ProductionAI.Naval.cs)
             foreach (ushort country in ids)
             {
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(country); // the AI values of this country's turn
                 // research unlocked newer equipment: lines switch to it (HOI4's AI upgrades its lines)
                 foreach (var l in production.Lines(country).ToList())
                     if (production.CanSwitch(country, l.Id, l.Archetype))

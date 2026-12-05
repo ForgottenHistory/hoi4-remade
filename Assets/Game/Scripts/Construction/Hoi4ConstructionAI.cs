@@ -13,7 +13,7 @@ namespace Hoi4.Construction
     /// </summary>
     public static class Hoi4ConstructionAI
     {
-        static int MilitaryFromYear => Hoi4.AI.Hoi4AIDefines.Current.Construction.MilitaryFromYear;
+        static int MilitaryFromYear => Hoi4.AI.Hoi4AIDefines.Acting.Construction.MilitaryFromYear;
 
         /// <summary>Daily, on the host only (Hoi4Simulation). `day` counts game days.</summary>
         public static void SimulateDay(int day)
@@ -30,6 +30,7 @@ namespace Hoi4.Construction
             {
                 ushort country = econ;
                 if (country == player || (country + 3) % 7 != day % 7) continue;
+                using var acting = Hoi4.AI.Hoi4AIDefines.Act(country); // the AI values of this country's turn
                 int available = construction.Available(country);
                 if (available <= 0) continue;
                 int wanted = (available + Hoi4Construction.MaxFactoriesPerItem - 1) / Hoi4Construction.MaxFactoriesPerItem + 1;
