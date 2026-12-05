@@ -504,6 +504,7 @@ def convert(hoi4: Path, out: Path, only=None):
         # 1936 land armies (after the template copy: our unit types replace the template infantry)
         oob_countries, main_types, land_subs = convert_oob(hoi4, out, {o for o, _ in province_owner.values()}, ruling_party)
     if "units" in stages:
+        write_navy(hoi4, out, {o for o, _ in province_owner.values()}, loc)
         convert_counter_gfx(hoi4, out, {tag: c["ideology"] for tag, c in oob_countries.items()}, main_types)
         t = stage_done("units", t)
     if "scripts" in stages:
@@ -1192,7 +1193,7 @@ def collect_oob_names(items, out, dlc_here=False, dlc_outside=False):
                 collect_oob_names(v, out, dlc_outside or dlc, dlc_outside)
 
 
-def active_oob_names(items, out, chain=None):
+def active_oob_names(items, out, chain=None, keys=("oob", "set_oob")):
     """The set_oob / oob a country history file runs at the start with the DLC we count as owned (hoi4_dlc), in
     order: top level and if / else_if / else blocks (not date blocks). An if whose limit can't hold with our DLC
     (has_dlc of a missing one, NOT = { has_dlc = <owned> }) is skipped and its alternative runs: the next else_if /
@@ -1205,14 +1206,14 @@ def active_oob_names(items, out, chain=None):
         ok = unconditional or hoi4_dlc.evaluate(get(block, "limit") or []) is not False
         body = [e for e in block if not (isinstance(e[0], str) and e[0].lower() == "limit")]
         if ok:
-            active_oob_names([e for e in body if e[0].lower() not in ("else", "else_if")], out)
+            active_oob_names([e for e in body if e[0].lower() not in ("else", "else_if")], out, keys=keys)
         else:  # its alternatives nested inside it
-            active_oob_names([e for e in body if e[0].lower() in ("else", "else_if")], out, chain=False)
+            active_oob_names([e for e in body if e[0].lower() in ("else", "else_if")], out, chain=False, keys=keys)
         return ok
 
     for k, _, v in items:
         key = k.lower() if isinstance(k, str) else ""
-        if key in ("oob", "set_oob") and isinstance(v, str):
+        if key in keys and isinstance(v, str):
             out.append(v)
             chain = None
         elif key == "if" and isinstance(v, list):
@@ -1800,6 +1801,80 @@ def write_tank_designs(hoi4: Path, out: Path, tanks, designs, equipment, loc):
         encoding="utf-8")
     print(f"Tank designs: {len(types)} chassis types, {len(doc['modules'])} modules, {len(doc['ai'])} AI design groups, "
           f"{len(designs.all)} country designs ({sum(1 for d in designs.all.values() if d['name'] == d['type'])} default)")
+
+
+def write_navy(hoi4: Path, out: Path, existing_tags, loc):
+    """The navy (Man the Guns), from Tools/hoi4_ships.py (rules and their uncertainties in its docstring; prototype
+    Tools/prototypes/navy/ship_designs.py):
+    - common/hoi4_ship_designs.json5: the hulls (archetype, year, base stats, resources, naval dominance, slots,
+      default modules), the modules (category, add / multiply / average stats, add_equipment_type), the ship
+      sub-units (hull archetype, types, armour modules, priority, organisation, supply) and every country's
+      designs (history variants and the default designs their ships use: hull, ship type, modules, stats);
+    - common/hoi4_navy.json5: each country's 1936 fleets from the naval OOB its history runs with our DLC
+      (set_naval_oob): fleet (name, home naval base), task forces (name, location), ships (name, ship type: the
+      OOB's definition, design, experience factor, pride of the fleet).
+    Returns the number of ships."""
+    import hoi4_ships as hs
+    data = hs.ShipData(hoi4)
+    designs = hs.Designs(data)
+    names = hs.load_name_groups(hoi4)
+    roots = {}
+    for f in sorted((hoi4 / "history" / "countries").glob("*.txt")):
+        roots[f.name[:3]] = parse_pdx(read_text(f))
+        designs.history(f.name[:3], roots[f.name[:3]])
+    navy = {}
+    for tag, root in roots.items():
+        if tag not in existing_tags:
+            continue
+        oob = hs.naval_oob_name(root)
+        path = hoi4 / "history" / "units" / f"{oob}.txt" if oob else None
+        if path is None or not path.exists():
+            continue
+        fl = hs.fleets(data, designs, names, tag, parse_pdx(read_text(path)))
+        for f in fl:
+            for tf in f["task_forces"]:
+                for sh in tf["ships"]:
+                    sh["type"] = sh.pop("definition") or designs.all[sh["design"]]["ship_type"]
+                    del sh["hull"]
+                    if not sh["experience"]:
+                        del sh["experience"]
+                    if not sh["pride"]:
+                        del sh["pride"]
+        if any(tf["ships"] for f in fl for tf in f["task_forces"]):
+            navy[tag] = {"oob": oob, "fleets": fl}
+    hulls = {}
+    for t in sorted(data.eq):
+        if t in data.archetypes:
+            continue
+        hulls[t] = {"archetype": data.archetype(t), "year": data.year(t), "name": loc.get(t) or t,
+                    "stats": {k: round(v, 4) for k, v in sorted(data.base_stats(t).items())},
+                    "resources": data.resources(t), "dominance": data.dominance(t), "types": data.hull_type(t),
+                    "slots": [[slot, req, cats] for slot, (req, cats) in data.slots(t).items()],
+                    "default": data.default_modules(t), "parent": get(data.eq[t], "parent")}
+    modules = {}
+    for m, body in sorted(data.modules.items()):
+        modules[m] = {"category": get(body, "category"), "name": loc.get(m) or m,
+                      "add": hs.stats_of(get(body, "add_stats")), "mult": hs.stats_of(get(body, "multiply_stats")),
+                      "average": hs.stats_of(get(body, "add_average_stats")),
+                      "types": [v for k, _, v in body if k == "add_equipment_type"]}
+    sub_units = {n: dict(s, name=loc.get(n) or n) for n, s in sorted(data.sub_units.items())}
+    used = {sh["design"] for c in navy.values() for f in c["fleets"] for tf in f["task_forces"] for sh in tf["ships"]}
+    doc = {"hulls": hulls, "modules": modules, "ship_types": sub_units,
+           "archetype_names": {a: loc.get(a) or a for a in sorted(data.archetypes)},
+           "designs": {d: v for d, v in sorted(designs.all.items()) if v["tag"] in existing_tags or d in used},
+           "tech_hulls": {t: sorted(set(v)) for t, v in sorted(data.tech_equipment.items()) if v},
+           "tech_modules": {t: sorted(set(v)) for t, v in sorted(data.tech_modules.items()) if v}}
+    (out / "common" / "hoi4_ship_designs.json5").write_text(
+        "// Generated by hoi4_convert.py (Tools/hoi4_ships.py) from common/units (ship hulls, modules, sub-units), "
+        "common/technologies and the countries' create_equipment_variant\n" + json.dumps(doc, ensure_ascii=False, indent=0) + "\n",
+        encoding="utf-8")
+    (out / "common" / "hoi4_navy.json5").write_text(
+        "// Generated by hoi4_convert.py (Tools/hoi4_ships.py) from history/units' naval OOBs (set_naval_oob)\n"
+        + json.dumps(navy, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+    ships = sum(len(tf["ships"]) for c in navy.values() for f in c["fleets"] for tf in f["task_forces"])
+    print(f"Navy: {len(hulls)} hulls, {len(modules)} modules, {len(doc['designs'])} ship designs; "
+          f"{len(navy)} countries with {ships} ships")
+    return ships
 
 
 def chassis_design(chassis, equipment):

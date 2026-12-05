@@ -101,6 +101,8 @@ For tricky map algorithms (border tracing and smoothing, river tracing, label pl
 
 - Germany fully playable (its focus tree first, then the events and decisions it leads into): the plan, the progress table and the checkboxes are in `Docs/germany-playable.md`; `python Tools/focus_audit.py` measures the tree, `python Tools/content_audit.py` the events and decisions it uses. Update both as work lands.
 
+- The navy (ships with Man the Guns designs, fleets, missions, naval battles, convoys, supremacy and invasions, dockyards, naval AI) is being added, mechanics before UI. The plan, sources and progress are in `Docs/navy.md`. Read it before naval work and update its checkboxes as work lands.
+
 - The war AI is being rebuilt in three layers (country: theatres and armies; strategic: army front lines and offensives; tactical: per-division attacks). The plan, decisions and progress are in `Docs/ai-layers.md`. Read it before touching `Hoi4BattlePlans*`, `Hoi4EnemyAI` or `Hoi4Armies`, and update its checkboxes as work lands.
 
 ## Session recordings (how to read the game)
