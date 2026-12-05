@@ -40,8 +40,8 @@ namespace Hoi4.Diplomacy
     public static class Hoi4DiplomacyAI
     {
         const string LuaFile = "common/ai_strategies.lua";
-        const int StrategyDays = 7;
-        public const double DeclareAt = 50;
+        static int StrategyDays => Hoi4.AI.Hoi4AIDefines.Current.Diplomacy.StrategyDays;
+        public static double DeclareAt => Hoi4.AI.Hoi4AIDefines.Current.Diplomacy.DeclareAt;
 
         sealed class Strategy
         {

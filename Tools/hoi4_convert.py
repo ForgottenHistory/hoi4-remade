@@ -522,6 +522,9 @@ def convert(hoi4: Path, out: Path, only=None):
     if "data" in stages:
         write_country_stats(out, tags, country_stats, owner_manpower, ruling_party)
         write_game_rules(hoi4, out)
+        # the AI's tuning values (Docs/ai-settings.md): the master copy, hot reloaded from the output in play
+        (out / "common").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(__file__).with_name("hoi4_ai.json5"), out / "common" / "hoi4_ai.json5")
         idea_categories, spirit_categories = write_idea_categories(hoi4, out, loc)
         write_country_economy(hoi4, out, tags, focus_lua, loc, spirit_categories)
         write_stability(hoi4, out, loc)

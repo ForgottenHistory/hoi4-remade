@@ -1,4 +1,4 @@
-"""Prototype: how dangerous each front is to the homeland (Docs/ai-layers.md, "Defence weight").
+"""Prototype: how dangerous each front is to the homeland (Docs/war-ai.md, "Country layer": danger).
 
     python Tools/prototypes/ai_armies/defence.py [REC] --country GER [--date "1943-03-04"]
 

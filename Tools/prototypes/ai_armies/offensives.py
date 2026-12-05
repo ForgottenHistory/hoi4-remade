@@ -1,4 +1,4 @@
-"""Prototype: AI offensive targets and their freshness (Docs/ai-layers.md, step 4), after HOI4's AI force concentration
+"""Prototype: AI offensive targets and their freshness (Docs/war-ai.md, "Strategic layer"), after HOI4's AI force concentration
 (AIFC, the NAI.AIFC_* defines in common/defines/00_defines.lua; the LSM AI mod's values with --mod).
 
     python Tools/prototypes/ai_armies/offensives.py [REC] --country GER [--date "1937-04-20"] [--days 60] [--mod]

@@ -18,7 +18,7 @@ namespace Hoi4.Focus
     /// </summary>
     public static class Hoi4FocusAI
     {
-        const int CycleDays = 7;
+        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Current.Focus.CycleDays;
 
         public static void SimulateDay(int day)
         {

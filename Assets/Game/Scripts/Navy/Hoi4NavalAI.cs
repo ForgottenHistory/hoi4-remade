@@ -55,15 +55,27 @@ namespace Hoi4.Navy
     {
         public const string BattleFleet = "Battle Fleet", RaiderFleet = "Raider Fleet", EscortFleet = "Escort Fleet";
 
-        const int GroupMax = 12, GroupOversize = 16, ScreensPerHeavy = 4;
-        const double NearOwned = 500, NearControlled = 140, EscortNearOwned = 300, DistanceBase = 3500;   // NAI.NAVAL_MISSION_*
-        const double Enemy = 1000, EnemyPort = 200, OwnBase = 40, EnemyBase = 20, RouteFight = 0.5;      // ours
-        const int EnemyHops = 2, FrontSteps = 3, AreaSize = 3, MissionRegions = 2;
-        const double KeepArea = 0.8;
-        static readonly double Regular = 0.3;
+        static int GroupMax => Hoi4.AI.Hoi4AIDefines.Current.Navy.GroupMax;
+        static int GroupOversize => Hoi4.AI.Hoi4AIDefines.Current.Navy.GroupOversize;
+        static int ScreensPerHeavy => Hoi4.AI.Hoi4AIDefines.Current.Navy.ScreensPerHeavy;
+        static double NearOwned => Hoi4.AI.Hoi4AIDefines.Current.Navy.NearOwned;   // NAI.NAVAL_MISSION_*
+        static double NearControlled => Hoi4.AI.Hoi4AIDefines.Current.Navy.NearControlled;
+        static double EscortNearOwned => Hoi4.AI.Hoi4AIDefines.Current.Navy.EscortNearOwned;
+        static double DistanceBase => Hoi4.AI.Hoi4AIDefines.Current.Navy.DistanceBase;
+        static double Enemy => Hoi4.AI.Hoi4AIDefines.Current.Navy.Enemy;      // ours
+        static double EnemyPort => Hoi4.AI.Hoi4AIDefines.Current.Navy.EnemyPort;
+        static double OwnBase => Hoi4.AI.Hoi4AIDefines.Current.Navy.OwnBase;
+        static double EnemyBase => Hoi4.AI.Hoi4AIDefines.Current.Navy.EnemyBase;
+        static double RouteFight => Hoi4.AI.Hoi4AIDefines.Current.Navy.RouteFight;
+        static int EnemyHops => Hoi4.AI.Hoi4AIDefines.Current.Navy.EnemyHops;
+        static int FrontSteps => Hoi4.AI.Hoi4AIDefines.Current.Navy.FrontSteps;
+        static int AreaSize => Hoi4.AI.Hoi4AIDefines.Current.Navy.AreaSize;
+        static int MissionRegions => Hoi4.AI.Hoi4AIDefines.Current.Navy.MissionRegions;
+        static double KeepArea => Hoi4.AI.Hoi4AIDefines.Current.Navy.KeepArea;
+        static double Regular => Hoi4.AI.Hoi4AIDefines.Current.Navy.Regular;
 
         const int Never = 0, Low = 1, Medium = 2, High = 3, Always = 4, RepairHigh = 3;
-        const double DontBother = 2.5; // NAI.ENEMY_NAVY_STRENGTH_DONT_BOTHER
+        static double DontBother => Hoi4.AI.Hoi4AIDefines.Current.Navy.DontBother; // NAI.ENEMY_NAVY_STRENGTH_DONT_BOTHER
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetCache() { seaRegions = null; distances.Clear(); }

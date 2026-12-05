@@ -1,4 +1,4 @@
-"""Prototype: where an outmatched country should hold (Docs/ai-layers.md, "Defensive stance").
+"""Prototype: where an outmatched country should hold (Docs/war-ai.md, "Defensive stance").
 
     python Tools/prototypes/defence/lines.py --country ETH --attacker ITA [REC] [--date "1936-01-01"]
 

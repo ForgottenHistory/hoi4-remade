@@ -19,9 +19,9 @@ namespace Hoi4.Production
     /// </summary>
     public static partial class Hoi4ProductionAI
     {
-        static readonly FP Reserve = FP.FromFraction(1, 10);
-        static readonly FP StockCap = FP.FromFraction(1, 4); // with a plan: no reserve once the stockpile holds this share of the army's use
-        const int MovesPerWeek = 2;                          // with a plan: factories moved a week towards its split
+        static FP Reserve => Hoi4.AI.Hoi4AIDefines.Current.Production.Reserve;
+        static FP StockCap => Hoi4.AI.Hoi4AIDefines.Current.Production.StockCap; // with a plan: no reserve once the stockpile holds this share of the army's use
+        static int MovesPerWeek => Hoi4.AI.Hoi4AIDefines.Current.Production.MovesPerWeek;                          // with a plan: factories moved a week towards its split
 
         /// <summary>Daily, on the host only (Hoi4Simulation).</summary>
         public static void SimulateDay(int day)

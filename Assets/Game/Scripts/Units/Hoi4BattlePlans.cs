@@ -92,7 +92,7 @@ namespace Hoi4.Units
     /// lines are traced again along the new border (RefreshPlans), so they follow the front as it moves;
     /// a plan whose country no longer borders its owner is removed.
     /// AI countries get the same front lines from their war AI (AICountry: theatres, armies and sections,
-    /// Docs/ai-layers.md), not drawn unless ShowAIPlans. Hoi4EnemyAI decides their attacks from the line; an
+    /// Docs/war-ai.md), not drawn unless ShowAIPlans. Hoi4EnemyAI decides their attacks from the line; an
     /// attacking division keeps its slot (Borrow) and the line leaves it alone until the attack is over.
     /// Simulation and presentation are separate: which provinces form a front and in what order comes from
     /// the province adjacency graph with integer maths only (FrontsAgainst), so it is the same on every

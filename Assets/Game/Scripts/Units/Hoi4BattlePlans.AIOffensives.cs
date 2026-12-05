@@ -15,7 +15,7 @@ namespace Hoi4.Units
     }
 
     /// <summary>
-    /// GAME: the strategic layer's offensives for AI countries (Docs/ai-layers.md step 4; prototype
+    /// GAME: the strategic layer's offensives for AI countries (Docs/war-ai.md "Strategic layer"; prototype
     /// Tools/prototypes/ai_armies/offensives.py), after HOI4's AI force concentration (the NAI.AIFC_* defines,
     /// vanilla values: the LSM AI mod's gave up about twice as often in the prototype and reached no more).
     /// Daily per AI country, after the country layer (RunCountry), for each attacking theatre:
@@ -45,21 +45,31 @@ namespace Hoi4.Units
         static readonly Unity.Profiling.ProfilerMarker OffensivesMarker = new Unity.Profiling.ProfilerMarker("Hoi4.ai_country.offensives");
 
         // NAI.AIFC_* (vanilla 1.17)
-        static readonly FP OffMaxCost = FP.FromInt(7);
-        static readonly FP OffKeepReach = FP.FromFraction(3, 2);         // our rule
-        static readonly FP OffAdjStrait = FP.FromInt(4), OffAdjRiver = FP.FromInt(2), OffAdjLargeRiver = FP.FromInt(3);
-        static readonly FP OffPerFortLevel = FP.FromFraction(3, 10);
-        static readonly FP OffHubFactor = FP.Half, OffNavalFactor = FP.Half, OffRailFactor = FP.FromFraction(3, 4);
-        const int OffVpThreshold = 10;
-        static readonly FP OffHubScore = FP.FromInt(20), OffNavalScore = FP.FromInt(10), OffNavalPerLevel = FP.One, OffCapitalScore = FP.FromInt(5);
-        static readonly FP OffShortPathKeep = FP.FromFraction(9, 10);    // 1 - AIFC_TARGET_SHORT_PATH_PENALTY_FACTOR
-        const int OffShortPath = 3;
-        const int OffMaxFronts = 4;
-        static readonly FP OffFreshBase = FP.FromInt(45), OffFreshPerDay = FP.One, OffFreshSupplyPerDay = FP.FromFraction(4, 5);
-        static readonly FP OffFreshOnProgress = FP.FromInt(25);
-        static readonly FP OffActivateOrg = FP.FromFraction(1, 5), OffActivateInPosition = FP.FromFraction(3, 10);
-        const int OffDeactivationDays = 5;
-        const int OffRetryDays = 60;                                      // our rule: a stale target waits this long
+        static FP OffMaxCost => Hoi4.AI.Hoi4AIDefines.Current.Offensives.MaxCost;
+        static FP OffKeepReach => Hoi4.AI.Hoi4AIDefines.Current.Offensives.KeepReach;         // our rule
+        static FP OffAdjStrait => Hoi4.AI.Hoi4AIDefines.Current.Offensives.AdjStrait;
+        static FP OffAdjRiver => Hoi4.AI.Hoi4AIDefines.Current.Offensives.AdjRiver;
+        static FP OffAdjLargeRiver => Hoi4.AI.Hoi4AIDefines.Current.Offensives.AdjLargeRiver;
+        static FP OffPerFortLevel => Hoi4.AI.Hoi4AIDefines.Current.Offensives.PerFortLevel;
+        static FP OffHubFactor => Hoi4.AI.Hoi4AIDefines.Current.Offensives.HubFactor;
+        static FP OffNavalFactor => Hoi4.AI.Hoi4AIDefines.Current.Offensives.NavalFactor;
+        static FP OffRailFactor => Hoi4.AI.Hoi4AIDefines.Current.Offensives.RailFactor;
+        static int OffVpThreshold => Hoi4.AI.Hoi4AIDefines.Current.Offensives.VpThreshold;
+        static FP OffHubScore => Hoi4.AI.Hoi4AIDefines.Current.Offensives.HubScore;
+        static FP OffNavalScore => Hoi4.AI.Hoi4AIDefines.Current.Offensives.NavalScore;
+        static FP OffNavalPerLevel => Hoi4.AI.Hoi4AIDefines.Current.Offensives.NavalPerLevel;
+        static FP OffCapitalScore => Hoi4.AI.Hoi4AIDefines.Current.Offensives.CapitalScore;
+        static FP OffShortPathKeep => Hoi4.AI.Hoi4AIDefines.Current.Offensives.ShortPathKeep;    // 1 - AIFC_TARGET_SHORT_PATH_PENALTY_FACTOR
+        static int OffShortPath => Hoi4.AI.Hoi4AIDefines.Current.Offensives.ShortPath;
+        static int OffMaxFronts => Hoi4.AI.Hoi4AIDefines.Current.Offensives.MaxFronts;
+        static FP OffFreshBase => Hoi4.AI.Hoi4AIDefines.Current.Offensives.FreshBase;
+        static FP OffFreshPerDay => Hoi4.AI.Hoi4AIDefines.Current.Offensives.FreshPerDay;
+        static FP OffFreshSupplyPerDay => Hoi4.AI.Hoi4AIDefines.Current.Offensives.FreshSupplyPerDay;
+        static FP OffFreshOnProgress => Hoi4.AI.Hoi4AIDefines.Current.Offensives.FreshOnProgress;
+        static FP OffActivateOrg => Hoi4.AI.Hoi4AIDefines.Current.Offensives.ActivateOrg;
+        static FP OffActivateInPosition => Hoi4.AI.Hoi4AIDefines.Current.Offensives.ActivateInPosition;
+        static int OffDeactivationDays => Hoi4.AI.Hoi4AIDefines.Current.Offensives.DeactivationDays;
+        static int OffRetryDays => Hoi4.AI.Hoi4AIDefines.Current.Offensives.RetryDays;                                      // our rule: a stale target waits this long
 
         sealed class AIOffensive
         {

@@ -21,8 +21,8 @@ namespace Hoi4.Deployment
     /// </summary>
     public static class Hoi4DeploymentAI
     {
-        static readonly FP Bank = FP.FromFraction(1, 10);
-        const int MaxNewPerWeek = 10;
+        static FP Bank => Hoi4.AI.Hoi4AIDefines.Current.Deployment.Bank;
+        static int MaxNewPerWeek => Hoi4.AI.Hoi4AIDefines.Current.Deployment.MaxNewPerWeek;
 
         /// <summary>Daily, on the host only (Hoi4Simulation). `day` counts game days.</summary>
         public static void SimulateDay(int day)

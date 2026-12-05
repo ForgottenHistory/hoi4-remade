@@ -57,6 +57,7 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `gfx/interface/decisions/*.png`, `gfx/interface/decisions/icons/*.png` | The events and decisions panel's sprites and every decision icon, category icon and category picture (by GFX name) |
 | `gfx/interface/loading/*.png`, `gfx/interface/loading/pictures/*.jpg`, `gfx/interface/loading/tips.json5` | The loading screen: its frame textures, HOI4's loading pictures (JPEG: decoded fast while loading) and the `LOADING_TIP_N` quotes |
 | `common/hoi4_game_rules.json5` | Each game rule's default option (what `has_game_rule` answers) |
+| `common/hoi4_ai.json5` | The AI's tuning values (thresholds, ratios, cadences; `Hoi4AIDefines`). Master copy: `Tools/hoi4_ai.json5`; this copy is hot reloaded in play mode |
 | `common/hoi4_commanders.json5` | Per country its land commanders at the start: id, name, rank (field marshal or general), skill, attack, defense, planning, logistics, traits, advisor role (slot, ledger) |
 | `common/hoi4_leader_traits.json5` | What land commanders' skills and traits do: the experience per skill level, one level's modifiers per skill, and every land trait (kind, personality, skill bonuses, level-up weights, modifier, field marshal and corps commander blocks, own modifiers) |
 | `common/hoi4_commanders.lua` | The commanders' role `visible` triggers as Lua (`commander { tag, id, visible = function(c) }`): who is there for the country |

@@ -207,6 +207,13 @@ namespace Hoi4.Bridge
                 list.Sort(System.StringComparer.Ordinal);
                 r.Reply($"{list.Count} missing" + (list.Count == 0 ? "" : ":\n" + string.Join("\n", list.GetRange(0, System.Math.Min(n, list.Count)))));
             });
+            DebugBridge.Register("ai", "defines: the AI tuning values (common/hoi4_ai.json5) that differ from the built-in ones", r =>
+            {
+                if (r.Words.Length == 0 || r.Words[0] != "defines") { r.Reply("usage: ai defines"); return; }
+                var diff = Hoi4.AI.Hoi4AIDefines.Differences(Hoi4.AI.Hoi4AIDefines.Current);
+                r.Reply(diff.Count == 0 ? "all AI defines at their built-in values"
+                                        : $"{diff.Count} AI defines differ (value (built-in)):\n" + string.Join("\n", diff));
+            });
         }
 
         // ---- triggers ---------------------------------------------------------------------------------------------

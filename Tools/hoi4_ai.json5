@@ -1,0 +1,170 @@
+// AI tuning values (Docs/ai-settings.md, tier 3): read by Hoi4.AI.Hoi4AIDefines, which holds the same
+// values as its built-in fallback. Master copy: Tools/hoi4_ai.json5; the converter copies it to
+// Hoi4Data/common/hoi4_ai.json5, which is hot reloaded in play (edit it there, copy good values back here).
+// Only AI decisions read these, never game rules. Keys are the C# field names.
+{
+  // Country layer of the war AI (Hoi4BattlePlans.AICountry): theatres, budgets, armies.
+  Country: {
+    PlanDays: 7,  // the country layer plans weekly (and early when the picture changes)
+    CommitDays: 60,  // the main effort is kept this long
+    FacingHops: 2,  // enemy divisions this close face a front
+    ArmySize: 24,  // HOI4's army limit
+    FollowHops: 8,  // between plans, a front province goes to the army of a section this close
+    CarryHops: 4,  // a section carries over to front provinces this close to it
+    MergeHops: 4,  // stretches of front this close (land hops) are one theatre ...
+    MinTheatre: 4,  // ... and one shorter than this provinces joins one up to ...
+    SliverHops: 8,  // ... this far
+    MaxTransferHops: 20,  // a division joins an army only this close to its section
+    TransferKm: 1500,  // a whole army takes over another theatre only this close
+    ObjectiveBase: 8,  // a route to a victory point starts at 8 / (1 + VP / 5)
+    ScoreScale: 10,
+    HomeScale: 10,  // danger 0.5 at a route home costing this
+    HoldMin: 0.5,  // a front's need: the enemy facing it times HoldMin (far from home) ...
+    HoldMax: 1.5,  // ... up to HoldMax (at our core victory points)
+    AttackRatio: 1.5,  // the main effort wants this many per enemy division
+    OverwhelmRatio: 2,  // any other theatre attacks at this many per enemy division facing it
+    ScoreToSwitch: 1.5,  // a new main effort needs this times the old one's score
+    ProgressBase: 0.25,
+    FastKmh: 8,  // divisions this fast are the breakthrough role
+    MomentumDays: 60,
+    MomentumBase: 2,
+    PressureDays: 14,
+    PressureWeight: 1,
+    DivisionsPerSupplyPoint: 1,  // HOI4 AI_FRONT_DIVISIONS_PER_SUPPLY_POINT
+    MinPerProvinceForSupply: 1,  // HOI4 AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS
+    RestBelow: 0.6,  // a reserve division getting less than this of its need moves ...
+    RestHops: 30,  // ... to a fed province this close
+    ShipTries: 3,  // divisions with no way to a port before the port is given up for the day
+    RestPerDay: 24,  // at most this many rest orders a country a day
+  },
+  // Defensive stance (Hoi4BattlePlans.AIDefence): when to defend and how the line is cut.
+  Defence: {
+    DefendEnter: 0.6,  // our power / the enemy's below this: defend
+    DefendLeave: 0.85,  // ... above this: back to the border
+    EnemyHops: 10,  // enemy divisions this many land hops from our land count
+    LineDays: 28,  // a line is chosen again at most this old ...
+    LineBrokenShare: 0.25,  // ... or when an enemy holds this share of its front
+    Hold: 2,  // the cut's price of holding a plains province from one side
+    EdgeShare: 0.6,  // each direction a province is attacked from: this share of it
+    Reserve: 1.5,  // a province uses up to this many times what its battle takes
+    Rotation: 0.3,  // divisions behind per division fighting
+    DugIn: 1.1,  // a held line is dug in
+    Buffer: 0.15,  // victory points kept beyond the surrender limit
+    MinAttack: 0.1,
+    FactoryWorth: 0.5,  // all factories: this share of all victory points
+    LandWorth: 0.2,  // all land: this share of all victory points
+    CriticalShare: 0.1,
+    VpSlack: 0.03,  // no line holds: within this of the most victory points kept, the cheapest
+    ThreatFloor: 0.5,  // a province counts at least this share of an even spread of the enemy
+    MaxStack: 6,  // divisions a line province asks for at most
+    Prices: 16,  // prices tried, from 1 to PriceMax, geometric
+    PriceMax: 2000,
+    Depths: 8,
+    CutHops: 15,  // the cut looks at our land this close to the enemy
+  },
+  // AI offensives (Hoi4BattlePlans.AIOffensives), after HOI4's NAI.AIFC_*.
+  Offensives: {
+    MaxCost: 7,
+    KeepReach: 1.5,
+    AdjStrait: 4, AdjRiver: 2, AdjLargeRiver: 3,
+    PerFortLevel: 0.3,
+    HubFactor: 0.5, NavalFactor: 0.5, RailFactor: 0.75,
+    VpThreshold: 10,
+    HubScore: 20, NavalScore: 10, NavalPerLevel: 1, CapitalScore: 5,
+    ShortPathKeep: 0.9,  // 1 - AIFC_TARGET_SHORT_PATH_PENALTY_FACTOR
+    ShortPath: 3,
+    MaxFronts: 4,
+    FreshBase: 45, FreshPerDay: 1, FreshSupplyPerDay: 0.8,
+    FreshOnProgress: 25,
+    ActivateOrg: 0.2, ActivateInPosition: 0.3,
+    DeactivationDays: 5,
+    RetryDays: 60,  // a stale target waits this long
+  },
+  // Peacetime garrisons (Hoi4BattlePlans.AIPeace).
+  Peace: {
+    BorderMax: 3,  // divisions per border province at most
+    CapitalWeight: 10,  // the capital's garrison weight, on top of its victory points
+    PortWeight: 2,  // a port's
+  },
+  // Tactical layer (Hoi4EnemyAI): which attacks to take and when to break off.
+  Tactical: {
+    MinOrganisation: 0.7,  // of max: tired divisions rest before attacking again
+    MinStrength: 0.5,  // of max: battered divisions don't attack at all
+    GoodOdds: 1,  // attack when the attackers should break the defenders first
+    BoldOdds: 0.6,  // uneven fights: taken sometimes (BoldChance), never below this
+    StrongOdds: 2,  // a holding front attacks only this sure
+    BoldChance: 16384,  // out of 65536
+    BreakOffOrganisation: 0.3,  // of max: an attacker this worn down breaks off
+    BreakOffStrength: 0.35,
+    BreakOffPercent: 25,  // or when its side holds less than this share of the battle's organisation
+    Reach: 1,
+    ReserveDepth: 3,  // an attack short of good odds gathers up to this many times the width
+    ExploitHops: 3,
+    ExploitGroup: 2,
+  },
+  // Army plans (Hoi4ArmyAI): role mix, templates, factory split.
+  Army: {
+    Mix: [0.70, 0.18, 0.08, 0.04],  // shares of defence, offence, mobile, breakthrough divisions
+    OffenceFactories: 4, TruckFactories: 5, TankFactories: 8,
+    ReviewDays: 90,
+    ImproveToSave: 1.05, ImproveStep: 1.01,
+    MaxReviewsPerDay: 3,
+  },
+  // Training orders (Hoi4DeploymentAI).
+  Deployment: {
+    Bank: 0.1,
+    MaxNewPerWeek: 10,
+  },
+  // Factories to lines (Hoi4ProductionAI).
+  Production: {
+    Reserve: 0.1,
+    StockCap: 0.25,  // with a plan: no reserve once the stockpile holds this share of the army's use
+    MovesPerWeek: 2,  // with a plan: factories moved a week towards its split
+    NewNavalLinesPerWeek: 4,
+  },
+  // Construction queue (Hoi4ConstructionAI).
+  Construction: {
+    MilitaryFromYear: 1938,
+  },
+  // Research picks (Hoi4ResearchAI), HOI4's NAI.RESEARCH_*.
+  Research: {
+    PickCycleDays: 28,
+    Truncation: 0.75,  // NAI RESEARCH_WEIGHT_TRUNCATION_THRESHOLD
+    AheadFactor: 4.0,  // NAI RESEARCH_AHEAD_OF_TIME_FACTOR
+    MaxAheadPenalty: 3.0,  // NAI MAX_AHEAD_RESEARCH_PENALTY
+    BaseDays: 60.0,  // NAI RESEARCH_BASE_DAYS
+  },
+  // Laws and advisors (Hoi4PoliticsAI).
+  Politics: {
+    CycleDays: 7, DayOffset: 3,
+    LawThreshold: 1,
+    ReservePower: 50,  // left after hiring, so a law can follow soon
+  },
+  // Decisions (Hoi4DecisionsAI).
+  Decisions: {
+    CycleDays: 7,
+  },
+  // National focus picks (Hoi4FocusAI).
+  Focus: {
+    CycleDays: 7,
+  },
+  // Strategies, justifications and war declarations (Hoi4DiplomacyAI).
+  Diplomacy: {
+    StrategyDays: 7,
+    DeclareAt: 50,
+  },
+  // Naval AI (Hoi4NavalAI): task forces, fleets, missions.
+  Navy: {
+    GroupMax: 12, GroupOversize: 16, ScreensPerHeavy: 4,
+    NearOwned: 500, NearControlled: 140, EscortNearOwned: 300, DistanceBase: 3500,  // NAI.NAVAL_MISSION_*
+    Enemy: 1000, EnemyPort: 200, OwnBase: 40, EnemyBase: 20, RouteFight: 0.5,
+    EnemyHops: 2, FrontSteps: 3, AreaSize: 3, MissionRegions: 2,
+    KeepArea: 0.8,
+    Regular: 0.3,  // task forces below this mean experience train
+    DontBother: 2.5,  // NAI.ENEMY_NAVY_STRENGTH_DONT_BOTHER
+  },
+  // Ship designs (Hoi4ShipDesigns.AI).
+  Designs: {
+    CycleDays: 30, FirstDays: 7,
+  },
+}

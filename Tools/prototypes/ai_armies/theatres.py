@@ -1,4 +1,4 @@
-"""Prototype for the war AI's country layer (Docs/ai-layers.md): theatres, budgets, armies and their sections.
+"""Prototype for the war AI's country layer (Docs/war-ai.md): theatres, budgets, armies and their sections.
 
     python Tools/prototypes/ai_armies/theatres.py [REC] --country ITA [--date "1938-02-10"] [--days 7]
 

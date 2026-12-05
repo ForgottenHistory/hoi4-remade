@@ -15,7 +15,7 @@ namespace Hoi4.Decisions
     /// </summary>
     public static class Hoi4DecisionsAI
     {
-        const int CycleDays = 7;
+        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Current.Decisions.CycleDays;
         static readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         static readonly Dictionary<int, long> spent = new Dictionary<int, long>();   // category -> ticks this week
         static int reportedWeek = -1;

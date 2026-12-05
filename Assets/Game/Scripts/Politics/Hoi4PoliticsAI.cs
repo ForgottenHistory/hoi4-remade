@@ -24,9 +24,10 @@ namespace Hoi4.Politics
     /// </summary>
     public static class Hoi4PoliticsAI
     {
-        const int CycleDays = 7, DayOffset = 3;
-        const double LawThreshold = 1;
-        const double ReservePower = 50;   // ours: left after hiring, so a law can follow soon
+        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Current.Politics.CycleDays;
+        static int DayOffset => Hoi4.AI.Hoi4AIDefines.Current.Politics.DayOffset;
+        static double LawThreshold => Hoi4.AI.Hoi4AIDefines.Current.Politics.LawThreshold;
+        static double ReservePower => Hoi4.AI.Hoi4AIDefines.Current.Politics.ReservePower;   // ours: left after hiring, so a law can follow soon
 
         public static void SimulateHour(int day, int hour, ushort human)
         {

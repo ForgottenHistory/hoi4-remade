@@ -33,7 +33,7 @@ namespace Hoi4.Units
     /// GAME: armies, HOI4's grouping of divisions. There is no size limit; past 24 divisions a general's bonuses
     /// fall off (Hoi4CommanderEffects). A division belongs to at most one army.
     /// The player's armies are created from the selection and can take more divisions later; an AI country's
-    /// are made by its war AI (Hoi4BattlePlans.AICountry, Docs/ai-layers.md) and may be empty while it fills
+    /// are made by its war AI (Hoi4BattlePlans.AICountry, Docs/war-ai.md) and may be empty while it fills
     /// them. A player army that loses its last division disappears. The bottom-of-screen cards are
     /// Hoi4ArmyPanel (the player's armies only). Changed fires for the player's armies only: AI armies change
     /// daily and the UI shouldn't rebuild for them.

@@ -595,7 +595,7 @@ def main():
         print(f"{tag:8} {total / 24:8.0f} {s['holding']:8.0%} {s['marching']:9.0%} {s['attacking']:10.0%} "
               f"{s['retreating']:8.0%} {other:6.0%} {mpd:14.2f} {org:4.0f}%")
 
-    # --- war AI country layer: theatres, main efforts, armies (Hoi4BattlePlans.AICountry, Docs/ai-layers.md) ---
+    # --- war AI country layer: theatres, main efforts, armies (Hoi4BattlePlans.AICountry, Docs/war-ai.md) ---
     print("\n## War AI (main efforts; theatres and armies at each country's last plan, have/budget; plans and why)")
     aic = [r for r in notes if r["system"] == "ai_country" and (not only or r["country"] == only)]
     mains = [r for r in aic if r["kind"] == "main_effort"]
@@ -622,7 +622,7 @@ def main():
         plans = ", ".join(f"{k} {n}" for k, n in why.get(c, Counter()).most_common(4))
         print(f"{c:6} plans {sum(why.get(c, Counter()).values())} ({plans}); joined {joined[c]}, to reserve {reserved[c]}, armies disbanded {disbanded[c]}; last {r['date']}: {r['text'][:600]}")
 
-    # --- war AI defensive stance (Hoi4BattlePlans.AIDefence, Docs/ai-layers.md "Defensive stance") ----
+    # --- war AI defensive stance (Hoi4BattlePlans.AIDefence, Docs/war-ai.md "Defensive stance") ----
     print("\n## War AI defence (stance changes; lines chosen per country, the first and last)")
     aid = [r for r in notes if r["system"] == "ai_defence" and (not only or r["country"] == only)]
     if not aid:
@@ -638,7 +638,7 @@ def main():
         if len(ls) > 1:
             print(f"{'':6} last {ls[-1]['date']}: {ls[-1]['text'][:500]}")
 
-    # --- war AI offensives (Hoi4BattlePlans.AIOffensives, Docs/ai-layers.md step 4) ---------------
+    # --- war AI offensives (Hoi4BattlePlans.AIOffensives, Docs/war-ai.md) ---------------
     print("\n## War AI offensives (picked; reached with median days; stale; out of reach; ended by others; picked waiting)")
     aio = [r for r in notes if r["system"] == "ai_offensive" and (not only or r["country"] == only)]
     if not aio:

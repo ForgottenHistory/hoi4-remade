@@ -61,6 +61,22 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 - - The reference recorder reads land combats only: a naval battle recorder there would let all of the above be
   checked against the real game.
 
+## War AI
+
+- **Defensive stance, not yet:** a reserve behind the line (hoi4-custom-ai's fastest fifth, counterattacking a
+  breach at 1.5x or blocking around it); dig-in kept explicitly (fallback lines don't move with the border, and
+  holders keep their slot); no stack in a province with one way out; pulling back early from a closing pocket.
+- **Measure the defence with several runs per version.** One run each (Ethiopia against Italy, 2026-12-01) is only a
+  first read: old AI runs ranged 1936-03-05 to 06-11. A bridge command to restart from the start would help.
+
+## Province graph
+
+- **`AdjacencySystem.GetCompactGraph`'s offsets stop at the largest province id that has a neighbour**, while
+  game arrays (`Hoi4Occupation.Snapshot`'s controller) go to the largest province id. A province past the graph
+  indexed `off[p + 1]` out of range in `Hoi4ReturnHome` (guarded 2026-12-05). The same unguarded loop is in
+  `Hoi4Encirclement`, `Hoi4NavalAI` (twice) and `Hoi4Weather`; they start from capitals, ports, sea tiles and
+  fronts, so they likely never meet one. The real fix: size the engine's offsets to every province id.
+
 ## Trigger trees (Hoi4Trigger)
 
 - An unset event target (`event_target:WTT_current_china_leader` before China's struggle starts) is a scope C#

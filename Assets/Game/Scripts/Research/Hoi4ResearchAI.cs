@@ -29,11 +29,11 @@ namespace Hoi4.Research
     /// </summary>
     public static class Hoi4ResearchAI
     {
-        const int PickCycleDays = 28;        // under BASE_RESEARCH_POINTS_SAVED (30): a slot never waits past what it saves
-        const double Truncation = 0.75;      // NAI RESEARCH_WEIGHT_TRUNCATION_THRESHOLD
-        const double AheadFactor = 4.0;      // NAI RESEARCH_AHEAD_OF_TIME_FACTOR
-        const double MaxAheadPenalty = 3.0;  // NAI MAX_AHEAD_RESEARCH_PENALTY
-        const double BaseDays = 60.0;        // NAI RESEARCH_BASE_DAYS
+        static int PickCycleDays => Hoi4.AI.Hoi4AIDefines.Current.Research.PickCycleDays;        // under BASE_RESEARCH_POINTS_SAVED (30): a slot never waits past what it saves
+        static double Truncation => Hoi4.AI.Hoi4AIDefines.Current.Research.Truncation;      // NAI RESEARCH_WEIGHT_TRUNCATION_THRESHOLD
+        static double AheadFactor => Hoi4.AI.Hoi4AIDefines.Current.Research.AheadFactor;      // NAI RESEARCH_AHEAD_OF_TIME_FACTOR
+        static double MaxAheadPenalty => Hoi4.AI.Hoi4AIDefines.Current.Research.MaxAheadPenalty;  // NAI MAX_AHEAD_RESEARCH_PENALTY
+        static double BaseDays => Hoi4.AI.Hoi4AIDefines.Current.Research.BaseDays;        // NAI RESEARCH_BASE_DAYS
         const int MinMajors = 7;             // NCountry MIN_MAJOR_COUNTRIES
         const double MajorRatio = 0.7;       // NCountry ADDITIONAL_MAJOR_COUNTRIES_IC_RATIO
 

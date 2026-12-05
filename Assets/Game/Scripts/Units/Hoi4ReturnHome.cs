@@ -33,7 +33,7 @@ namespace Hoi4.Units
         public static void SimulateDay(GameState gameState)
         {
             if (gameState?.Units == null || gameState.Adjacencies == null || gameState.Diplomacy == null) return;
-            if (off == null) gameState.Adjacencies.GetCompactGraph(out off, out nbr);
+            gameState.Adjacencies.GetCompactGraph(out off, out nbr); // cached by the engine; taken daily so a new game's graph is used
             var units = gameState.Units;
             var diplomacy = gameState.Diplomacy;
             if (rules == null || rulesState != gameState) { rules = new Hoi4MovementRules(gameState); rulesState = gameState; }
@@ -70,12 +70,15 @@ namespace Hoi4.Units
             {
                 var next = new List<ushort>();
                 foreach (ushort p in ring)
+                {
+                    if (p + 1 >= off.Length) continue; // a province past the graph (no neighbours)
                     for (int i = off[p]; i < off[p + 1]; i++)
                     {
                         ushort n = nbr[i];
                         if (Hoi4Regions.IsWater(n) || Hoi4Regions.IsImpassable(n) || !seen.Add(n)) continue;
                         next.Add(n);
                     }
+                }
                 next.Sort();
                 foreach (ushort n in next) if (n < ctrl.Length && ctrl[n] == country) return n;
                 ring = next;

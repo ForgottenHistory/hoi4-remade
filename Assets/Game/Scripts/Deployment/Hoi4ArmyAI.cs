@@ -38,11 +38,14 @@ namespace Hoi4.Deployment
         public static readonly string[] RoleNames = { "defence", "offence", "mobile", "breakthrough" };
         // shares of the army (divisions); a missing role's goes to defence. After a player's Germany of 1939: five
         // infantry armies of 24, 10-12 motorized and 4-6 tank divisions (88% infantry, 8% mobile, 4% tanks)
-        static readonly double[] Mix = { 0.70, 0.18, 0.08, 0.04 };
+        static double[] Mix => Hoi4.AI.Hoi4AIDefines.Current.Army.Mix;
         static readonly string[] NewNames = { "Infantry Division", "Assault Infantry Division", "Motorized Division", "Armored Division" };
-        const int OffenceFactories = 4, TruckFactories = 5, TankFactories = 8;
-        const int ReviewDays = 90;
-        const double ImproveToSave = 1.05, ImproveStep = 1.01;
+        static int OffenceFactories => Hoi4.AI.Hoi4AIDefines.Current.Army.OffenceFactories;
+        static int TruckFactories => Hoi4.AI.Hoi4AIDefines.Current.Army.TruckFactories;
+        static int TankFactories => Hoi4.AI.Hoi4AIDefines.Current.Army.TankFactories;
+        static int ReviewDays => Hoi4.AI.Hoi4AIDefines.Current.Army.ReviewDays;
+        static double ImproveToSave => Hoi4.AI.Hoi4AIDefines.Current.Army.ImproveToSave;
+        static double ImproveStep => Hoi4.AI.Hoi4AIDefines.Current.Army.ImproveStep;
         const int Columns = Hoi4TemplateDesign.Columns, Rows = Hoi4TemplateDesign.OpenRows, SupportRows = Hoi4TemplateDesign.SupportRows;
         const int RegimentalNeeds = Hoi4TemplateDesign.RegimentalBattalions;
 
@@ -98,7 +101,7 @@ namespace Hoi4.Deployment
         // Reviews due wait here, at most MaxReviewsPerDay a day: the first week had every country's first review
         // (34-105 ms a day of design searches, stutters). Biggest military first, so the majors still plan day one
         static readonly SortedSet<ushort> pending = new SortedSet<ushort>();
-        const int MaxReviewsPerDay = 3;
+        static int MaxReviewsPerDay => Hoi4.AI.Hoi4AIDefines.Current.Army.MaxReviewsPerDay;
 
         // Design searches by everything they depend on (start, role, what's on offer, equipment costs): countries
         // with the same templates and technology (most of them in 1936) get the same design, searched once

@@ -24,7 +24,8 @@ namespace Hoi4.Navy
     /// </summary>
     public static partial class Hoi4ShipDesigns
     {
-        const int CycleDays = 30, FirstDays = 7;
+        static int CycleDays => Hoi4.AI.Hoi4AIDefines.Current.Designs.CycleDays;
+        static int FirstDays => Hoi4.AI.Hoi4AIDefines.Current.Designs.FirstDays;
 
         sealed class AiSpec
         {

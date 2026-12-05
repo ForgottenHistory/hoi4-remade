@@ -229,7 +229,7 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       a 24-day battle the attacker lost (the AI broke it off), and the division sailed home; plans and dominance came
       back the same after a save and load. The navy's cost is unchanged (about 3 ms a game day).
 - [ ] The AI's invasions (and its use of dominance: patrols to win a region, strike forces where it contests one):
-      with the naval AI (phase 9) and the war AI's offensive layer (`Docs/ai-layers.md`).
+      with the naval AI (phase 9) and the war AI's offensive layer (`Docs/war-ai.md`).
       Not yet: planes, radars, mines, naval headquarters, shore bombardment, floating harbours, the planning bonus
       for invasions, the escorts' positioning from dominance, `naval_invasion_penalty` and the invasion defence
       modifiers.

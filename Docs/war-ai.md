@@ -1,0 +1,139 @@
+# War AI
+
+How the AI fights its land wars: three layers, each writing only its own outputs and reading the layers below as
+reports, never ordering units of another layer's. The AI uses the player's kind of front lines and the same
+commands. This doc describes how it works now. The rebuild that led here (2026-11-23 to 12-05, recordings and fixes
+step by step) is in the git history of `Docs/ai-layers.md`. Every value named here is an AI define
+(`Hoi4AIDefines`, `common/hoi4_ai.json5`, Docs/ai-settings.md); the numbers given are the defaults.
+
+| Layer | Owns | Code | When |
+|---|---|---|---|
+| Country | theatres, postures, budgets, armies and their membership | `Hoi4BattlePlans.AICountry.cs`, `AIDefence.cs` | plans weekly or early on a change, follows daily |
+| Strategic | each army's front lines, offensives | `Hoi4BattlePlans.AICountry.cs` (lines), `AIOffensives.cs` | daily per country at its hour |
+| Tactical | attack, break-off, breakout and exploit orders | `Hoi4EnemyAI.cs` | hourly, each country at its hour of the day |
+
+Peacetime garrisons are `Hoi4BattlePlans.AIPeace.cs`; armies are `Hoi4Armies` (an owner each; the player's UI
+lists only the player's).
+
+## Country layer
+
+- **When:** `RunCountry` decides. `PlanCountry` runs weekly (`PlanDays`) or early: first plan, other enemies, front
+  ±25%, an army gone, or over a tenth of the front beyond every section's `CarryHops` reach. On other days
+  `FollowCountry` carries the sections onto today's front (a front province goes to a section within `FollowHops`)
+  and updates lines, membership and posture with the plan's theatres and budgets. Route costs are cached for a
+  plan's lifetime. Each plan's note says why it planned.
+- **Landmasses:** pieces of our land walkable from each other, split only on enemy-controlled land. Budgets are per
+  landmass (its own divisions, its own main effort).
+- **Theatres:** our front provinces against every enemy we border, joined through land adjacency across enemies.
+  Stretches within `MergeHops` are one theatre; one shorter than `MinTheatre` joins one within `SliverHops`.
+- **Need:** max(front provinces, facing x (`HoldMin` + danger)). Facing is the enemy divisions within `FacingHops`,
+  counted in our divisions' worth (attack, defence, breakthrough, times strength and organisation left). Danger =
+  `HomeScale` / (`HomeScale` + the enemy's cheapest route from that front to our core victory points), so a front
+  needs 0.5x the enemy far from home up to 1.5x at the core. The main effort needs `AttackRatio` x facing.
+- **Score:** (`ProgressBase` + the enemy's surrender progress) x `ScoreScale` / (1 + route cost on to the enemy's
+  victory points), times 1 + danger, times momentum. No route: the theatre only holds.
+- **Posture:** the best score is the main effort; it attacks while its armies have `AttackRatio` (1.5) times what
+  faces it. It is kept `CommitDays` (60) and a switch needs `ScoreToSwitch` (1.5) times its score. Any other theatre
+  attacks once it has `OverwhelmRatio` (2) times what faces it, else holds.
+- **Feedback:** momentum, (`MomentumBase` + offensives reached) / (`MomentumBase` + given up) in the last
+  `MomentumDays`, between 1/2 and 2, scales the score (a stalling main effort gives way). Pressure, the front
+  provinces lost in the last `PressureDays` that the enemy still holds, as a share of the front, raises the need.
+- **Budget:** needs first, capped by what the front's supply feeds (`DivisionsPerSupplyPoint`); the surplus to the
+  main effort, then the next scores; the rest is reserve. When short, each theatre gets the same share of its need.
+- **Armies:** ⌈budget / `ArmySize` (24)⌉ per theatre, each holding a contiguous section of its front. Sections are
+  carried to the new front by nearness (`CarryHops`), so army ids hold; a theatre needing fewer armies merges the
+  smallest away, needing more splits the longest. Each army keeps one connected stretch. Armies left without a
+  theatre go to a pool, and a theatre short of armies takes the nearest pooled one within `TransferKm`.
+- **Membership:** a division keeps its army while there's room. A theatre over budget releases (furthest first);
+  an army more than a quarter (at least 2) over its share hands divisions to one of the same theatre as far under.
+  Armies fill from reserve within `MaxTransferHops`. The main effort's armies take reserves first, and the fast
+  ones (`FastKmh` and up: motorised, mechanised, armour). Pockets (a theatre off the capital's landmass) keep the
+  divisions already inside; nobody is sent in.
+- **Reserves:** starving reserve divisions walk to fed provinces (`RestReserves`, below `RestBelow` of their
+  need). A landmass short of divisions gets idle reserves from landmasses with more by naval transfer
+  (`ShipReserves`); divisions being shipped are out of the armies' reach until they land. Marches of 8 provinces or
+  more go by rail (`Hoi4Redeployment`, HOI4's FRONT_MIN_PATH_TO_REDEPLOY), never with a sea leg.
+- **Notes:** `ai_country` (`theatres`, `main_effort`, `armies`, `transfer`, `reserve`, `ship`).
+
+### Defensive stance
+
+A country badly outmatched on a landmass stops holding the border and holds a chosen line
+(`Hoi4BattlePlans.AIDefence.cs`, prototype `Tools/prototypes/defence/lines.py`, after hoi4-custom-ai).
+
+- **Stance:** our power (strength share x (soft attack + defence)) against the enemy's within `EnemyHops` (10). Our
+  side counts allies fighting the same enemy there and our divisions on landmasses without a front. Defend below
+  `DefendEnter` (0.6); back to the border above `DefendLeave` (0.85). Notes `ai_defence` / `defend`, `stand_up`.
+- **The line:** a minimum cut (engine `Core.Graph.MinCut`) over our land within `CutHops` of the enemy. Crossing a
+  province costs the divisions needed to hold it (from the divisions' real stats, terrain, rivers, dug in); giving it
+  up costs its victory points, factories and a little land. Swept over `Prices` x `Depths`. The pick: the most
+  victory points among lines with a division per front province, the cheapest within `VpSlack`; a capital or a
+  city whose loss breaks the surrender buffer is critical. Chosen again after `LineDays` or when `LineBrokenShare`
+  of its front is lost. Note `ai_defence` / `line` (each front province's want, `!` critical).
+- **Holding:** one defence theatre of the line's front takes every division there, no main effort, never
+  attacking; its armies hold their stretch as fallback lines (`Hoi4BattlePlan.Want`). The tactical layer takes only
+  targets inside the kept land (a breakthrough), at good odds or empty.
+
+## Strategic layer
+
+- **Front lines:** one plan per army and enemy its section faces, the player's kind of plan (Section: the section's
+  front against that enemy; Outside: the enemy's other front, so the hourly refresh follows the border without
+  creeping into a neighbour's stretch). AI plans aren't drawn and don't fire `Changed` unless shown.
+- **Offensives** (`AIOffensives.cs`, prototype `Tools/prototypes/ai_armies/offensives.py`, after HOI4's NAI.AIFC_*):
+  daily after the country layer, each attacking theatre searches cheapest paths into enemy land (adjacency x
+  terrain x forts x hub x naval base x rail) up to `MaxCost`. Targets are enemy-held supply hubs (`HubScore`), naval
+  bases (`NavalScore` + level), victory points of `VpThreshold` or more and capitals (+`CapitalScore`); at most
+  `MaxFronts` a country. An offensive belongs to its target and is run by the theatre that reaches it cheapest.
+  Freshness starts at `FreshBase`, drains `FreshPerDay` + `FreshSupplyPerDay` x supply a day while its theatre
+  attacks, gains `FreshOnProgress` a province of progress; at 0 the target waits `RetryDays`. Active while the
+  theatre's divisions average `ActivateOrg` organisation and `ActivateInPosition` stand in their sections; off after
+  `DeactivationDays` failing days. These are light per-country states, not `Hoi4Offensive` objects. Notes
+  `ai_offensive` (pick, progress, activate, deactivate, stale, reached, ended, out_of_reach).
+
+## Tactical layer
+
+`Hoi4EnemyAI`, each country at its own hour (`Core.AI.AICadence`):
+
+- **Attackers come only from the line** (`Reach` 1: divisions next to the target), and leave it rested
+  (`MinOrganisation`) and not battered (`MinStrength`). No more go at a province than its combat width holds; a
+  group short of good odds gathers up to `ReserveDepth` times the width.
+- **Targets:** an active offensive's path and its neighbours first, nearest the target first, the only place
+  uneven fights (`BoldOdds`, `BoldChance`) are taken; good odds (`GoodOdds`) on the rest of that theatre's front;
+  holding fronts take bulges at `StrongOdds` and walk into undefended provinces.
+- **Break-off**, hourly: attackers worn to `BreakOffOrganisation` / `BreakOffStrength`, or a side below
+  `BreakOffPercent` of the battle's organisation.
+- **Pockets** (cut off with no coast and no neutral or allied neighbour) break out across the border province
+  nearest the main body, at any odds but hopeless.
+- **Exploit:** on an active path with 2+ empty enemy provinces ahead, up to `ExploitGroup` free fast divisions drive
+  up to `ExploitHops` deep in one march (note `ai/exploit`, `ai/exploit_none`).
+- Orders go through the player's commands (`QueueUnitMovementCommand`), so combat, retreat and occupation apply
+  unchanged. AI offensives aren't the player's `Hoi4Offensive` objects, so the player's offensive mover (`Advance`)
+  never moves AI divisions: one attack decider per division.
+
+## Reading it
+
+- Menu **HOI4 > Show AI Plans** draws every AI army's lines and offensive arrows in its colour.
+- `python Tools/recorder/report.py`: the War AI section (theatres, main efforts, armies, plans by reason), defence,
+  and the offensives table. Notes as above; `perf.tsv`'s "plans" and "ai" columns for cost.
+- `python Tools/recorder/unit.py REC ID` for one division's story.
+
+## Invariants
+
+- **Determinism:** game time only, id-ordered loops, integer or fixed-point maths, no float positions in decisions
+  (the drawn path is presentation and never feeds the simulation; see the note in `Hoi4Offensive`).
+- **No AI churn in the UI:** AI plan changes don't fire `Changed` or rebuild the mesh unless drawn.
+- **One owner per decision:** the country layer owns army membership, the strategic layer owns slots (through plans)
+  and offensives, the tactical layer owns attack and break-off orders.
+- **Cost:** run only as often as needed (weekly plans, daily follow, hourly only next to the line); memoise fronts
+  within a run (`BeginFrontsMemo`). Check `perf.tsv` after a change.
+
+## Lessons from the rebuild
+
+- Budgets that follow the front's length day to day cause churn (thousands of joins and releases): release per
+  theatre and only well over budget, fetch from far only when well under.
+- Gathering attackers from 3-5 provinces away pulled holders off the line and left holes; attack from the line.
+- An enemy counted by number, not worth, made 94 divisions hold a front they beat 23 to 1.
+- Theatres joined across landmasses let a cut-off piece take the main front with it.
+- Check numeric helpers on real ranges: `FP.Pow` overflowed in the defence line's price bisection and every line
+  before 2026-12-05 was chosen from garbage prices.
+
+Open items are in `Docs/to-look-at.md` ("War AI").

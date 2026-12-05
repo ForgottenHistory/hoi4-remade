@@ -13,7 +13,7 @@ namespace Hoi4.Construction
     /// </summary>
     public static class Hoi4ConstructionAI
     {
-        const int MilitaryFromYear = 1938;
+        static int MilitaryFromYear => Hoi4.AI.Hoi4AIDefines.Current.Construction.MilitaryFromYear;
 
         /// <summary>Daily, on the host only (Hoi4Simulation). `day` counts game days.</summary>
         public static void SimulateDay(int day)

@@ -35,24 +35,24 @@ namespace Hoi4.Units
     /// </summary>
     public sealed class Hoi4EnemyAI : MonoBehaviour
     {
-        static readonly FP MinOrganisation = FP.FromFraction(7, 10);     // of max: tired divisions rest before attacking again
-        static readonly FP MinStrength = FP.Half;                        // of max: battered divisions don't attack at all
-        static readonly FP GoodOdds = FP.One;                            // attack when the attackers should break the defenders first
-        static readonly FP BoldOdds = FP.FromFraction(6, 10);            // uneven fights: taken sometimes (BoldChance), never below this
-        static readonly FP StrongOdds = FP.FromInt(2);                   // a holding front attacks only this sure (or an empty province)
-        const int BoldChance = 16384;                                    // out of 65536 (a quarter)
-        static readonly FP BreakOffOrganisation = FP.FromFraction(3, 10); // of max: an attacker this worn down breaks off
-        static readonly FP BreakOffStrength = FP.FromFraction(35, 100);
-        const int BreakOffPercent = 25;       // or when its side holds less than this share of the battle's organisation
+        static FP MinOrganisation => Hoi4.AI.Hoi4AIDefines.Current.Tactical.MinOrganisation;     // of max: tired divisions rest before attacking again
+        static FP MinStrength => Hoi4.AI.Hoi4AIDefines.Current.Tactical.MinStrength;                        // of max: battered divisions don't attack at all
+        static FP GoodOdds => Hoi4.AI.Hoi4AIDefines.Current.Tactical.GoodOdds;                            // attack when the attackers should break the defenders first
+        static FP BoldOdds => Hoi4.AI.Hoi4AIDefines.Current.Tactical.BoldOdds;            // uneven fights: taken sometimes (BoldChance), never below this
+        static FP StrongOdds => Hoi4.AI.Hoi4AIDefines.Current.Tactical.StrongOdds;                   // a holding front attacks only this sure (or an empty province)
+        static int BoldChance => Hoi4.AI.Hoi4AIDefines.Current.Tactical.BoldChance;                                    // out of 65536 (a quarter)
+        static FP BreakOffOrganisation => Hoi4.AI.Hoi4AIDefines.Current.Tactical.BreakOffOrganisation; // of max: an attacker this worn down breaks off
+        static FP BreakOffStrength => Hoi4.AI.Hoi4AIDefines.Current.Tactical.BreakOffStrength;
+        static int BreakOffPercent => Hoi4.AI.Hoi4AIDefines.Current.Tactical.BreakOffPercent;       // or when its side holds less than this share of the battle's organisation
         // Attackers come only from the line: divisions in a province next to the target (a battle plan's way: the
         // line attacks across itself and moves forward as a whole). Gathering from 3-5 hops away pulled holders
         // off the line, left holes and stray groups deep in enemy land, and walked them back afterwards.
-        const int Reach = 1;
-        const int ReserveDepth = 3;           // an attack short of good odds gathers up to this many times the width (reserves)
-        // Breakthrough (Docs/ai-layers.md step 7): on an active offensive's path, fast divisions (Hoi4BattlePlans.FastKmh)
+        static int Reach => Hoi4.AI.Hoi4AIDefines.Current.Tactical.Reach;
+        static int ReserveDepth => Hoi4.AI.Hoi4AIDefines.Current.Tactical.ReserveDepth;           // an attack short of good odds gathers up to this many times the width (reserves)
+        // Breakthrough (Docs/war-ai.md "Tactical layer"): on an active offensive's path, fast divisions (Hoi4BattlePlans.FastKmh)
         // on the line drive into the empty enemy provinces ahead, up to ExploitHops deep in one march
-        const int ExploitHops = 3;
-        const int ExploitGroup = 2;
+        static int ExploitHops => Hoi4.AI.Hoi4AIDefines.Current.Tactical.ExploitHops;
+        static int ExploitGroup => Hoi4.AI.Hoi4AIDefines.Current.Tactical.ExploitGroup;
 
         public static Hoi4EnemyAI Instance { get; private set; }
 

@@ -105,7 +105,9 @@ For tricky map algorithms (border tracing and smoothing, river tracing, label pl
 
 - The navy (ships with Man the Guns designs, fleets, missions, naval battles, convoys, supremacy and invasions, dockyards, naval AI) is being added, mechanics before UI. The plan, sources and progress are in `Docs/navy.md`. Read it before naval work and update its checkboxes as work lands. Task forces are engine units of their own unit layer (`Hoi4Navy.Units`, the layer "fleets"), not of `GameState.Units`: code over divisions never sees a ship, and a handler of a unit or movement event checks `evt.Layer` (0 for divisions) since unit ids overlap between layers.
 
-- The war AI is being rebuilt in three layers (country: theatres and armies; strategic: army front lines and offensives; tactical: per-division attacks). The plan, decisions and progress are in `Docs/ai-layers.md`. Read it before touching `Hoi4BattlePlans*`, `Hoi4EnemyAI` or `Hoi4Armies`, and update its checkboxes as work lands.
+- AI settings (tuning the AI without making it cheat: HOI4's game rules, skill and personality settings, and the AI defines in `common/hoi4_ai.json5`, hot reloaded) are planned in `Docs/ai-settings.md`. AI tuning values go in `Hoi4AIDefines` (master `Tools/hoi4_ai.json5`), not in constants; only AI code reads them, never game rules.
+
+- The war AI works in three layers (country: theatres, budgets and armies; strategic: army front lines and offensives; tactical: per-division attacks), described in `Docs/war-ai.md`. Read it before touching `Hoi4BattlePlans*`, `Hoi4EnemyAI` or `Hoi4Armies`, and keep it current when the behaviour changes.
 
 ## Session recordings (how to read the game)
 
