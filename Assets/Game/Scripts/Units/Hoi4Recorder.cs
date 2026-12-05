@@ -136,6 +136,7 @@ namespace Hoi4.Units
             session.Add(new NavySource(snapshotDays));
             session.Add(new NavalBattlesSource());
             session.Add(new ConvoysSource(snapshotDays));
+            session.Add(new DominanceSource(snapshotDays));
             session.Add(new ProvinceControlSource(p => !Hoi4Regions.IsWater(p)));
             session.Flush();
         }
@@ -424,6 +425,35 @@ namespace Hoi4.Units
                     last[c] = row;
                     if (snap || changed) table.Row($"{(snap ? "snap" : "change")}\t{r.GameState.Countries.GetCountryTag(c)}\t{row}");
                 }
+            }
+        }
+
+        /// <summary>dominance.tsv: naval dominance (Hoi4Navy.Dominance), every country in every region, weekly
+        /// (control changes are naval/control notes). control: 1 the country's side controls, -1 its enemies, 0 neither.</summary>
+        sealed class DominanceSource : IRecordingSource
+        {
+            readonly int snapshotDays;
+            RecordingTable table;
+            long lastSnap = -1;
+
+            public DominanceSource(int snapshotDays) => this.snapshotDays = System.Math.Max(1, snapshotDays);
+
+            public void Begin(SessionRecorder r) =>
+                table = r.Table("dominance", "region\ttag\tdominance\ttarget\tcontrol");
+
+            public void Record(SessionRecorder r)
+            {
+                var navy = Hoi4.Navy.Hoi4Navy.Instance;
+                if (navy == null || !navy.IsLoaded || r.GameState == null) return;
+                long day = (long)(r.GameState.Time.CurrentTick / 24);
+                if (lastSnap >= 0 && day - lastSnap < snapshotDays) return;
+                lastSnap = day;
+                foreach (int region in navy.DominanceRegions())
+                    foreach (var (c, v) in navy.DominanceOf(region))
+                    {
+                        int control = navy.HasNavalControl(c, region) ? 1 : navy.EnemyControls(c, region) ? -1 : 0;
+                        table.Row($"{region}\t{r.GameState.Countries.GetCountryTag(c)}\t{v.ToInt()}\t{navy.DominanceTarget(region, c).ToInt()}\t{control}");
+                    }
             }
         }
 

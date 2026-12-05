@@ -82,11 +82,11 @@ namespace Hoi4.Map
         public static bool IsStrait(GameState gameState, ushort from, ushort to) =>
             gameState?.Adjacencies != null && gameState.Adjacencies.TryGetLink(from, to, out var link) && link.Type == "sea";
 
-        /// <summary>An attacking division's modifier over a strait: the amphibious penalty (-50%) plus the
-        /// division's own amphibious attack (marines +0.5, tanks -0.4...), added as HOI4's one "Naval Penalty" line.
-        /// Zero when the attack doesn't cross water.</summary>
+        /// <summary>An attacking division's modifier over a strait or from the sea (a naval invasion's landing): the
+        /// amphibious penalty (-50%) plus the division's own amphibious attack (marines +0.5, tanks -0.4...), added as
+        /// HOI4's one "Naval Penalty" line. Zero when the attack doesn't cross water.</summary>
         public static FP StraitModifier(GameState gameState, ushort from, ushort to, FP amphibiousAttack) =>
-            IsStrait(gameState, from, to) ? AmphibiousPenalty + amphibiousAttack : FP.Zero;
+            IsStrait(gameState, from, to) || Hoi4Regions.IsWater(from) ? AmphibiousPenalty + amphibiousAttack : FP.Zero;
 
         /// <summary>An attacking division's modifier for a river between the provinces: the crossing penalty plus
         /// its own river attack (engineers soften it). Zero without a river.</summary>

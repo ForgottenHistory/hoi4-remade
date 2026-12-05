@@ -86,7 +86,10 @@ namespace Hoi4.Modifiers
                                           "war_support_factor", "party_popularity_stability_factor", "war_stability_factor",
                                           "stability_weekly", "stability_weekly_factor", "war_support_weekly", "war_support_weekly_factor",
                                           "mobilization_speed", "army_core_attack_factor", "army_core_defence_factor", "surrender_limit",
-                                          "industrial_capacity_dockyard" };
+                                          "industrial_capacity_dockyard",
+                                          // naval invasions (Hoi4Navy.Invasions)
+                                          "naval_invasion_division_cap", "naval_invasion_plan_cap", "naval_invasion_prep_days",
+                                          "naval_invasion_prep_speed", "amphibious_invasion" };
 
         static readonly Dictionary<string, ushort> ids = new Dictionary<string, ushort>();
         static readonly List<string> ideaNames = new List<string>();

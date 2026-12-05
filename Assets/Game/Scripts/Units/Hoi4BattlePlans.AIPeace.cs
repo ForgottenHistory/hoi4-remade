@@ -59,7 +59,7 @@ namespace Hoi4.Units
         {
             var units = gameState.Units;
             return units.HasUnit(u) && !Hoi4Combat.IsFighting(u) && !Hoi4Combat.IsRetreating(u) && !borrowed.Contains(u)
-                   && !shipping.Contains(u) && !Hoi4Regions.IsWater(units.GetUnit(u).provinceID);
+                   && !shipping.Contains(u) && !Hoi4Regions.IsWater(units.GetUnit(u).provinceID) && !Hoi4.Navy.Hoi4Navy.InInvasion(u);
         }
 
         void PlanPeace(ushort country, PeaceState ps)

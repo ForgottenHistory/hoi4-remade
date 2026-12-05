@@ -230,7 +230,7 @@ namespace Hoi4.Units
         {
             var diplomacy = gameState.Diplomacy;
             if (diplomacy == null || !gameState.Units.HasUnit(unitId) || retreating.Contains(unitId)) return false;
-            if (Hoi4Regions.IsWater(province)) return false; // divisions at sea (naval transfer) pass each other: no navy yet
+            if (Hoi4Regions.IsWater(province)) return false; // divisions at sea (naval transfer) pass each other: their convoys meet ships, not divisions (Hoi4Navy.Convoys)
             ushort country = gameState.Units.GetUnit(unitId).countryID;
             foreach (ushort other in gameState.Units.GetUnitsInProvince(province))
             {
@@ -438,8 +438,18 @@ namespace Hoi4.Units
             var aFront = LineUp(attackers, d => d.SoftAttack * Frac(d), width);
             var dFront = LineUp(defending, d => d.Defense * Frac(d), width);
 
-            System.Func<Hoi4Division, FP> aFactor = d => AttackerFactor(gameState, d, units.GetUnit(d.UnitId).provinceID, target);
-            Sums(aFront, aFactor, true, out FP aSoft, out FP aHard, out FP aDef, out FP aBrk, out FP aHardness, out FP aArmor, out FP aPierce);
+            // a naval invasion's landing: attack x 0.2 to 1 and defence x 1.5 to 1 as it goes on (Hoi4Navy.InvasionScales)
+            System.Func<Hoi4Division, FP> aFactor = d =>
+            {
+                Hoi4.Navy.Hoi4Navy.InvasionScales(d.UnitId, out FP atk, out _);
+                return AttackerFactor(gameState, d, units.GetUnit(d.UnitId).provinceID, target) * atk;
+            };
+            System.Func<Hoi4Division, FP> aDefFactor = d =>
+            {
+                Hoi4.Navy.Hoi4Navy.InvasionScales(d.UnitId, out _, out FP def);
+                return AttackerFactor(gameState, d, units.GetUnit(d.UnitId).provinceID, target) * def;
+            };
+            Sums(aFront, aFactor, true, out FP aSoft, out FP aHard, out FP aDef, out FP aBrk, out FP aHardness, out FP aArmor, out FP aPierce, aDefFactor);
             Sums(dFront, d => DefenderFactor(gameState, d, target, river > 0), false, out FP dSoft, out FP dHard, out FP dDef, out FP dBrk, out FP dHardness, out FP dArmor, out FP dPierce);
             FP weather = Hoi4.Weather.Hoi4Weather.AttackFactor(target); // mud, snow and cold where the battle is: both sides attack less
             aSoft *= weather; aHard *= weather; dSoft *= weather; dHard *= weather;
@@ -682,19 +692,20 @@ namespace Hoi4.Units
         /// alike), then by low supply (Hoi4Supply.CombatFactors: attacks and defences apart, attacker and defender apart)
         /// and its commanders (Hoi4CommanderEffects: offence on attacks, defence on defence and breakthrough).</summary>
         static void Sums(List<Hoi4Division> front, System.Func<Hoi4Division, FP> factor, bool attacking, out FP soft, out FP hard, out FP def, out FP brk,
-            out FP hardness, out FP armor, out FP pierce)
+            out FP hardness, out FP armor, out FP pierce, System.Func<Hoi4Division, FP> defFactor = null)
         {
             soft = hard = def = brk = hardness = pierce = FP.Zero;
             FP armorMax = FP.Zero, armorSum = FP.Zero;
             foreach (var d in front)
             {
                 FP m = Frac(d) * factor(d); // damage output shrinks with strength
+                FP md = defFactor != null ? Frac(d) * defFactor(d) : m; // defence and breakthrough (a landing's own scale)
                 Hoi4.Supply.Hoi4Supply.CombatFactors(d.UnitId, attacking, out FP sa, out FP sd);
                 // its commanders (Hoi4CommanderEffects): attack skill on attacks, defense skill on defence and breakthrough
                 var le = Hoi4CommanderEffects.For(d.UnitId);
                 FP la = FP.One + le.Offence, ld = FP.One + le.Defence, lb = FP.One + le.Defence + le.Breakthrough;
                 soft += d.SoftAttack * m * sa * la; hard += d.HardAttack * m * sa * la;
-                def += d.Defense * m * sd * ld; brk += d.Breakthrough * m * sd * lb;
+                def += d.Defense * md * sd * ld; brk += d.Breakthrough * md * sd * lb;
                 hardness += d.Hardness; pierce += d.Piercing;
                 armorMax = FP.Max(armorMax, d.Armor); armorSum += d.Armor;
             }

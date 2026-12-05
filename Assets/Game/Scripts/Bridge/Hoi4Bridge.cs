@@ -107,6 +107,8 @@ namespace Hoi4.Bridge
             DebugBridge.Register("navymission", "[@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]: set task forces' mission (hold, patrol, strike_force, convoy_raiding, convoy_escort, training, reserve_fleet) and rules (NavalMissionCommand)", NavyMission);
             DebugBridge.Register("navyregions", "[@TAG] FLEET REGION[,REGION...]|none: the strategic sea regions a fleet's missions cover (SetFleetRegionsCommand)", NavyRegions);
             DebugBridge.Register("navybattles", ": every naval battle, its sides, their task forces and ships", NavyBattles);
+            DebugBridge.Register("dominance", "[REGION | @TAG]: naval dominance: a region's countries (current, target) and who controls it; with @TAG the regions where TAG has dominance", Dominance);
+            DebugBridge.Register("invasion", "[@TAG] [plan PORT TARGET DIV,DIV... | launch ID | cancel ID | ready ID]: naval invasion plans (divisions, preparation, state), or make, launch or cancel one (PlanInvasionCommand, LaunchInvasionCommand); ready: prepared at once (test aid)", Invasion);
             DebugBridge.Register("convoys", "[@TAG]: convoys (pool, efficiency, lost), divisions at sea, sea supply routes (regions, supply carried, need, assigned)", Convoys);
             DebugBridge.Register("navydamage", "[@TAG] TASKFORCE SHARE: test aid, each ship's HP and organisation to SHARE (0..1) of its most", NavyDamage);
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
@@ -645,6 +647,98 @@ namespace Hoi4.Bridge
                           $", throughput x{(Hoi4.Navy.Hoi4Navy.SupplyFactor(rt.To) * FP.FromInt(100)).ToInt()}%\n");
             }
             sb.Append($"  sea supply: {assigned} of {need} convoys needed, {navy.TransferConvoys(c)} carrying divisions");
+            foreach (var rt in navy.RoutesOf(c))
+                if (rt.Blocked > 0) sb.Append($"\n  route to {rt.To} blocked: region {rt.Blocked} {RegionName(rt.Blocked)} is controlled by the enemy");
+            r.Reply(sb.ToString());
+        }
+
+        // dominance [REGION | @TAG]: through Hoi4Navy.Dominance
+        static void Dominance(DebugBridge.Request r)
+        {
+            var navy = Hoi4.Navy.Hoi4Navy.Instance;
+            if (navy == null) { r.Reply("no navy"); return; }
+            var sb = new System.Text.StringBuilder();
+            bool byTag = r.Words.Length > 0 && r.Words[0].StartsWith("@");
+            ushort tag = byTag ? Who(r, out _) : (ushort)0;
+            var regions = navy.DominanceRegions();
+            if (r.Words.Length > 0 && !byTag)
+            {
+                if (!int.TryParse(r.Words[0], out int one)) { r.Reply("usage: dominance [REGION | @TAG]"); return; }
+                regions = new List<int> { one };
+            }
+            foreach (int region in regions)
+            {
+                var list = navy.DominanceOf(region);
+                if (byTag)
+                {
+                    bool has = false;
+                    foreach (var (c, _) in list) if (c == tag) has = true;
+                    if (!has) continue;
+                }
+                sb.Append($"region {region} {RegionName(region)}:");
+                if (list.Count == 0) sb.Append(" nobody");
+                foreach (var (c, v) in list)
+                {
+                    string ctl = navy.HasNavalControl(c, region) ? " controls" : navy.EnemyControls(c, region) ? " (enemy controls)" : "";
+                    sb.Append($" {Tag(c)} {v.ToInt()} (target {navy.DominanceTarget(region, c).ToInt()}){ctl};");
+                }
+                sb.Append('\n');
+            }
+            r.Reply(sb.Length > 0 ? sb.ToString().TrimEnd() : "no dominance anywhere");
+        }
+
+        // invasion [@TAG] [plan PORT TARGET DIV,DIV... | launch ID | cancel ID]: through the invasion commands
+        static void Invasion(DebugBridge.Request r)
+        {
+            var navy = Hoi4.Navy.Hoi4Navy.Instance;
+            if (navy == null) { r.Reply("no navy"); return; }
+            ushort c = Who(r, out var rest);
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            const string usage = "usage: invasion [@TAG] [plan PORT TARGET DIV,DIV... | launch ID | cancel ID]";
+            if (rest.Length >= 4 && rest[0] == "plan")
+            {
+                var ids = new List<ushort>();
+                foreach (var part in rest[3].Split(',')) if (ushort.TryParse(part, out ushort id)) ids.Add(id); else { r.Reply(usage); return; }
+                if (!ushort.TryParse(rest[1], out ushort port) || !ushort.TryParse(rest[2], out ushort target)) { r.Reply(usage); return; }
+                var cmd = new Hoi4.Navy.PlanInvasionCommand { CountryId = c, Port = port, Target = target, Divisions = ids };
+                bool ok = gs.TryExecuteCommand(cmd, out _);
+                r.Reply(ok ? $"invasion {cmd.InvasionId} planned" : $"refused: {cmd.Refusal ?? "?"}");
+                return;
+            }
+            if (rest.Length >= 2 && rest[0] == "ready" && int.TryParse(rest[1], out int ready)) // test aid
+            {
+                navy.PrepareNow(ready);
+                r.Reply($"invasion {ready} prepared (test aid)");
+                return;
+            }
+            if (rest.Length >= 2 && (rest[0] == "launch" || rest[0] == "cancel"))
+            {
+                if (!int.TryParse(rest[1], out int id)) { r.Reply(usage); return; }
+                var cmd = new Hoi4.Navy.LaunchInvasionCommand { CountryId = c, InvasionId = id, Cancel = rest[0] == "cancel" };
+                bool ok = gs.TryExecuteCommand(cmd, out _);
+                r.Reply(ok ? $"invasion {id} {(cmd.Cancel ? "cancelled" : "launched")}" : $"refused: {cmd.Refusal ?? "?"}");
+                return;
+            }
+            if (rest.Length > 0) { r.Reply(usage); return; }
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"{Tag(c)}: up to {Hoi4.Navy.Hoi4Navy.PlanCap(c)} plans of {Hoi4.Navy.Hoi4Navy.DivisionCap(c)} divisions, " +
+                      $"{Hoi4.Navy.Hoi4Navy.PrepareDays(c)} days to prepare, landing {Hoi4.Navy.Hoi4Navy.LandingHoursOf(c)} h");
+            foreach (var inv in navy.Invasions)
+            {
+                if (inv.Country != c) continue;
+                sb.Append($"\n  invasion {inv.Id}: port {inv.Port} -> {inv.Target} (landing from {inv.Landing}, region {Hoi4.Map.Hoi4Regions.Region(inv.Landing)}), " +
+                          $"{(inv.Launched ? "launched" : $"prepared {inv.Prepared.ToInt()}/{Hoi4.Navy.Hoi4Navy.PrepareDays(c)} days")}, landed {inv.Landed}, back {inv.Returned}");
+                foreach (ushort u in inv.Divisions)
+                {
+                    if (!gs.Units.HasUnit(u)) continue;
+                    ushort at = gs.Units.GetUnit(u).provinceID;
+                    Hoi4.Navy.Hoi4Navy.InvasionScales(u, out FP atk, out FP def);
+                    string why = inv.Launched ? null : navy.CheckLaunch(inv, out _);
+                    sb.Append($"\n    division {u} at {at}{(Hoi4.Map.Hoi4Regions.IsWater(at) ? " (at sea)" : "")}{(gs.Units.MovementQueue.IsUnitMoving(u) ? " moving" : "")}" +
+                              $"{(Hoi4.Units.Hoi4Combat.IsFighting(u) ? " fighting" : "")}{(atk < FP.One ? $", landing: attack x{atk.ToFloat():0.00}, defence x{def.ToFloat():0.00}" : "")}");
+                }
+                if (!inv.Launched) sb.Append($"\n    launch: {navy.CheckLaunch(inv, out _) ?? "ready"}");
+            }
             r.Reply(sb.ToString());
         }
 

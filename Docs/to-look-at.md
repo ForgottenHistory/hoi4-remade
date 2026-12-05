@@ -34,6 +34,15 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   folded into the 4.12% an hour; late escorts come as whole task forces (HOI4 sends a share of the ships); a
   route's crossing time is a day a region (it sets the raider's cooldown); efficiency loss counted against the pool.
   With battles' daily escape speeds a raid lasts 2 to 6 days and the raider is held there meanwhile.
+- - **Naval dominance readings that are ours** (Hoi4Navy.Dominance.cs): a ship's speed, range, heavy attack and
+  carrier size bonuses added (the designer lists them as "+x%" lines; they may multiply); the control minimum of 100
+  (HOI4 shows a "minimum dominance for zone control" per region from somewhere not in the files); raiders' cut at
+  half their value; dominance draining at 4% of the larger of yesterday's target and the current value. Strike forces
+  multiply big: Italy's I Squadra (4,095) gives x3.46. Patrols count from the day they take the mission, not from
+  arriving.
+- **Invasions**: the AI's tactical break-off (Hoi4EnemyAI) also breaks off landings; HOI4 lets an invasion's battle
+  be called off only after 720 hours at 3.5 to 1 (CANCEL_INVASION_COMBAT_*). Patrols and strike forces catch
+  invasions at the transfers' 8% an hour (HOI4 spots invasion convoys ten times faster).
 - - The reference recorder reads land combats only: a naval battle recorder there would let all of the above be
   checked against the real game.
 

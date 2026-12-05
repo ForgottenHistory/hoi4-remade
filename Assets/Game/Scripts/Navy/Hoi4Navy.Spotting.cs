@@ -29,6 +29,7 @@ namespace Hoi4.Navy
     /// target's place in range (checked when it is spotted, then every 6 hours). A task force sailing on a target
     /// follows it while it stays spotted, and keeps
     /// station again once it is lost. Meeting it in the same province is contact: a naval battle (Hoi4Navy.Battles.cs).
+    /// In a region the country controls, base spotting is 5 points higher (Hoi4Navy.Dominance).
     /// Spotting needs a war: at peace nothing is done. Not yet: radar, planes, decryption.
     /// </summary>
     public sealed partial class Hoi4Navy
@@ -124,7 +125,7 @@ namespace Hoi4.Navy
                     var stf = taskForces[s];
                     if (!Spots(stf.Mission) || stf.Repairing) continue;
                     ushort country = Units.GetUnit(s).countryID;
-                    FP baseSpot = BaseSpotting(country, here);
+                    FP baseSpot = BaseSpotting(country, here) + DominanceSpottingBonus(country, region); // +5 in a region it controls
                     if (!spotting.TryGetValue(s, out var pair))
                     {
                         ushort target = PickTarget(country, here, diplomacy);

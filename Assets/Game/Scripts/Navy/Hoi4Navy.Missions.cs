@@ -19,6 +19,9 @@ namespace Hoi4.Navy
     ///                   when its engagement rule and repair allow (MIN_REPAIR_FOR_JOINING_COMBATS by repair priority).
     ///   convoy_raiding,
     ///   convoy_escort   one region a task force, as patrols; they spot too. Raiding and escorting convoys: Hoi4Navy.Convoys.cs.
+    ///   naval_invasion_support  waits in port; sails to the landing of its country's launched invasion in its fleet's
+    ///                   regions in range and stays there; escorts invasions caught at sea (Hoi4Navy.Invasions.cs).
+    /// Naval dominance from the missions: Hoi4Navy.Dominance.cs.
     ///   training        exercises in the sea by its home base (else the nearest friendly one): each ship gains
     ///                   MISSION_DAILY_EXP_GAIN_PER_SHIP 0.3 x FIELD_EXPERIENCE_FACTOR 0.7 points (of NAVY_MAX_XP 100) a
     ///                   day, up to Regular (30%, as divisions' exercises) or to the most (ExerciseToMax); organisation
@@ -29,8 +32,7 @@ namespace Hoi4.Navy
     ///                   training ships / ships + 0.006 x their manpower + 0.01 x their manpower / ships)) a day.
     /// Ships on other missions gain MISSION_EXP_RATIOS of the training gain (patrol 20%, strike force 5%...).
     /// Regions beyond the task force's range (from the nearest friendly base) are left out; with none in range it
-    /// waits in port. Not yet: mines, naval invasion support (phase 7), raiders covering 1.5 regions and escort
-    /// efficiency (phase 6), roaming inside a region (a task force keeps to one spot, the water province nearest the
+    /// waits in port. Not yet: mines, shore bombardment, roaming inside a region (a task force keeps to one spot, the water province nearest the
     /// region's middle), the country navy experience of missions other than training.
     /// </summary>
     public sealed partial class Hoi4Navy
@@ -39,7 +41,7 @@ namespace Hoi4.Navy
                             Escort = "convoy_escort", Training = "training", Reserve = "reserve_fleet";
 
         /// <summary>The missions there are, in HOI4's order.</summary>
-        public static readonly string[] Missions = { Hold, Patrol, StrikeForce, Raiding, Escort, Training, Reserve };
+        public static readonly string[] Missions = { Hold, Patrol, StrikeForce, Raiding, Escort, Training, Reserve, InvasionSupport };
 
         public static bool IsMission(string m) => System.Array.IndexOf(Missions, m) >= 0;
 
@@ -58,7 +60,7 @@ namespace Hoi4.Navy
         static FP MissionExpRatio(string m) => m switch
         {
             Patrol => FP.FromFraction(2, 10), StrikeForce => FP.FromFraction(5, 100), Raiding => FP.FromFraction(2, 10),
-            Escort => FP.FromFraction(2, 10), Training => FP.One, _ => FP.Zero,
+            Escort => FP.FromFraction(2, 10), InvasionSupport => FP.FromFraction(2, 10), Training => FP.One, _ => FP.Zero,
         };
 
         /// <summary>ORG_COST_WHILE_MOVING by mission, a ship an hour; nothing inside the mission's own regions.</summary>
@@ -266,6 +268,13 @@ namespace Hoi4.Navy
                 case Raiding:
                 case Escort:
                     return tf.Station != 0 ? RegionSpot(tf.Station) : BaseFor(tf);
+                case InvasionSupport:
+                {
+                    // the landing of an invasion of its country in its fleet's regions in range, else in port
+                    var fleet = Fleet(tf.Fleet);
+                    ushort landing = fleet != null ? LandingFor(fleet.Country, RegionsInRange(tf, fleet)) : (ushort)0;
+                    return landing != 0 ? landing : BaseFor(tf);
+                }
                 default:
                     return 0;
             }

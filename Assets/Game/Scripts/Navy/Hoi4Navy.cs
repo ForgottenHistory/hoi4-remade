@@ -140,7 +140,7 @@ namespace Hoi4.Navy
             Units = gs.CreateUnitLayer(Layer, 4000);
             SetUpSea(gs);
             SetUpConvoys(gs);
-            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 4, Save, Load);
+            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 5, Save, Load);
             if (Units.GetUnitCount() == 0) Spawn1936(gs);
             IsLoaded = true;
         }
@@ -311,6 +311,10 @@ namespace Hoi4.Navy
             return lost;
         }
 
+        /// <summary>A strategic region's name (localisation), "" when it has none.</summary>
+        public static string RegionName(int region) =>
+            Hoi4.UI.Hoi4Text.Has("STRATEGICREGION_" + region) ? Hoi4.UI.Hoi4Text.Get("STRATEGICREGION_" + region) : "";
+
         // --- save ----------------------------------------------------------------------------------------
 
         static void WriteFP(BinaryWriter w, FP v) => w.Write(v.RawValue);
@@ -345,6 +349,8 @@ namespace Hoi4.Navy
             SaveSpotting(w);
             SaveBattles(w);
             SaveConvoys(w);
+            SaveDominance(w);
+            SaveInvasions(w);
         }
 
         void Load(BinaryReader r, int version)
@@ -390,6 +396,8 @@ namespace Hoi4.Navy
             else ClearBattles();
             if (version >= 4) LoadConvoys(r);
             else ClearConvoys();
+            if (version >= 5) { LoadDominance(r); LoadInvasions(r); }
+            else { ClearDominance(); ClearInvasions(); }
         }
     }
 }

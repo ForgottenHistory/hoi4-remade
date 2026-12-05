@@ -72,6 +72,7 @@ namespace Hoi4.Navy
             public int Hours;                  // crossing time (ours: a day a region)
             public FP Drawn;                   // supply it carried yesterday
             public int Need, Assigned;
+            public int Blocked;                // a region on the way an enemy controls (Hoi4Navy.Dominance): nothing passes
         }
 
         /// <summary>A raid's convoys, fighting as a task force of their own (in no fleet).</summary>
@@ -87,6 +88,7 @@ namespace Hoi4.Navy
         readonly SortedDictionary<ushort, FP> convoyEff = new SortedDictionary<ushort, FP>();        // absent: 1
         readonly SortedDictionary<ushort, ulong> convoyLoss = new SortedDictionary<ushort, ulong>();  // tick of the last loss
         readonly SortedDictionary<ushort, int> convoysSunk = new SortedDictionary<ushort, int>();     // all lost so far
+        readonly HashSet<ushort> blockedRoutes = new HashSet<ushort>(); // ports whose route is blocked (notes once)
         readonly SortedDictionary<ushort, SeaTransfer> transfers = new SortedDictionary<ushort, SeaTransfer>(); // divisions at sea
         readonly SortedDictionary<ushort, ulong> raidCooldown = new SortedDictionary<ushort, ulong>();
         readonly SortedDictionary<ushort, ConvoyGroup> convoyGroups = new SortedDictionary<ushort, ConvoyGroup>();
@@ -192,6 +194,18 @@ namespace Hoi4.Navy
             var u = gameState.Units.GetUnit(unit);
             if (AtSea(u.provinceID)) return false;
             int need = ConvoysFor(unit), free = Convoys(u.countryID) - TransferConvoys(u.countryID);
+            if (byRegion.Count > 0)
+            {
+                var path = gameState.Units.MovementQueue.GetFullPath(unit);
+                int blocked = path != null ? BlockedRegion(u.countryID, path) : 0;
+                if (blocked > 0)
+                {
+                    if (blockedNoted.Add(unit))
+                        Core.Recording.SessionRecorder.Note("convoy", "sea_blocked", u.countryID, unit, u.provinceID, to,
+                            $"waits in port: region {blocked} {RegionName(blocked)} on the way is controlled by the enemy");
+                    return true;
+                }
+            }
             if (free >= need) return false;
             if (blockedNoted.Add(unit))
                 Core.Recording.SessionRecorder.Note("convoy", "no_convoys", u.countryID, unit, u.provinceID, to,
@@ -212,8 +226,11 @@ namespace Hoi4.Navy
                 Core.Recording.SessionRecorder.Note("convoy", "embark", country, unit, from, to, $"goes to sea on {n} convoys");
             }
             else if (!sea && transfers.Remove(unit))
+            {
                 Core.Recording.SessionRecorder.Note("convoy", "land", gameState.Units.HasUnit(unit) ? gameState.Units.GetUnit(unit).countryID : (ushort)0,
                     unit, from, to, "lands");
+                InvasionArrived(unit, to);
+            }
         }
 
         // --- the day -------------------------------------------------------------------------------------------
@@ -312,6 +329,19 @@ namespace Hoi4.Navy
                     country = r.Country;
                     free = System.Math.Max(0, Convoys(country) - TransferConvoys(country));
                 }
+                r.Blocked = 0;
+                foreach (int region in r.Regions)
+                    if (EnemyControls(country, region)) { r.Blocked = region; break; }
+                if (r.Blocked > 0)
+                {
+                    r.Assigned = 0;
+                    supplyShare[r.To] = FP.Zero;
+                    if (blockedRoutes.Add(r.To))
+                        Core.Recording.SessionRecorder.Note("convoy", "route_blocked", country, 0, r.From, r.To,
+                            $"region {r.Blocked} {RegionName(r.Blocked)} is controlled by the enemy: the route to port {r.To} carries nothing");
+                    continue;
+                }
+                blockedRoutes.Remove(r.To);
                 r.Assigned = System.Math.Min(r.Need, free);
                 free -= r.Assigned;
                 FP share = r.Need == 0 ? FP.One : FP.FromInt(r.Assigned) / FP.FromInt(r.Need);
@@ -383,6 +413,40 @@ namespace Hoi4.Navy
                     }
                 }
             }
+            // an invasion at sea is also caught by the enemy's patrols and strike forces where it passes (HOI4 spots
+            // invasion convoys with NAVAL_INVASION_SPOTTING_SPEED_MULT 10: ours, at the transfers' 8% an hour)
+            foreach (var kv in passing)
+            {
+                foreach (var p in kv.Value)
+                {
+                    if (p.Division == 0 || !InInvasion(p.Division) || !Units.HasUnit(p.Division)) continue;
+                    ushort at = gameState.Units.GetUnit(p.Division).provinceID;
+                    foreach (ushort u in unitOrder)
+                    {
+                        if (!taskForces.TryGetValue(u, out var tf) || (tf.Mission != Patrol && tf.Mission != StrikeForce) || tf.Repairing
+                            || InBattle(u) || Immune(u) || !Units.HasUnit(u)) continue;
+                        if (raidCooldown.TryGetValue(u, out ulong until) && now < until) continue;
+                        var unit = Units.GetUnit(u);
+                        if (!AtSea(unit.provinceID) || Hoi4Regions.Region(unit.provinceID) != kv.Key || !AtWar(unit.countryID, p.Country)) continue;
+                        if (DivisionCaught(p.Division) || transfersCaught.Contains(p.Division)) break;
+                        var rng = new DeterministicRandom((uint)(now * 2654435761u) ^ (uint)(u * 40503u + p.Division));
+                        if (Roll(ref rng) >= TransferDetect) continue;
+                        transfersCaught.Add(p.Division);
+                        Raid(tf, at, kv.Key, p);
+                        break;
+                    }
+                }
+            }
+            transfersCaught.Clear();
+        }
+
+        readonly HashSet<ushort> transfersCaught = new HashSet<ushort>(); // this hour's
+
+        /// <summary>The division's convoys are in a raid's battle now.</summary>
+        bool DivisionCaught(ushort division)
+        {
+            foreach (var g in convoyGroups.Values) if (g.Division == division) return true;
+            return false;
         }
 
         void Raid(Hoi4TaskForce raider, ushort province, int region, ConvoysPassing p)
@@ -417,11 +481,11 @@ namespace Hoi4.Navy
                                 : $"catches {n} of {p.Convoys} convoys on the route to port {p.Route.To}");
             StartBattle(raider.UnitId, unit, province);
             var b = BattleOf(unit);
-            if (b != null) CallEscorts(b, p.Country, region);
+            if (b != null) CallEscorts(b, p.Country, region, p.Division != 0 && InInvasion(p.Division));
         }
 
         /// <summary>The escort fleets of the convoys' country and its war allies that cover the region.</summary>
-        void CallEscorts(Hoi4NavalBattle b, ushort country, int region)
+        void CallEscorts(Hoi4NavalBattle b, ushort country, int region, bool invasion)
         {
             var sides = new HashSet<ushort>(Hoi4.Diplomacy.Hoi4Diplomacy.FightingAllies(country)) { country };
             foreach (var fleet in new List<Hoi4Fleet>(fleets.Values))
@@ -430,7 +494,7 @@ namespace Hoi4.Navy
                 var escorts = new List<ushort>();
                 int ships = 0;
                 foreach (ushort u in fleet.TaskForces)
-                    if (taskForces.TryGetValue(u, out var tf) && tf.Mission == Escort && !tf.Repairing && Units.HasUnit(u))
+                    if (taskForces.TryGetValue(u, out var tf) && (tf.Mission == Escort || invasion && tf.Mission == InvasionSupport) && !tf.Repairing && Units.HasUnit(u))
                     {
                         escorts.Add(u);
                         ships += tf.Ships.Count;

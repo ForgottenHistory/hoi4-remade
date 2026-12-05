@@ -53,6 +53,11 @@ namespace Hoi4.Units
         {
             var division = Hoi4Divisions.Instance?.Get(unitId);
             if (division == null) return 0;
+            if (Hoi4Regions.IsWater(from) && !Hoi4Regions.IsWater(to) && Hoi4.Navy.Hoi4Navy.Instance != null)
+            {
+                int landing = Hoi4.Navy.Hoi4Navy.Instance.LandingHours(unitId, from, to); // a naval invasion's step ashore
+                if (landing > 0) return landing;
+            }
             if (Hoi4Regions.IsWater(from) || Hoi4Regions.IsWater(to))
             {
                 if (!Hoi4.Supply.Hoi4Ports.TryGetPoint(from, out int ax, out int ay) || !Hoi4.Supply.Hoi4Ports.TryGetPoint(to, out int bx, out int by))

@@ -165,6 +165,12 @@ namespace Hoi4.Navy
                 bool moving = queue.IsUnitMoving(tf.UnitId);
                 FP cost = moving ? MovingOrgCost(tf) : FP.Zero;
                 bool training = tf.Mission == Training && !tf.Repairing;
+                FP regainFactor = FP.One; // +10% in a region its country controls (Hoi4Navy.Dominance)
+                if (!moving && byRegion.Count > 0 && Units.HasUnit(tf.UnitId))
+                {
+                    var at = Units.GetUnit(tf.UnitId);
+                    regainFactor = DominanceOrgFactor(at.countryID, Hoi4.Map.Hoi4Regions.Region(at.provinceID));
+                }
                 foreach (var s in tf.Ships)
                 {
                     FP most = training ? s.MaxOrganisation * TrainingOrg : s.MaxOrganisation;
@@ -174,7 +180,7 @@ namespace Hoi4.Navy
                         if (s.Organisation > floor && cost > FP.Zero) s.Organisation = FP.Max(floor, s.Organisation - cost);
                     }
                     else if (s.Organisation < most)
-                        s.Organisation = FP.Min(most, s.Organisation + OrgRegain);
+                        s.Organisation = FP.Min(most, s.Organisation + OrgRegain * regainFactor);
                     if (s.Organisation > most) s.Organisation = most; // an exercise holds it at 20%
                 }
             }
@@ -199,6 +205,8 @@ namespace Hoi4.Navy
             ReturnDamaged();
             MissionsDay();
             PruneImmune();
+            DominanceDay();
+            InvasionsDay();
             ConvoysDay();
         }
 

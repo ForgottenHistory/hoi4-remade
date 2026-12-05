@@ -330,6 +330,27 @@ def main():
         print(f"raids {sum(1 for r in cnotes if r['kind'] == 'raid')}, convoys sunk in them "
               f"{sum(sunk_by.values())}, escorts joining {escorts}")
 
+    # --- naval dominance (naval/control notes) and invasions (invasion notes) ----------------------------------
+    print("\n## Naval control and invasions")
+    control = [r for r in notes if r["system"] == "naval" and r["kind"] == "control"]
+    inv = [r for r in notes if r["system"] == "invasion"]
+    blocked = Counter(r["country"] for r in notes if r["system"] == "convoy" and r["kind"] in ("route_blocked", "sea_blocked"))
+    if not control and not inv:
+        print("none")
+    last_control = {}
+    for r in control:
+        m = re.match(r"region (\d+) (.*?): (\w[\w ]*?) \(", r["text"])
+        if m:
+            last_control[(m.group(1), r["country"])] = (m.group(2), m.group(3), r["date"])
+    for (region, tag), (name, state, date) in sorted(last_control.items(), key=lambda kv: (int(kv[0][0]), kv[0][1])):
+        if state != "contested":
+            print(f"region {region} {name}: {tag} {state} (since {date})")
+    if blocked:
+        print("convoys blocked by enemy control: " + ", ".join(f"{c} {n}" for c, n in blocked.most_common()))
+    for r in inv:
+        if r["kind"] in ("plan", "launch", "end", "cancel"):
+            print(f"{r['date']} {r['country']} {r['kind']}: {r['text']}")
+
     # --- territory and commands -----------------------------------------------------------------------------
     print("\n## Territory")
     gain, loss = Counter(), Counter()

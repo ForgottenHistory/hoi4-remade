@@ -152,4 +152,88 @@ namespace Hoi4.Navy
             for (int i = 0; i < n; i++) Regions.Add(r.ReadInt32());
         }
     }
+
+    /// <summary>GAME: plan a naval invasion (Hoi4Navy.Invasions): divisions, the departure port, the province to land in.</summary>
+    public sealed class PlanInvasionCommand : BaseCommand
+    {
+        public ushort CountryId, Port, Target;
+        public System.Collections.Generic.List<ushort> Divisions;
+
+        /// <summary>Why the last Validate refused (bridge, UI).</summary>
+        public string Refusal { get; private set; }
+        /// <summary>The plan made (Execute).</summary>
+        public int InvasionId { get; private set; }
+
+        public override bool Validate(GameState gameState)
+        {
+            var navy = Hoi4Navy.Instance;
+            Refusal = navy == null ? "no navy" : navy.CheckPlan(CountryId, Port, Target, Divisions, out _);
+            return Refusal == null;
+        }
+
+        public override void Execute(GameState gameState)
+        {
+            var navy = Hoi4Navy.Instance;
+            if (navy.CheckPlan(CountryId, Port, Target, Divisions, out ushort landing) != null) return;
+            InvasionId = navy.PlanInvasion(CountryId, Port, Target, landing, Divisions).Id;
+        }
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId); w.Write(Port); w.Write(Target);
+            w.Write(Divisions?.Count ?? 0);
+            if (Divisions != null) foreach (ushort u in Divisions) w.Write(u);
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); Port = r.ReadUInt16(); Target = r.ReadUInt16();
+            int n = r.ReadInt32();
+            Divisions = new System.Collections.Generic.List<ushort>(n);
+            for (int i = 0; i < n; i++) Divisions.Add(r.ReadUInt16());
+        }
+    }
+
+    /// <summary>GAME: launch a prepared naval invasion, or (Cancel) drop a plan not launched yet.</summary>
+    public sealed class LaunchInvasionCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public int InvasionId;
+        public bool Cancel;
+
+        /// <summary>Why the last Validate refused (bridge, UI).</summary>
+        public string Refusal { get; private set; }
+
+        public override bool Validate(GameState gameState)
+        {
+            var inv = Hoi4Navy.Instance?.Invasion(InvasionId);
+            if (inv == null || inv.Country != CountryId) Refusal = "not this country's invasion";
+            else if (Cancel) Refusal = inv.Launched ? "already launched" : null;
+            else Refusal = Hoi4Navy.Instance.CheckLaunch(inv, out _);
+            return Refusal == null;
+        }
+
+        public override void Execute(GameState gameState)
+        {
+            var navy = Hoi4Navy.Instance;
+            var inv = navy.Invasion(InvasionId);
+            if (Cancel) { navy.CancelInvasion(InvasionId, "cancelled"); return; }
+            if (navy.CheckLaunch(inv, out var path) != null) return;
+            navy.LaunchInvasion(inv, path);
+        }
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId); w.Write(InvasionId); w.Write(Cancel);
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); InvasionId = r.ReadInt32(); Cancel = r.ReadBoolean();
+        }
+    }
 }

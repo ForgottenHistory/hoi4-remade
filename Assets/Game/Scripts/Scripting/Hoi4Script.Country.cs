@@ -22,7 +22,8 @@ namespace Hoi4.Scripts
     ///   original_research_slots.
     /// - Diplomacy: has_war, has_war_with, has_war_together_with (a shared enemy), has_war_with_major,
     ///   is_ally_with (a faction member or subject), is_neighbor_of, has_non_aggression_pact_with, has_guaranteed,
-    ///   is_guaranteed_by, gives_military_access_to, has_military_access_to. Factions, subjects, war goals, the
+    ///   is_guaranteed_by, gives_military_access_to, has_military_access_to; has_naval_control and
+    ///   has_enemy_naval_control (a strategic region: Hoi4Navy.Dominance). Factions, subjects, war goals, the
     ///   kinds of war and opinion: Hoi4Script.Diplomacy.cs.
     /// - Standing: is_major (as the research AI counts majors), is_ai, surrender_progress, has_manpower.
     /// - Land: owns_state, controls_state (most of its provinces), has_full_control_of_state (every province),
@@ -166,6 +167,17 @@ namespace Hoi4.Scripts
                 var diplomacy = gameState.Diplomacy;
                 ushort other = CountryArg(ref call, 1).Id;
                 call.Return(diplomacy != null && other != 0 && diplomacy.IsAtWar(call.Self<CountryScope>().Id, other));
+            });
+            // naval dominance (Hoi4Navy.Dominance): has_naval_control = REGION, has_enemy_naval_control = REGION
+            t.SetMethod("has_naval_control", (ref ScriptCall call) =>
+            {
+                var navy = Hoi4.Navy.Hoi4Navy.Instance;
+                call.Return(navy != null && navy.HasNavalControl(call.Self<CountryScope>().Id, (int)call.Number(1)));
+            });
+            t.SetMethod("has_enemy_naval_control", (ref ScriptCall call) =>
+            {
+                var navy = Hoi4.Navy.Hoi4Navy.Instance;
+                call.Return(navy != null && navy.EnemyControls(call.Self<CountryScope>().Id, (int)call.Number(1)));
             });
             t.SetMethod("is_ally_with", (ref ScriptCall call) =>
             {

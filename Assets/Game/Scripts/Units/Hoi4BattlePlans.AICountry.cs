@@ -351,7 +351,8 @@ namespace Hoi4.Units
             foreach (ushort u in own)
             {
                 if (!units.HasUnit(u) || armies.ArmyOf(u) != null || queue.IsUnitMoving(u) || Hoi4Combat.IsFighting(u)
-                    || Hoi4Combat.IsRetreating(u) || borrowed.Contains(u) || Hoi4Regions.IsWater(units.GetUnit(u).provinceID)) continue;
+                    || Hoi4Combat.IsRetreating(u) || borrowed.Contains(u) || Hoi4Regions.IsWater(units.GetUnit(u).provinceID)
+                    || Hoi4.Navy.Hoi4Navy.InInvasion(u)) continue;
                 idle.Add(u);
             }
             shipping.RemoveWhere(u => !units.HasUnit(u) || !queue.IsUnitMoving(u)); // landed, stopped or gone
@@ -461,7 +462,7 @@ namespace Hoi4.Units
                 ushort at = queue.IsUnitMoving(u) ? HeadingTo(u) : units.GetUnit(u).provinceID;
                 load[at] = (load.TryGetValue(at, out FP l) ? l : FP.Zero) + dv.SupplyUse;
                 if (armies.ArmyOf(u) != null || queue.IsUnitMoving(u) || Hoi4Combat.IsFighting(u) || Hoi4Combat.IsRetreating(u)
-                    || borrowed.Contains(u) || Hoi4Regions.IsWater(units.GetUnit(u).provinceID)) continue;
+                    || borrowed.Contains(u) || Hoi4Regions.IsWater(units.GetUnit(u).provinceID) || Hoi4.Navy.Hoi4Navy.InInvasion(u)) continue;
                 if (Hoi4.Supply.Hoi4Supply.TargetRatio(u) < RestBelow) hungry.Add(u);
             }
             if (hungry.Count == 0) return;
@@ -1350,7 +1351,7 @@ namespace Hoi4.Units
             var armies = Hoi4Armies.Instance;
             var units = gameState.Units;
             var queue = units.MovementQueue;
-            bool Busy(ushort u) => Hoi4Combat.IsFighting(u) || Hoi4Combat.IsRetreating(u) || borrowed.Contains(u);
+            bool Busy(ushort u) => Hoi4Combat.IsFighting(u) || Hoi4Combat.IsRetreating(u) || borrowed.Contains(u) || Hoi4.Navy.Hoi4Navy.InInvasion(u);
             // Per theatre, not per army: an army's budget is its share of the theatre's by section length, and a
             // section a province longer or shorter swung it by several divisions, released by one army and taken
             // back by its neighbour on the same line the next day. Divisions go to reserve only when the whole

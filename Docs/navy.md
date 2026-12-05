@@ -201,10 +201,38 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       what a route needs (CONVOY_CONTROLLED_ROUTE_COST_REDUCTION_FACTOR).
 
 ### 7. Naval supremacy and invasions
-- [ ] Naval supremacy per strategic region (ships' `naval_dominance_factor`, missions, later planes).
-- [ ] Naval invasions: planning (days to prepare, divisions per naval base limit, convoys), supremacy needed,
-      landing combat with the amphibious penalty (`Hoi4Combat` already reads `amphibious` terrain modifiers),
-      the AI's use. Ties into the war AI's offensive layer (`Docs/ai-layers.md`).
+- [x] Prototype (`Tools/prototypes/navy/supremacy.py`, 2026-12-05): naval dominance, HOI4's supremacy since the naval
+      rework, from the defines and HOI4's own texts (NAVAL_DOMINANCE_*, NAVAL_MISSION_*_DOMINANCE_DESC; the wiki has
+      no page): each ship's value (hull factor x speed, range, heavy attack and carrier size over their neutrals), a
+      region's target from patrols (flat), strike forces (x 1 + 0.0006 x value), escorts (half, guaranteed) and enemy
+      raiders (half, taken off), naval bases (+1% a level), the daily approach (+2% of target, -4%), control at 60% and
+      100. 1936 navies: Britain 26.7k, the US 22.7k, Japan 20.3k, France 8.8k, Italy 8.6k, Germany 4.4k.
+- [x] Naval dominance in C# (`Hoi4Navy.Dominance.cs`): per country and region, daily; control with the allies at war
+      against the enemies; an enemy-controlled region blocks sea supply routes (`route_blocked`), naval transfers
+      (`sea_blocked`) and invasions; a controlled region gives +5 points of spotting and +10% organisation recovery.
+      Script triggers `has_naval_control`, `has_enemy_naval_control`. Saved (section "navy" version 5). Recording
+      `dominance.tsv` (weekly), notes `naval` / `control`; bridge `dominance`.
+- [x] Naval invasions (`Hoi4Navy.Invasions.cs`, `PlanInvasionCommand`, `LaunchInvasionCommand`): plans of up to 4 +
+      `naval_invasion_division_cap` divisions (6 with mtg_transport), 1 + `naval_invasion_plan_cap` plans, 60 +
+      `naval_invasion_prep_days` days of preparation in the departure port (x prep speed); launched at war, with
+      convoys and no enemy-controlled region on the way; the divisions sail as transfers (raided as convoys, and
+      caught by the enemy's patrols and strike forces at 8% an hour), escorted by task forces on the new mission
+      `naval_invasion_support` (also dominance 1, and it sails to the landing); the step ashore takes 48 hours (24 /
+      (0.5 x (1 + amphibious_invasion))), a battle from the sea with the -50% amphibious penalty plus the division's
+      amphibious attack, attack x 0.2 to 1 and defence x 1.5 to 1 as the landing goes on. Beaten back, the division
+      sails to the nearest friendly port. Notes `invasion` (plan, ready, launch, landed, returned, end, cancel);
+      bridge `invasion` (`ready ID` prepares at once: test aid). The AI's armies and plans leave invasion divisions
+      alone.
+      Checked in Play: Britain's Mediterranean Fleet patrolling the Western Mediterranean took control in days and
+      cut Italy's two sea routes through it; divisions bound for Ethiopia waited in port; Italy took undefended Malta
+      (prepared 50 days, landed in 48 hours) and landed in England; a landing on an Albanian division in the hills was
+      a 24-day battle the attacker lost (the AI broke it off), and the division sailed home; plans and dominance came
+      back the same after a save and load. The navy's cost is unchanged (about 3 ms a game day).
+- [ ] The AI's invasions (and its use of dominance: patrols to win a region, strike forces where it contests one):
+      with the naval AI (phase 9) and the war AI's offensive layer (`Docs/ai-layers.md`).
+      Not yet: planes, radars, mines, naval headquarters, shore bombardment, floating harbours, the planning bonus
+      for invasions, the escorts' positioning from dominance, `naval_invasion_penalty` and the invasion defence
+      modifiers.
 
 ### 8. Building ships
 - [ ] `create_ship` and `create_equipment_variant` for ships: a design made in play, its stats in C# from the
@@ -235,3 +263,4 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 | 2026-12-05 | Phase 4: missions (hold, patrol, strike force, raiding, escort, training, reserve), engagement rules, spotting, interception. |
 | 2026-12-05 | Phase 5: naval battles (prototype, then C#); engine determinism fixes (movement order, country ids). |
 | 2026-12-05 | Phase 6: convoys (pool, sea supply routes, transfers, raids, escorts; prototype, then C#). |
+| 2026-12-05 | Phase 7: naval dominance and naval invasions (prototype, then C#); the AI's invasions wait for phase 9. |
