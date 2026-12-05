@@ -177,7 +177,9 @@ namespace Hoi4.Units
                 string why = null;
                 if (!st.Defence.TryGetValue(label, out var line)) why = "first line";
                 else if (!LineBroken(country, line, out why)) continue;
+                long lineStart = CostStart();
                 var chosen = ChooseLine(country, label, land, enemies, us, them);
+                Spent("ai_defence_line", lineStart); // inside ai_defence too
                 if (chosen == null) { st.Defence.Remove(label); continue; }
                 chosen.Ratio = ratio;
                 st.Defence[label] = chosen;
@@ -188,7 +190,7 @@ namespace Hoi4.Units
                     $"{why}: landmass {label}, keeps {chosen.Keep.Count} of {land.Count} provinces, {chosen.Vp.ToFloat():0.00} VP, {chosen.Factories.ToFloat():0.00} factories; " +
                     $"front {chosen.Front.Count}, need {chosen.Need.ToFloat():0.0} for {chosen.Divisions} divisions, ratio {ratio.ToFloat():0.00}; " +
                     $"us soft {us.Soft.ToFloat():0.00} def {us.Def.ToFloat():0.00} brk {us.Brk.ToFloat():0.00} w {us.Width.ToFloat():0}, " +
-                    $"them soft {them.Soft.ToFloat():0.00} def {them.Def.ToFloat():0.00} brk {them.Brk.ToFloat():0.00} w {them.Width.ToFloat():0}; want {string.Join(" ", parts)}");
+                    $"them soft {them.Soft.ToFloat():0.00} def {them.Def.ToFloat():0.00} brk {them.Brk.ToFloat():0.00} w {them.Width.ToFloat():0}; want {string.Join(" ", parts)}; {lastCut}");
             }
             return new HashSet<int>(st.Defence.Keys);
         }
@@ -310,6 +312,8 @@ namespace Hoi4.Units
 
         static long Cap(FP x) => FP.Max(FP.Zero, x * FP.FromLong(CutScale)).ToLong();
 
+        string lastCut; // ChooseLine's last cut, for the line note
+
         /// <summary>The line to hold on a landmass (null: none found). See the class summary.</summary>
         DefenceLine ChooseLine(ushort country, int label, HashSet<ushort> land, HashSet<ushort> enemies, in ForceStats us, in ForceStats them)
         {
@@ -317,6 +321,7 @@ namespace Hoi4.Units
             int Vp(ushort p) => war != null ? war.VictoryPoints(p) : 0;
             bool Enemy(ushort p) => enemies.Contains(hourCtrl[p]) && !Hoi4Regions.IsImpassable(p);
             // the cut's land: within CutHops of the enemy; the rest (far) is kept whatever the line
+            long partT = CostStart(); // timing only: the cost note's def_* parts (inside ai_defence_line)
             var near = new Dictionary<ushort, int>();
             var ringH = new List<ushort>();
             foreach (ushort p in land)
@@ -383,9 +388,10 @@ namespace Hoi4.Units
                 }
             }
 
-            // the cut's graph: nodes our provinces, S, T
+            Spent("def_prep", partT); partT = CostStart();
+            // the cut's graph: nodes our provinces, S, T (its edges listed once; each depth's solver builds its own)
             int S = own.Count, T = own.Count + 1;
-            var cut = new Core.Graph.MinCut(own.Count + 2);
+            var edges = new List<(int from, int to, long cap)>();
             var toT = new long[own.Count];
             var fromFar = new long[own.Count]; // given up next to kept far land: that side is held too
             var touchFar = new List<int>();
@@ -397,17 +403,16 @@ namespace Hoi4.Units
                 {
                     FP c = DefHold * AttackKept(q, p) * bw * DefEdgeShare;
                     if (Enemy(q)) toT[i] += Cap(c);
-                    else if (index.TryGetValue(q, out int j)) cut.AddEdge(i, j, Cap(c));
+                    else if (index.TryGetValue(q, out int j)) edges.Add((i, j, Cap(c)));
                     else if (far.Contains(q)) fromFar[i] += Cap(c);
                 }
-                if (fromFar[i] > 0) { cut.AddEdge(S, i, fromFar[i]); touchFar.Add(i); }
+                if (fromFar[i] > 0) { edges.Add((S, i, fromFar[i])); touchFar.Add(i); }
             }
             bool anyT = false;
-            for (int i = 0; i < own.Count; i++) if (toT[i] > 0) { cut.AddEdge(i, T, toT[i]); anyT = true; }
+            for (int i = 0; i < own.Count; i++) if (toT[i] > 0) { edges.Add((i, T, toT[i])); anyT = true; }
             if (!anyT) return null;
-            var sEdge = new int[own.Count];
-            for (int i = 0; i < own.Count; i++) sEdge[i] = cut.AddEdge(S, i, 0);
 
+            Spent("def_graph", partT);
             // depths: quantiles of the reach (plus none)
             var finite = new List<FP>();
             foreach (FP r in reach) if (r != FP.MaxValue) finite.Add(r);
@@ -416,8 +421,11 @@ namespace Hoi4.Units
             for (int k = 0; k < DefDepths && finite.Count > 0; k++) depths.Add(finite[finite.Count * k / DefDepths]);
             FP ratioStep = FP.One;
             {
-                // price step: DefPriceMax^(1/(DefPrices-1)) by bisection (deterministic)
-                FP lo = FP.One, hi = FP.FromInt(DefPriceMax);
+                // price step: DefPriceMax^(1/(DefPrices-1)) by bisection (deterministic). The top starts at 2, not
+                // DefPriceMax: 2000^15 overflowed FP.Pow, the bisection settled on 121.7, and the prices went
+                // 1, 122, 14812... then wrapped (negative from the tenth), so lines were chosen from garbage prices
+                FP lo = FP.One, hi = FP.FromInt(2);
+                while (FP.Pow(hi, DefPrices - 1) <= FP.FromInt(DefPriceMax)) { lo = hi; hi *= 2; }
                 for (int it = 0; it < 40; it++)
                 {
                     FP mid = (lo + hi) / 2;
@@ -431,20 +439,51 @@ namespace Hoi4.Units
             FP floor = FP.One - Hoi4.War.Hoi4War.SurrenderLimit;
             var seen = new HashSet<string>();
             var lines = new List<DefenceLine>();
-            foreach (FP depth in depths)
+            var prices = new FP[DefPrices];
+            prices[0] = FP.One;
+            for (int k = 1; k < DefPrices; k++) prices[k] = prices[k - 1] * ratioStep;
+            // The cuts: each depth's on a worker of its own (they share nothing: own graph and flows; inputs only read),
+            // read back below in depth order, so the lines and their order don't depend on the threads.
+            long linesT = CostStart();
+            var cutsAt = new bool[depths.Count][][];
+            var keepsAt = new HashSet<ushort>[depths.Count][];
+            var idsAt = new List<ushort>[depths.Count][];
+            var keysAt = new string[depths.Count][];
+            int solves = 0;
+            long searches = 0, paths = 0;
+            long solveT = CostStart();
+            System.Threading.Tasks.Parallel.For(0, depths.Count, d =>
             {
-                FP price = FP.One;
-                for (int k = 0; k < DefPrices; k++, price *= ratioStep)
+                var sidesD = cutsAt[d] = SweepPrices(own.Count, S, T, edges, depths[d], reach, worth, prices, out int n, out long ph, out long au);
+                // each new cut's kept land (MainPiece reads only the province graph), sorted, and its key for SEEN
+                keepsAt[d] = new HashSet<ushort>[DefPrices]; idsAt[d] = new List<ushort>[DefPrices]; keysAt[d] = new string[DefPrices];
+                for (int k = 0; k < DefPrices; k++)
                 {
-                    for (int i = 0; i < own.Count; i++)
-                        cut.SetCapacity(sEdge[i], reach[i] >= depth ? Core.Graph.MinCut.Infinite : Cap(price * worth[i]));
-                    cut.Solve(S, T);
+                    var sd = sidesD[k];
+                    if (k > 0 && sd == sidesD[k - 1]) continue;
+                    var kp = keepsAt[d][k] = MainPiece(own, index, i => sd[i], worth, touchFar, far.Count > 0);
+                    if (kp.Count == 0) continue;
+                    var idl = idsAt[d][k] = new List<ushort>(kp);
+                    idl.Sort();
+                    keysAt[d][k] = string.Join(",", idl);
+                }
+                System.Threading.Interlocked.Add(ref solves, n);
+                System.Threading.Interlocked.Add(ref searches, ph);
+                System.Threading.Interlocked.Add(ref paths, au);
+            });
+            Spent("def_solve", solveT);
+            for (int d = 0; d < depths.Count; d++)
+            {
+                var sides = cutsAt[d];
+                for (int k = 0; k < DefPrices; k++)
+                {
+                    var side = sides[k];
+                    if (k > 0 && side == sides[k - 1]) continue; // filled from the range's end: the same kept land, already seen
                     // the kept land: the connected piece of the source side worth most (the others are pockets)
-                    var keep = MainPiece(own, index, i => cut.SourceSide(i), worth, touchFar, far.Count > 0);
+                    var keep = keepsAt[d][k];
                     if (keep.Count == 0) continue;
-                    var ids = new List<ushort>(keep);
-                    ids.Sort();
-                    if (!seen.Add(string.Join(",", ids))) continue;
+                    var ids = idsAt[d][k];
+                    if (!seen.Add(keysAt[d][k])) continue;
                     if (far.Count > 0 && touchFar.Exists(i => keep.Contains(own[i]))) keep.UnionWith(far);
                     var line = new DefenceLine { Label = label, Keep = keep, Approaches = new Dictionary<ushort, List<ushort>>() };
                     foreach (ushort p in ids)
@@ -469,6 +508,8 @@ namespace Hoi4.Units
                     lines.Add(line);
                 }
             }
+            Spent("def_lines", linesT); // the solves inside it too
+            lastCut = $"cut {own.Count} provinces, {edges.Count} edges: {solves} solves, {searches} searches, {paths} paths";
             if (lines.Count == 0) return null;
             // only lines nothing beats on all three: victory points, factories, divisions needed
             var best = new List<DefenceLine>();
@@ -510,9 +551,63 @@ namespace Hoi4.Units
             }
             main.Day = Today;
             main.Divisions = us.Count;
+            long allocT = CostStart();
             OrderFront(main);
             Allocate(country, main, us, them, enemies);
+            Spent("def_allocate", allocT);
             return main;
+        }
+
+        /// <summary>
+        /// The cut at each price of one depth (a source side per price; equal ones shared). The kept side only grows
+        /// with the price (the source side of a cut whose source capacities rise is nested), so two prices with the
+        /// same cut have it at every price between: the ends are solved, then only the middle of ranges whose ends
+        /// differ, each from the flow of its lower end (capacities only rose since). Thread-safe: reads its inputs
+        /// only. The Soviet Union's 144 cold solves over ~1700 provinces took half a second in one hour.
+        /// </summary>
+        static bool[][] SweepPrices(int n, int S, int T, List<(int from, int to, long cap)> edges, FP depth, FP[] reach,
+                                    FP[] worth, FP[] prices, out int solves, out long searches, out long paths)
+        {
+            var cut = new Core.Graph.MinCut(n + 2);
+            foreach (var e in edges) cut.AddEdge(e.from, e.to, e.cap);
+            var sEdge = new int[n];
+            for (int i = 0; i < n; i++) sEdge[i] = cut.AddEdge(S, i, 0);
+            int count = prices.Length;
+            var sides = new bool[count][];
+            var flows = new Core.Graph.MinCut.Flow[count];
+            var spare = new Stack<Core.Graph.MinCut.Flow>();
+            int done = 0;
+            void SolveAt(int k, int from)
+            {
+                for (int i = 0; i < n; i++)
+                    cut.SetCapacity(sEdge[i], reach[i] >= depth ? Core.Graph.MinCut.Infinite : Cap(prices[k] * worth[i]));
+                if (from >= 0) cut.RestoreFlow(flows[from]);
+                cut.Solve(S, T, warm: from >= 0);
+                done++;
+                var side = sides[k] = new bool[n];
+                for (int i = 0; i < n; i++) side[i] = cut.SourceSide(i);
+                flows[k] = cut.SaveFlow(spare.Count > 0 ? spare.Pop() : null);
+            }
+            bool Same(bool[] a, bool[] b)
+            {
+                for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+                return true;
+            }
+            void Between(int lo, int hi)
+            {
+                if (hi - lo <= 1) return;
+                if (Same(sides[lo], sides[hi])) { for (int k = lo + 1; k < hi; k++) sides[k] = sides[lo]; return; }
+                int mid = (lo + hi) / 2;
+                SolveAt(mid, lo);
+                Between(lo, mid);
+                Between(mid, hi);
+                spare.Push(flows[mid]); flows[mid] = null;
+            }
+            SolveAt(0, -1);
+            SolveAt(count - 1, 0);
+            Between(0, count - 1);
+            solves = done; searches = cut.Phases; paths = cut.Augments;
+            return sides;
         }
 
         /// <summary>The connected piece of the source side worth most (pieces touching the kept far land are one
@@ -522,6 +617,8 @@ namespace Hoi4.Units
             HashSet<ushort> best = new HashSet<ushort>();
             FP bestW = FP.NegativeOne;
             var done = new bool[own.Count];
+            var isTouch = new bool[own.Count];
+            foreach (int j in touchFar) isTouch[j] = true;
             for (int i = 0; i < own.Count; i++)
             {
                 if (done[i] || !inSide(i)) continue;
@@ -532,7 +629,7 @@ namespace Hoi4.Units
                 {
                     foreach (ushort n in Neighbours(own[piece[k]]))
                         if (index.TryGetValue(n, out int j) && !done[j] && inSide(j)) { done[j] = true; piece.Add(j); }
-                    if (!viaFar && touchFar.Contains(piece[k]))
+                    if (!viaFar && isTouch[piece[k]])
                     {
                         viaFar = true;
                         foreach (int j in touchFar) if (!done[j] && inSide(j)) { done[j] = true; piece.Add(j); }

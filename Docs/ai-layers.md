@@ -158,6 +158,16 @@ Plan: a country badly outmatched in a theatre stops holding the border and holds
   province's want, `!` critical). The landmass's border makes no theatre; one defence theatre of the line's front
   takes every division there, no main effort, never attacking; its armies hold their stretch as AI fallback lines
   (`Hoi4BattlePlan.Want`: `Distribute` spreads by it). Forts are left out (not in our combat yet).
+- [x] Fixed 2026-12-05: the 16 prices were garbage until then (`FP.Pow` overflowed in the price-step bisection: step
+  121.7 instead of 1.66, prices wrapping negative from the tenth), so every line before that date was chosen from
+  them; play tests and recordings from before don't show the designed behaviour. Ethiopia now keeps all 33
+  provinces at its first line. The search also got ~7x cheaper with the same cuts (warm ISAP solves, equal price
+  ranges skipped, depths on threads): the Soviet Union's line ~750 ms -> ~100 ms. Cost note parts `ai_defence_line`
+  and `def_*`; the `line` note ends with the cut's size and solves.
+- [x] Fixed 2026-12-05: a country holding a line planned again every day. Its plan stored the front and enemies one
+  way (defended landmasses left out, one enemy per line theatre) and the daily check measured them another (the line
+  in place of the border, every enemy across it), so "other enemies" or "front N -> M" always fired (Iraq 30 days
+  running in a world war). Both are now stored as the check measures them (`ScanFront`).
 - [x] Defending armies, tactical: `Hoi4EnemyAI.Attack` takes only targets inside the line's kept land (a
   breakthrough), at good odds or empty; never out past it; pockets still break out.
 - [ ] Not yet: a reserve behind the line (the mod's fastest fifth, counterattacking a breach at 1.5x or blocking

@@ -262,37 +262,14 @@ namespace Hoi4.Units
         {
             long t = CostStart();
             SnapshotHour();
-            var diplomacy = gameState.Diplomacy;
             var armies = Hoi4Armies.Instance;
-            var front = new List<ushort>();
-            var enemies = new SortedSet<ushort>();
-            foreach (ushort p in landProvinces)
-            {
-                if (hourCtrl[p] != country || Hoi4Regions.IsImpassable(p)) continue;
-                bool isFront = false;
-                foreach (ushort n in Neighbours(p))
-                {
-                    ushort e = hourCtrl[n];
-                    if (Hoi4Regions.IsImpassable(n) || e == 0 || e == country || !diplomacy.IsAtWar(country, e)) continue;
-                    isFront = true;
-                    enemies.Add(e);
-                }
-                if (isFront) front.Add(p);
-            }
+            var front = ScanFront(country, out var enemies, out bool border);
             Spent("ai_scan", t);
-            if (front.Count == 0) { StandDown(country); return; }
+            if (!border) { StandDown(country); return; }
             string lineWhy = null;
-            if (aiStates.TryGetValue(country, out var defs) && defs.Defence.Count > 0)
-            {
-                // a defended landmass's front is its line (what it still holds of it), not the border
-                int[] lab = Landmasses(country);
-                front.RemoveAll(p => lab[p] >= 0 && defs.Defence.ContainsKey(lab[p]));
+            if (aiStates.TryGetValue(country, out var defs))
                 foreach (var kv in defs.Defence)
-                {
-                    front.AddRange(HeldLineFront(country, kv.Value));
-                    if (lineWhy == null && LineBroken(country, kv.Value, out string why)) lineWhy = why;
-                }
-            }
+                    if (LineBroken(country, kv.Value, out string why)) { lineWhy = why; break; }
             if (aiStates.TryGetValue(country, out var was)) NoteLosses(country, was);
             t = CostStart();
             string reason = null;
@@ -312,7 +289,20 @@ namespace Hoi4.Units
             }
             Spent("ai_check", t);
             t = CostStart();
-            if (reason != null) { PlanCountry(country, reason); Spent("ai_plan", t); }
+            if (reason != null)
+            {
+                PlanCountry(country, reason);
+                // what tomorrow's checks compare with: measured as they measure it (the plan's own front leaves out
+                // defended landmasses and its theatres name one enemy per line, so they never matched and a country
+                // holding a line planned again every day: Iraq 30 days running in a world war)
+                if (aiStates.TryGetValue(country, out var planned))
+                {
+                    var after = ScanFront(country, out var facing, out _);
+                    planned.FrontSize = after.Count;
+                    planned.Enemies = facing;
+                }
+                Spent("ai_plan", t);
+            }
             else { FollowCountry(country, st, front, near); Spent("ai_follow", t); }
             if (aiStates.TryGetValue(country, out st)) UpdateOffensives(country, st);
             t = CostStart();
@@ -321,6 +311,37 @@ namespace Hoi4.Units
             t = CostStart();
             ShipReserves(country);
             Spent("ai_ship", t);
+        }
+
+        /// <summary>The front the daily checks watch: our provinces bordering an enemy, a defended landmass's held line
+        /// in place of its border. ENEMIES: those across the border; BORDER: any province borders one.</summary>
+        List<ushort> ScanFront(ushort country, out SortedSet<ushort> enemies, out bool border)
+        {
+            var diplomacy = gameState.Diplomacy;
+            var front = new List<ushort>();
+            enemies = new SortedSet<ushort>();
+            foreach (ushort p in landProvinces)
+            {
+                if (hourCtrl[p] != country || Hoi4Regions.IsImpassable(p)) continue;
+                bool isFront = false;
+                foreach (ushort n in Neighbours(p))
+                {
+                    ushort e = hourCtrl[n];
+                    if (Hoi4Regions.IsImpassable(n) || e == 0 || e == country || !diplomacy.IsAtWar(country, e)) continue;
+                    isFront = true;
+                    enemies.Add(e);
+                }
+                if (isFront) front.Add(p);
+            }
+            border = front.Count > 0;
+            if (border && aiStates.TryGetValue(country, out var defs) && defs.Defence.Count > 0)
+            {
+                // a defended landmass's front is its line (what it still holds of it), not the border
+                int[] lab = Landmasses(country);
+                front.RemoveAll(p => lab[p] >= 0 && defs.Defence.ContainsKey(lab[p]));
+                foreach (var kv in defs.Defence) front.AddRange(HeldLineFront(country, kv.Value));
+            }
+            return front;
         }
 
         /// <summary>
@@ -1096,9 +1117,7 @@ namespace Hoi4.Units
             st.Theatres = theatres;
             st.ArmyTheatre.Clear();
             for (int ti = 0; ti < theatres.Count; ti++) foreach (int a in theatres[ti].Armies) st.ArmyTheatre[a] = ti;
-            st.Enemies = new SortedSet<ushort>();
-            foreach (var t in theatres) st.Enemies.UnionWith(t.Enemies);
-            st.FrontSize = front.Count;
+            // st.Enemies and st.FrontSize: RunCountry, after this, as its daily checks measure them
 
             var summary = new List<string>();
             foreach (var t in theatres)
