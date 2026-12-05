@@ -83,7 +83,7 @@ namespace Hoi4.Units
         // the march gets there. A march already under way when the attack came stays a march: the division stays
         // in the battle (ArrivalBlocker) and walks on when it is over
         readonly HashSet<ushort> withdrawing = new HashSet<ushort>();
-        System.IDisposable arrivedSub, startedSub;
+        Core.Units.UnitMovementQueue movementQueue; // its Arrived and Started: synchronous, in order with the hour
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
@@ -115,8 +115,10 @@ namespace Hoi4.Units
             var gs = gameState;
             gameState.Units.MovementQueue.LegTicks = (unit, from, to) => Hoi4Movement.LegHours(gs, unit, from, to); // hours
             gameState.Units.MovementQueue.ArrivalBlocker = Blocks;
-            arrivedSub = gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(e => { if (e.Layer == 0) OnArrived(e.UnitID, e.DestinationProvinceID); });
-            startedSub = gameState.EventBus.Subscribe<UnitMovementStartedEvent>(e => { if (e.Layer == 0) OnOrdered(e.UnitID); });
+            // the movement queue's own callbacks, not the per-frame events: a frame can run many hours
+            movementQueue = gameState.Units.MovementQueue;
+            movementQueue.Arrived += Arrived;
+            movementQueue.Started += Started;
         }
 
         void OnDestroy()
@@ -127,8 +129,11 @@ namespace Hoi4.Units
                 if (gameState.Units?.MovementQueue != null && gameState.Units.MovementQueue.ArrivalBlocker == (System.Func<ushort, ushort, bool>)Blocks)
                     gameState.Units.MovementQueue.ArrivalBlocker = null;
             }
-            arrivedSub?.Dispose();
-            startedSub?.Dispose();
+            if (movementQueue != null)
+            {
+                movementQueue.Arrived -= Arrived;
+                movementQueue.Started -= Started;
+            }
             Battles.Clear();
         }
 
@@ -184,6 +189,9 @@ namespace Hoi4.Units
             foreach (var b in Battles) if (b.To == at) return true;
             return false;
         }
+
+        void Arrived(ushort unitId, ushort from, ushort to) => OnArrived(unitId, to);
+        void Started(ushort unitId, ushort from, ushort to) => OnOrdered(unitId);
 
         /// <summary>A move order: given to a defender in its battle, it is a withdrawal (not an attack: a defender
         /// attacking out of its province is fighting another battle).</summary>

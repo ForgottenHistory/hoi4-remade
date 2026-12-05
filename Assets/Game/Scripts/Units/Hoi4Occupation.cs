@@ -146,16 +146,23 @@ namespace Hoi4.Units
             Shader.SetGlobalTexture(TexId, texture);
             dirty = true;
 
+            movementQueue = gameState.Units.MovementQueue;
+            movementQueue.Arrived += Arrived;
             subscriptions = new[]
             {
-                gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(e => { if (e.Layer == 0) OnArrived(e.UnitID, e.DestinationProvinceID); }),
                 gameState.EventBus.Subscribe<ProvinceControllerChangedEvent>(e => { Write(e.ProvinceId); dirty = true; FollowLakes(e.ProvinceId); }),
                 gameState.EventBus.Subscribe<ProvinceOwnershipChangedEvent>(e => { Write(e.ProvinceId); dirty = true; }),
             };
         }
 
+        // arrivals from the movement queue itself (synchronous, in order with the hour; the per-frame
+        // UnitMovementCompletedEvent comes after however many hours a frame ran)
+        Core.Units.UnitMovementQueue movementQueue;
+        void Arrived(ushort unitId, ushort from, ushort to) => OnArrived(unitId, to);
+
         void OnDestroy()
         {
+            if (movementQueue != null) movementQueue.Arrived -= Arrived;
             if (subscriptions != null)
                 foreach (var s in subscriptions) s?.Dispose();
             if (texture != null) Destroy(texture);

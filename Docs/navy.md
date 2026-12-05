@@ -167,8 +167,8 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       score for ships sunk, a positioning penalty for ships joining late.
 - [x] Found on the way (engine): unit movement stepped from the per-frame event queue, so results depended on how
       many hours a frame ran; country ids changed every session (parallel loading). Both fixed in the engine
-      (Log/2026/12/05/2-determinism-tick-order-and-load-order.md). Still open: the land arrival handlers
-      (`Hoi4Combat`, `Hoi4Occupation`) react to `UnitMovementCompletedEvent` from the same queue.
+      (Log/2026/12/05/2-determinism-tick-order-and-load-order.md), and the land arrival handlers (`Hoi4Combat`,
+      `Hoi4Occupation`) moved from the queued movement events to the queue's synchronous `Started` / `Arrived`.
 
 ### 6. Convoys
 - [ ] Convoy equipment (built at dockyards), the country's pool, how many each use takes: trade (resources
