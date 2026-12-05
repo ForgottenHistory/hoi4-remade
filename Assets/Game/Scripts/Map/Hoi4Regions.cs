@@ -20,6 +20,8 @@ namespace Hoi4.Map
         private static readonly HashSet<ushort> water = new HashSet<ushort>();
         private static readonly HashSet<int> impassableStates = new HashSet<int>();
         private static readonly Dictionary<int, List<ushort>> stateProvinces = new Dictionary<int, List<ushort>>();
+        private static readonly Dictionary<int, List<ushort>> regionProvinces = new Dictionary<int, List<ushort>>();
+        private static readonly List<int> seaRegionIds = new List<int>();
         private static readonly Dictionary<string, ushort> capitals = new Dictionary<string, ushort>();
         private static readonly List<int> stateIds = new List<int>();
         private static bool loaded;
@@ -57,6 +59,13 @@ namespace Hoi4.Map
         /// <summary>Every state id, sorted.</summary>
         public static IReadOnlyList<int> States => EnsureLoaded() ? stateIds : (IReadOnlyList<int>)System.Array.Empty<int>();
 
+        /// <summary>The provinces of a strategic region, sorted (empty when unknown).</summary>
+        public static IReadOnlyList<ushort> ProvincesOfRegion(int region) =>
+            EnsureLoaded() && regionProvinces.TryGetValue(region, out var l) ? l : (IReadOnlyList<ushort>)System.Array.Empty<ushort>();
+
+        /// <summary>Strategic regions with water provinces (sea regions), sorted.</summary>
+        public static IReadOnlyList<int> SeaRegions => EnsureLoaded() ? seaRegionIds : (IReadOnlyList<int>)System.Array.Empty<int>();
+
         /// <summary>A country's capital province (HOI4 history), 0 when unknown.</summary>
         public static ushort Capital(string tag) =>
             EnsureLoaded() && tag != null && capitals.TryGetValue(tag, out ushort p) ? p : (ushort)0;
@@ -77,7 +86,7 @@ namespace Hoi4.Map
         private static void Reset()
         {
             provinceState.Clear(); provinceRegion.Clear(); water.Clear(); impassableStates.Clear();
-            stateProvinces.Clear(); capitals.Clear(); stateIds.Clear();
+            stateProvinces.Clear(); capitals.Clear(); stateIds.Clear(); regionProvinces.Clear(); seaRegionIds.Clear();
             stateById = regionById = System.Array.Empty<int>();
             waterById = impassableById = System.Array.Empty<bool>();
             loaded = false; available = false;
@@ -110,6 +119,17 @@ namespace Hoi4.Map
                     list.Add(kv.Key);
                 }
                 foreach (var list in stateProvinces.Values) list.Sort();
+                foreach (var kv in provinceRegion)
+                {
+                    if (!regionProvinces.TryGetValue(kv.Value, out var list)) regionProvinces[kv.Value] = list = new List<ushort>();
+                    list.Add(kv.Key);
+                }
+                foreach (var kv in regionProvinces)
+                {
+                    kv.Value.Sort();
+                    foreach (ushort p in kv.Value) if (water.Contains(p)) { seaRegionIds.Add(kv.Key); break; }
+                }
+                seaRegionIds.Sort();
                 stateIds.AddRange(stateProvinces.Keys);
                 stateIds.Sort();
                 if (root["capitals"] is JObject caps)

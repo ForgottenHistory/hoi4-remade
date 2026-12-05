@@ -115,11 +115,32 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       `navy.tsv` has a `dest` column; notes `naval`/`move`, `auto_move`; perf column `navy` (about 1 ms a game day).
 
 ### 4. Missions
-- [ ] Patrol, strike force, convoy raiding, convoy escort, naval invasion support, training (navy experience),
-      mine laying / sweeping later. Mission over a set of sea regions, the task force moving between them;
-      engagement rules (do not engage / engage at low risk...).
-- [ ] Spotting: each side's detection in a region (ships' surface and sub detection, numbers, later planes and
-      radar) against visibility; a spotted enemy starts a battle with strike forces and patrols nearby.
+- [x] **Missions** (2026-12-05, `Hoi4Navy.Missions.cs`, `NavalMissionCommand`, `SetFleetRegionsCommand`): a task
+      force's mission, engagement rule (AGGRESSION_SETTINGS_VALUES: never, low 0.6, medium 1.25, high 2, always),
+      repair priority (low 45%, medium 65%, high 90%) and exercise cap; a fleet's strategic sea regions. Hold stays;
+      reserve fleet waits at home; patrol, convoy raiding and escort take one region each (the fleet's regions in
+      range, dealt out in id order) and keep to its middle water province; strike force waits in port; training
+      exercises off its home base: 0.3 x 0.7 experience points a ship a day up to Regular (30%) or the most,
+      organisation held at 20%, accidents (0.02 x 0.04 a ship an hour), the country's navy experience by HOI4's
+      formula (Germany training its Hochseeflotte: about 0.13 a day). Other missions' ships gain MISSION_EXP_RATIOS of
+      that. Moving outside the mission's regions costs ORG_COST_WHILE_MOVING by mission; a manual move puts a task
+      force on hold. Not yet: mines, invasion support (phase 7), convoy effects of raiding and escort (phase 6),
+      roaming inside a region, the country experience of missions other than training, the AI giving missions (phase 9).
+- [x] **Spotting** (`Hoi4Navy.Spotting.cs`), hourly at war: patrols, raiders and escorts spot one enemy task force
+      each in their region; progress from the country's base spotting (1% + 10% x T(0.1 x detection at sea there))
+      by the spotter's best detection x 0.1 x the target's best visibility x 0.1 an hour, plus catching up 0.2 a
+      knot, less for a target that runs (x 0.8, 0.5 a knot); submarines only after an hourly roll (the wiki's
+      5% formula). The scaling of the stats into percent is ours. At 100%, the spotter (by its engagement rule) and
+      the country's strike forces covering the region sail on the target and follow it while it stays spotted;
+      reaching it is contact. Engagement compares each side's strength against the other with HOI4's AGGRESSION_*
+      weights (guns and torpedoes by the enemy's share of capital ships, armour against piercing, depth charges
+      against submarines). Checked in a GER-ENG war: the Humber Force spots the training Hochseeflotte in 17 h but
+      won't take it on (50 against 145); a U-boat flotilla spots the Humber Force and the Ostseeflotte, a strike
+      force, sails out and meets it 12 h later; the same events at the same hours in two runs, and after a save and
+      load. Not yet: radar, planes, decryption, battles (phase 5).
+- [x] Bridge `navymission`, `navyregions`; `navy` shows mission rules, station, spotting and target. Notes `naval`:
+      mission, regions, spotting, spotted, contact, lost, accident. Save section "navy" version 2 (mission fields,
+      fleet regions, spotting). About 3 ms a game day at war.
 
 ### 5. Naval battles
 - [ ] Prototype first (`Tools/prototypes/navy/naval_battle.py`): positioning, screening efficiency, battle lines
@@ -169,3 +190,4 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 | 2026-12-05 | Phase 1: ship designs and 1936 fleets in the converter. |
 | 2026-12-05 | Archon unit layers; phase 2: `Hoi4Navy` (fleets layer, 1936 fleets), bridge, recording, save, civil wars, transfer_navy. |
 | 2026-12-05 | Phase 3: moving at sea, range, organisation, repair in port, return for repair, region names. |
+| 2026-12-05 | Phase 4: missions (hold, patrol, strike force, raiding, escort, training, reserve), engagement rules, spotting, interception. |

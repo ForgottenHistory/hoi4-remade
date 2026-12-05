@@ -5,8 +5,8 @@ using Core.Commands;
 namespace Hoi4.Navy
 {
     /// <summary>
-    /// GAME: sail a task force to a sea province or a friendly naval base (HOI4's manual move: its organisation
-    /// drops to 66%, Hoi4Navy.Sail). Destination 0 stops it where it is. Refused without a way by sea or beyond the
+    /// GAME: sail a task force to a sea province or a friendly naval base (HOI4's manual move: the task force goes on
+    /// hold, its organisation drops to 66%, Hoi4Navy.Sail). Destination 0 stops it where it is. Refused without a way by sea or beyond the
     /// task force's range (Hoi4Navy.PlanSail).
     /// </summary>
     public sealed class MoveTaskForceCommand : BaseCommand
@@ -31,6 +31,7 @@ namespace Hoi4.Navy
         public override void Execute(GameState gameState)
         {
             var navy = Hoi4Navy.Instance;
+            navy.SetMission(TaskForce, Hoi4Navy.Hold, -1, -1, -1); // HOI4: a manual move puts the task force on hold
             if (Destination == 0)
             {
                 navy.Sail(TaskForce, null, false, null);
@@ -54,6 +55,100 @@ namespace Hoi4.Navy
             CountryId = r.ReadUInt16();
             TaskForce = r.ReadUInt16();
             Destination = r.ReadUInt16();
+        }
+    }
+
+    /// <summary>
+    /// GAME: set task forces' mission (Hoi4Navy.Missions), engagement rule (0 never..4 always), repair priority
+    /// (0 never..3 high) and whether training goes on to the most experience. Mission null and -1 leave a part as it is.
+    /// </summary>
+    public sealed class NavalMissionCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public System.Collections.Generic.List<ushort> TaskForces;
+        public string Mission;
+        public int Engagement = -1, Repair = -1, ExerciseToMax = -1;
+
+        public string Refusal { get; private set; }
+
+        public override bool Validate(GameState gameState)
+        {
+            var navy = Hoi4Navy.Instance;
+            Refusal = null;
+            if (navy?.Units == null) Refusal = "no navy";
+            else if (TaskForces == null || TaskForces.Count == 0) Refusal = "no task forces";
+            else if (Mission != null && !Hoi4Navy.IsMission(Mission)) Refusal = $"no such mission (one of {string.Join(", ", Hoi4Navy.Missions)})";
+            else if (Engagement > 4 || Repair > 3) Refusal = "engagement 0..4, repair 0..3";
+            else
+                foreach (ushort u in TaskForces)
+                    if (navy.TaskForce(u) == null || navy.CountryOf(u) != CountryId || CountryId == 0) { Refusal = $"task force {u} isn't this country's"; break; }
+            return Refusal == null;
+        }
+
+        public override void Execute(GameState gameState)
+        {
+            foreach (ushort u in TaskForces) Hoi4Navy.Instance.SetMission(u, Mission, Engagement, Repair, ExerciseToMax);
+        }
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId);
+            Hoi4.Units.Hoi4CommandIo.WriteIds(w, TaskForces);
+            w.Write(Mission ?? "");
+            w.Write(Engagement); w.Write(Repair); w.Write(ExerciseToMax);
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16();
+            TaskForces = Hoi4.Units.Hoi4CommandIo.ReadIds(r);
+            Mission = r.ReadString();
+            if (Mission.Length == 0) Mission = null;
+            Engagement = r.ReadInt32(); Repair = r.ReadInt32(); ExerciseToMax = r.ReadInt32();
+        }
+    }
+
+    /// <summary>GAME: set the strategic sea regions a fleet's missions cover (Hoi4Navy.SetRegions).</summary>
+    public sealed class SetFleetRegionsCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public int Fleet;
+        public System.Collections.Generic.List<int> Regions;
+
+        public string Refusal { get; private set; }
+
+        public override bool Validate(GameState gameState)
+        {
+            var navy = Hoi4Navy.Instance;
+            var f = navy?.Fleet(Fleet);
+            Refusal = null;
+            if (f == null || f.Country != CountryId || CountryId == 0) Refusal = "not this country's fleet";
+            else if (Regions == null) Refusal = "no regions";
+            else
+                foreach (int r in Regions)
+                    if (System.Linq.Enumerable.Contains(Hoi4.Map.Hoi4Regions.SeaRegions, r) == false) { Refusal = $"region {r} isn't a sea region"; break; }
+            return Refusal == null;
+        }
+
+        public override void Execute(GameState gameState) => Hoi4Navy.Instance.SetRegions(Fleet, Regions);
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId); w.Write(Fleet);
+            w.Write(Regions?.Count ?? 0);
+            if (Regions != null) foreach (int r in Regions) w.Write(r);
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); Fleet = r.ReadInt32();
+            int n = r.ReadInt32();
+            Regions = new System.Collections.Generic.List<int>(n);
+            for (int i = 0; i < n; i++) Regions.Add(r.ReadInt32());
         }
     }
 }

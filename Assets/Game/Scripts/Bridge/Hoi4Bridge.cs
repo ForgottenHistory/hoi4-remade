@@ -104,6 +104,8 @@ namespace Hoi4.Bridge
             });
             DebugBridge.Register("navy", "[@TAG] [ships]: fleets (home base), task forces (unit, province and sea region, mission, ships by type, HP, organisation, speed, range, distance to a friendly base, where it sails, ships repairing); with ships, each ship's design and stats", Navy);
             DebugBridge.Register("navymove", "[@TAG] TASKFORCE PROVINCE|stop: sail a task force (MoveTaskForceCommand: a way by sea, in range)", NavyMove);
+            DebugBridge.Register("navymission", "[@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]: set task forces' mission (hold, patrol, strike_force, convoy_raiding, convoy_escort, training, reserve_fleet) and rules (NavalMissionCommand)", NavyMission);
+            DebugBridge.Register("navyregions", "[@TAG] FLEET REGION[,REGION...]|none: the strategic sea regions a fleet's missions cover (SetFleetRegionsCommand)", NavyRegions);
             DebugBridge.Register("navydamage", "[@TAG] TASKFORCE SHARE: test aid, each ship's HP and organisation to SHARE (0..1) of its most", NavyDamage);
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
             DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category, shared slots, dynamic modifiers", State);
@@ -550,7 +552,9 @@ namespace Hoi4.Bridge
             int total = 0;
             foreach (var f in navy.FleetsOf(c))
             {
-                sb.Append($"fleet {f.Id} {f.Name} (home {f.HomeBase})\n");
+                sb.Append($"fleet {f.Id} {f.Name} (home {f.HomeBase})");
+                if (f.Regions.Count > 0) sb.Append(" regions " + string.Join(", ", System.Linq.Enumerable.Select(f.Regions, g => $"{g} {RegionName(g)}")));
+                sb.Append('\n');
                 foreach (ushort u in f.TaskForces)
                 {
                     var tf = navy.TaskForce(u);
@@ -581,6 +585,13 @@ namespace Hoi4.Bridge
                     int repairing = 0;
                     foreach (var s in tf.Ships) if (navy.RepairingToday.Contains(s.Id)) repairing++;
                     if (repairing > 0) sb.Append($"; {repairing} repairing");
+                    sb.Append($"; engage {Hoi4.Navy.Hoi4Navy.EngagementNames[tf.Engagement]}, repair {Hoi4.Navy.Hoi4Navy.RepairNames[tf.RepairPriority]}");
+                    if (tf.Mission == Hoi4.Navy.Hoi4Navy.Training) sb.Append(tf.ExerciseToMax ? ", until max" : ", until regular");
+                    if (tf.Station != 0) sb.Append($", station {SeaRegion(navy.RegionSpot(tf.Station))}");
+                    if (tf.Repairing) sb.Append(", back for repair");
+                    var (spotTarget, spotProgress) = navy.SpottingOf(u);
+                    if (spotTarget != 0) sb.Append($"; spotting {spotTarget} ({Tag(navy.CountryOf(spotTarget))}) {spotProgress.ToFloat().ToString("0.#", inv)}%");
+                    if (tf.Target != 0) sb.Append($"; intercepting {tf.Target} ({Tag(navy.CountryOf(tf.Target))})");
                     sb.Append('\n');
                     if (!ships) continue;
                     foreach (var s in tf.Ships)
@@ -608,6 +619,47 @@ namespace Hoi4.Bridge
             if (region < 0) return "no region";
             string key = "STRATEGICREGION_" + region;
             return Hoi4.UI.Hoi4Text.Has(key) ? $"{Hoi4.UI.Hoi4Text.Get(key)}, region {region}" : $"region {region}";
+        }
+
+        static string RegionName(int region) =>
+            Hoi4.UI.Hoi4Text.Has("STRATEGICREGION_" + region) ? Hoi4.UI.Hoi4Text.Get("STRATEGICREGION_" + region) : "";
+
+        // navymission [@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]: through NavalMissionCommand
+        static void NavyMission(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out var rest);
+            const string usage = "usage: navymission [@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]";
+            if (Hoi4.Navy.Hoi4Navy.Instance == null || rest.Length < 2) { r.Reply(usage); return; }
+            var ids = new List<ushort>();
+            foreach (var part in rest[0].Split(','))
+                if (ushort.TryParse(part, out ushort id)) ids.Add(id); else { r.Reply(usage); return; }
+            var cmd = new Hoi4.Navy.NavalMissionCommand { CountryId = c, TaskForces = ids, Mission = rest[1] == "-" ? null : rest[1] };
+            for (int i = 2; i < rest.Length; i++)
+            {
+                if (rest[i].StartsWith("engage=") && int.TryParse(rest[i].Substring(7), out int e)) cmd.Engagement = e;
+                else if (rest[i].StartsWith("repair=") && int.TryParse(rest[i].Substring(7), out int p)) cmd.Repair = p;
+                else if (rest[i] == "max") cmd.ExerciseToMax = 1;
+                else if (rest[i] == "regular") cmd.ExerciseToMax = 0;
+                else { r.Reply(usage); return; }
+            }
+            bool ok = Engine.ArchonEngine.Instance.GameState.TryExecuteCommand(cmd, out _);
+            r.Reply(ok ? $"{ids.Count} task force(s): {cmd.Mission ?? "mission unchanged"}" : $"refused: {cmd.Refusal ?? "?"}");
+        }
+
+        // navyregions [@TAG] FLEET REGION[,REGION...]|none: through SetFleetRegionsCommand
+        static void NavyRegions(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out var rest);
+            const string usage = "usage: navyregions [@TAG] FLEET REGION[,REGION...]|none";
+            if (Hoi4.Navy.Hoi4Navy.Instance == null || rest.Length < 2 || !int.TryParse(rest[0], out int fleet)) { r.Reply(usage); return; }
+            var regions = new List<int>();
+            if (rest[1] != "none")
+                foreach (var part in rest[1].Split(','))
+                    if (int.TryParse(part, out int g)) regions.Add(g); else { r.Reply(usage); return; }
+            var cmd = new Hoi4.Navy.SetFleetRegionsCommand { CountryId = c, Fleet = fleet, Regions = regions };
+            bool ok = Engine.ArchonEngine.Instance.GameState.TryExecuteCommand(cmd, out _);
+            r.Reply(ok ? $"fleet {fleet}: " + (regions.Count == 0 ? "no regions" : string.Join(", ", System.Linq.Enumerable.Select(regions, g => $"{g} {RegionName(g)}")))
+                       : $"refused: {cmd.Refusal ?? "?"}");
         }
 
         // navymove [@TAG] TASKFORCE PROVINCE|stop: through MoveTaskForceCommand

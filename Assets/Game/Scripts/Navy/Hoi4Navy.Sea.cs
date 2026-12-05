@@ -18,8 +18,9 @@ namespace Hoi4.Navy
     /// destination in range: no farther by sea from a friendly naval base than the task force's range, its
     /// shortest-ranged ship's (Hoi4SeaRules).
     ///
-    /// Organisation, hourly: moving costs ORG_COST_WHILE_MOVING (hold 0.3 a ship an hour), not below
-    /// MIN_ORG_ON_MANUAL_MOVE 10% of the most; a manual order cuts it to MAX_ORG_ON_MANUAL_MOVE 66% at once. Not
+    /// Organisation, hourly: moving costs ORG_COST_WHILE_MOVING by mission (hold 0.3 a ship an hour, patrol 0.2...;
+    /// nothing within the mission's own regions, ORG_COST_WHILE_MOVING_IN_MISSION_ZONE), not below
+    /// MIN_ORG_ON_MANUAL_MOVE 10% of the most; training holds it at TRAINING_ORG 20%; a manual order cuts it to MAX_ORG_ON_MANUAL_MOVE 66% at once. Not
     /// moving, at sea or in port, a ship regains SHIP_MORALE_TO_ORG_REGAIN_BASE 0.2 an hour (ships have no
     /// default_morale: this is their recovery rate, as default_morale is a division's).
     ///
@@ -29,22 +30,23 @@ namespace Hoi4.Navy
     /// no dockyards, no repairs; HOI4: each dockyard repairs one ship at a time). The most damaged ships go first.
     /// "Each level repairs X strength" is our reading of NAVALBASE_REPAIR_MULT as a share of the most HP a day.
     /// Repair dockyards aren't taken from production yet (no ships are built yet: phase 8).
-    /// A task force standing at sea below REPAIR_AND_RETURN_PRIO_HIGH 90% of its HP (HOI4's default repair priority,
-    /// "high", as the 1936 fleets have it) sails to its home base, or the nearest friendly base when its home isn't
-    /// friendly or reachable. Per task force priorities and splitting off damaged ships come with missions (phase 4).
+    /// A task force at sea below its repair priority's share of its HP (REPAIR_AND_RETURN_PRIO_*: low 45%, medium 65%,
+    /// high 90%, HOI4's default and the 1936 fleets'; "don't repair" never) sails to its home base, or the nearest
+    /// friendly base when its home isn't friendly or reachable, and its mission waits until it is whole. Not yet:
+    /// splitting off only the damaged ships (Automatic split off).
     /// Not yet: fuel (no fuel system), supply's effect on repair, modifiers.
     /// </summary>
     public sealed partial class Hoi4Navy
     {
         public static readonly FP KmPerKnot = FP.FromInt(2);                          // NAVAL_SPEED_MODIFIER 0.1 / LAND_SPEED_MODIFIER 0.05
         static readonly FP MinSpeed = FP.One;                                         // MINIMUM_SHIP_SPEED
-        static readonly FP OrgCostMoving = FP.FromFraction(3, 10);                    // ORG_COST_WHILE_MOVING (hold), per hour
         static readonly FP MinOrgMoving = FP.FromFraction(1, 10);                     // MIN_ORG_ON_MANUAL_MOVE
         static readonly FP MaxOrgManualMove = FP.FromFraction(66, 100);               // MAX_ORG_ON_MANUAL_MOVE
         static readonly FP OrgRegain = FP.FromFraction(2, 10);                        // SHIP_MORALE_TO_ORG_REGAIN_BASE, per hour
         static readonly FP RepairPerLevel = FP.FromFraction(5, 100);                  // NAVALBASE_REPAIR_MULT, of the most HP a day
         static readonly FP RepairDockyardShare = FP.FromFraction(25, 100);            // INITIAL_ALLOWED_DOCKYARD_RATIO_FOR_REPAIRS
-        static readonly FP ReturnForRepair = FP.FromFraction(90, 100);                // REPAIR_AND_RETURN_PRIO_HIGH
+        // REPAIR_AND_RETURN_PRIO_LOW/MEDIUM/HIGH: below this share of its HP a task force sails home to repair (0: never)
+        static readonly FP[] ReturnForRepair = { FP.Zero, FP.FromFraction(45, 100), FP.FromFraction(65, 100), FP.FromFraction(90, 100) };
 
         GameState gameState;
 
@@ -144,23 +146,30 @@ namespace Hoi4.Navy
                 path[0], path[path.Count - 1], why ?? "");
         }
 
-        /// <summary>Hourly, from Hoi4Simulation: organisation lost while moving, regained while not.</summary>
+        /// <summary>Hourly, from Hoi4Simulation: organisation lost while moving, regained while not; at war, spotting
+        /// and task forces sailing on what they spotted.</summary>
         public void SimulateHour()
         {
             if (Units == null) return;
+            if (gameState.Diplomacy != null && gameState.Diplomacy.GetWarCount() > 0) SimulateSpotting();
+            else if (spotting.Count > 0) EndSpotting();
             var queue = Units.MovementQueue;
             foreach (var tf in taskForces.Values)
             {
                 bool moving = queue.IsUnitMoving(tf.UnitId);
+                FP cost = moving ? MovingOrgCost(tf) : FP.Zero;
+                bool training = tf.Mission == Training && !tf.Repairing;
                 foreach (var s in tf.Ships)
                 {
+                    FP most = training ? s.MaxOrganisation * TrainingOrg : s.MaxOrganisation;
                     if (moving)
                     {
                         FP floor = s.MaxOrganisation * MinOrgMoving;
-                        if (s.Organisation > floor) s.Organisation = FP.Max(floor, s.Organisation - OrgCostMoving);
+                        if (s.Organisation > floor && cost > FP.Zero) s.Organisation = FP.Max(floor, s.Organisation - cost);
                     }
-                    else if (s.Organisation < s.MaxOrganisation)
-                        s.Organisation = FP.Min(s.MaxOrganisation, s.Organisation + OrgRegain);
+                    else if (s.Organisation < most)
+                        s.Organisation = FP.Min(most, s.Organisation + OrgRegain);
+                    if (s.Organisation > most) s.Organisation = most; // an exercise holds it at 20%
                 }
             }
         }
@@ -182,6 +191,7 @@ namespace Hoi4.Navy
             unitOrder.Sort();
             Repair();
             ReturnDamaged();
+            MissionsDay();
         }
 
         void Repair()
@@ -227,15 +237,25 @@ namespace Hoi4.Navy
             }
         }
 
+        /// <summary>The task force's HP as a share of its most.</summary>
+        public static FP HpShare(Hoi4TaskForce tf)
+        {
+            FP hp = FP.Zero, max = FP.Zero;
+            foreach (var s in tf.Ships) { hp += s.Strength; max += s.MaxStrength; }
+            return max > FP.Zero ? hp / max : FP.One;
+        }
+
         void ReturnDamaged()
         {
             var queue = Units.MovementQueue;
             foreach (ushort u in unitOrder)
             {
-                if (!taskForces.TryGetValue(u, out var tf) || queue.IsUnitMoving(u) || InPort(u)) continue;
-                FP hp = FP.Zero, max = FP.Zero;
-                foreach (var s in tf.Ships) { hp += s.Strength; max += s.MaxStrength; }
-                if (max <= FP.Zero || hp >= max * ReturnForRepair) continue;
+                if (!taskForces.TryGetValue(u, out var tf)) continue;
+                FP share = HpShare(tf);
+                if (tf.Repairing && share >= FP.One) tf.Repairing = false; // whole again: back to its mission
+                if (queue.IsUnitMoving(u) || InPort(u)) continue;
+                FP below = ReturnForRepair[System.Math.Clamp(tf.RepairPriority, 0, ReturnForRepair.Length - 1)];
+                if (share >= below) continue;
                 var unit = Units.GetUnit(u);
                 var fleet = Fleet(tf.Fleet);
                 List<ushort> path = null;
@@ -243,7 +263,11 @@ namespace Hoi4.Navy
                 else if (Sea.DistanceToBase(unit.countryID, unit.provinceID, out ushort nearest) >= 0 && nearest != 0)
                     PlanSail(u, nearest, out path, out _);
                 if (path != null && path.Count >= 2)
-                    Sail(u, path, false, $"repair: {(hp / max * FP.FromInt(100)).ToInt()}% HP");
+                {
+                    tf.Repairing = true;
+                    tf.Target = 0;
+                    Sail(u, path, false, $"repair: {(share * FP.FromInt(100)).ToInt()}% HP");
+                }
             }
         }
     }

@@ -144,7 +144,7 @@ Exit code 2 means the game isn't in Play: press it yourself with the Unity CLI (
 - `describe [@TAG] statements`: an effect's tooltip text, without doing it;
 - `tooltip decision ID [TARGET]`, `tooltip focus ID`: the text the player sees;
 - `focus [@TAG] ID` (completes it, the reward runs), `decision [@TAG] ID [TARGET]`, `event [@TAG] ID`, `pp [@TAG] N`, `xp [@TAG] N [army|navy|air]`;
-- `navy [@TAG] [ships]` (fleets, task forces with region, speed, range, where they sail, ships and their design stats), `navymove [@TAG] TASKFORCE PROVINCE|stop` (through the command), `navydamage [@TAG] TASKFORCE SHARE` (test aid);
+- `navy [@TAG] [ships]` (fleets, task forces with region, speed, range, where they sail, ships and their design stats), `navymove [@TAG] TASKFORCE PROVINCE|stop`, `navymission [@TAG] TF[,TF] MISSION [engage=N] [repair=N] [max]`, `navyregions [@TAG] FLEET REGION,...` (through the commands), `navydamage [@TAG] TASKFORCE SHARE` (test aid);
 - `country [TAG]` (party, political power, ideas, focus, flags, variables, dynamic modifiers), `state ID` (owner, controller, cores, claims, shared slots, dynamic modifiers), `supply PROVINCE` (hub supply with each source's flow, state supply, the divisions there and their supply ratio), `missing [N]` (script calls the game lacks so far);
 - `wars [@TAG]`: the AI's war strategies on, war goals held and being justified, wars;
 - `law [@TAG] [LAW]`: the law slots, the Officer Corps' spirit slots among them (current, each law's cost, AI weight and why it can't be enacted), or enact one through the command; `advisor [@TAG] [hire|fire KEY SLOT]`: the advisor slots (hired, candidates), or hire or fire through the command;

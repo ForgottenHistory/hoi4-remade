@@ -35,7 +35,13 @@ namespace Hoi4.Navy
         public ushort UnitId;
         public int Fleet;
         public string Name;
-        public string Mission = "hold"; // what it does (missions come in phase 4: Docs/navy.md)
+        public string Mission = "hold"; // what it does (Hoi4Navy.Missions.cs): hold, patrol, strike_force...
+        public int Engagement = 2;      // engagement rule: 0 never, 1 low, 2 medium, 3 high, 4 always (AGGRESSION_SETTINGS_VALUES)
+        public int RepairPriority = 3;  // 0 don't repair, 1 low, 2 medium, 3 high (REPAIR_AND_RETURN_PRIO_*)
+        public bool ExerciseToMax;      // training goes on past Regular, to the most experience
+        public int Station;             // the strategic region its mission keeps it in (0: none)
+        public bool Repairing;          // sent home to repair: its mission waits until it is whole
+        public ushort Target;           // the enemy task force it sails to intercept (0: none)
         public readonly List<Hoi4Ship> Ships = new List<Hoi4Ship>();
     }
 
@@ -47,6 +53,7 @@ namespace Hoi4.Navy
         public string Name;
         public ushort HomeBase;     // land province with the naval base
         public readonly List<ushort> TaskForces = new List<ushort>();
+        public readonly List<int> Regions = new List<int>();   // strategic sea regions its missions cover, sorted
     }
 
     /// <summary>
@@ -131,7 +138,7 @@ namespace Hoi4.Navy
             if (gs == null) yield break;
             Units = gs.CreateUnitLayer(Layer, 4000);
             SetUpSea(gs);
-            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 1, Save, Load);
+            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 2, Save, Load);
             if (Units.GetUnitCount() == 0) Spawn1936(gs);
             IsLoaded = true;
         }
@@ -237,6 +244,8 @@ namespace Hoi4.Navy
             }
             into.TaskForces.Add(unitId);
             tf.Fleet = into.Id;
+            tf.Mission = "hold"; tf.Station = 0; tf.Target = 0; // a new owner gives its own orders
+            spotting.Remove(unitId);
             Units.TransferUnit(unitId, to);
             DropEmptyFleets();
         }
@@ -306,11 +315,15 @@ namespace Hoi4.Navy
             foreach (var f in fleets.Values)
             {
                 w.Write(f.Id); w.Write(f.Country); w.Write(f.Name ?? ""); w.Write(f.HomeBase);
+                w.Write(f.Regions.Count);
+                foreach (int region in f.Regions) w.Write(region);
                 w.Write(f.TaskForces.Count);
                 foreach (ushort u in f.TaskForces)
                 {
                     var tf = taskForces[u];
                     w.Write(u); w.Write(tf.Name ?? ""); w.Write(tf.Mission ?? "");
+                    w.Write(tf.Engagement); w.Write(tf.RepairPriority); w.Write(tf.ExerciseToMax); w.Write(tf.Station);
+                    w.Write(tf.Repairing); w.Write(tf.Target);
                     w.Write(tf.Ships.Count);
                     foreach (var s in tf.Ships)
                     {
@@ -320,6 +333,7 @@ namespace Hoi4.Navy
                     }
                 }
             }
+            SaveSpotting(w);
         }
 
         void Load(BinaryReader r, int version)
@@ -333,10 +347,20 @@ namespace Hoi4.Navy
             {
                 var f = new Hoi4Fleet { Id = r.ReadInt32(), Country = r.ReadUInt16(), Name = r.ReadString(), HomeBase = r.ReadUInt16() };
                 fleets[f.Id] = f;
+                if (version >= 2)
+                {
+                    int nr = r.ReadInt32();
+                    for (int k = 0; k < nr; k++) f.Regions.Add(r.ReadInt32());
+                }
                 int nt = r.ReadInt32();
                 for (int j = 0; j < nt; j++)
                 {
                     var tf = new Hoi4TaskForce { UnitId = r.ReadUInt16(), Fleet = f.Id, Name = r.ReadString(), Mission = r.ReadString() };
+                    if (version >= 2)
+                    {
+                        tf.Engagement = r.ReadInt32(); tf.RepairPriority = r.ReadInt32(); tf.ExerciseToMax = r.ReadBoolean();
+                        tf.Station = r.ReadInt32(); tf.Repairing = r.ReadBoolean(); tf.Target = r.ReadUInt16();
+                    }
                     int ns = r.ReadInt32();
                     for (int k = 0; k < ns; k++)
                         tf.Ships.Add(new Hoi4Ship
@@ -349,6 +373,8 @@ namespace Hoi4.Navy
                     f.TaskForces.Add(tf.UnitId);
                 }
             }
+            if (version >= 2) LoadSpotting(r);
+            else ClearSpotting();
         }
     }
 }
