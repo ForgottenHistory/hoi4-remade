@@ -116,6 +116,7 @@ namespace Hoi4.Decisions
         {
             public List<int> Categories;                                     // allowed, by priority; null: not yet asked
             public HashSet<int> Allowed;                                     // decisions allowed
+            public bool AllowedReady;                                        // worked out with the scripts ready
             public readonly List<RunningDecision> Running = new List<RunningDecision>();
             public readonly Dictionary<(int, ushort), ulong> ReEnable = new Dictionary<(int, ushort), ulong>();  // MaxValue: never
         }
@@ -303,7 +304,9 @@ namespace Hoi4.Decisions
         CountryState Of(ushort country)
         {
             if (!countries.TryGetValue(country, out var s)) countries[country] = s = new CountryState();
-            if (s.Categories == null) Allow(country, s);
+            // Worked out once, but only with the scripts ready: before, every allowed trigger answers false, and a
+            // country asked that early kept no categories all session (no AI decision taken in a whole game)
+            if (s.Categories == null || (!s.AllowedReady && Hoi4Script.IsReady)) Allow(country, s);
             return s;
         }
 
@@ -312,6 +315,7 @@ namespace Hoi4.Decisions
         {
             s.Categories = new List<int>();
             s.Allowed = new HashSet<int>();
+            s.AllowedReady = Hoi4Script.IsReady;
             foreach (var c in categories)
             {
                 if (c.Decisions.Count == 0 && !c.VisibleWhenEmpty) continue;

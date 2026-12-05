@@ -56,6 +56,9 @@ namespace Hoi4.Politics
                 double bar = current < 0 ? 0 : -1;   // the current law's weight, asked once a candidate is affordable
                 foreach (int law in laws)
                 {
+                    // never enacted unless allowed (CanChange), and allowed is cached: the industrial concern slot holds
+                    // every country's concerns (284), each weighed in Lua for every country weekly before this
+                    if (law == current || !Hoi4Laws.IsAllowed(country, law)) continue;
                     double cost = Hoi4Laws.Cost(country, law);
                     // a spirit is paid with experience, of which nothing is kept back
                     bool spirit = Hoi4Laws.Law(law).Xp >= 0;

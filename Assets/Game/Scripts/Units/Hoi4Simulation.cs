@@ -28,9 +28,10 @@ namespace Hoi4.Units
 
         // Timing, per day: [0] combat hourly, [1] plans hourly, [2] AI hourly (break-offs and that hour's
         // countries' attacks), [3] recorder, [4] combat daily, [5] equipment, [6] manpower, [7] plans daily,
-        // [8] war, [9] AI wars, [10] production, [11] AI production, [12] construction, [13] AI construction, [14] deployment, [15] AI deployment, [16] AI army, [17] railways, [18] supply, [19] weather, [20] research, [21] AI research, [22] AI tank designs, [23] focuses, political power, party popularity and world tension, [24] AI focus picks, ... [31] navy (hourly organisation, daily repair); then the worst single hour of [0], [1], [2], and the plans' daily line refresh
+        // [8] war, [9] AI wars, [10] production, [11] AI production, [12] construction, [13] AI construction, [14] deployment, [15] AI deployment, [16] AI army, [17] railways, [18] supply, [19] weather, [20] research, [21] AI research, [22] AI tank designs, [23] focuses, [24] AI focus picks, ... [31] navy (hourly organisation, daily repair), [33] world tension and diplomacy, [34] political and command power, [35] experience, [36] doctrines, [37] party popularity and elections, [38] timed ideas; then the worst single hour of [0], [1], [2], and the plans' daily line refresh
         static readonly string[] PerfNames =
-            { "combat_h", "plans_h", "ai_h", "recorder", "combat_d", "equipment", "manpower", "plans_d", "war", "ai_wars", "production", "ai_production", "construction", "ai_construction", "deployment", "ai_deployment", "ai_army", "railways", "supply", "weather", "research", "ai_research", "ai_tanks", "focus", "ai_focus", "events", "decisions", "ai_decisions", "on_actions", "ai_diplomacy", "ai_politics", "navy", "ai_navy" };
+            { "combat_h", "plans_h", "ai_h", "recorder", "combat_d", "equipment", "manpower", "plans_d", "war", "ai_wars", "production", "ai_production", "construction", "ai_construction", "deployment", "ai_deployment", "ai_army", "railways", "supply", "weather", "research", "ai_research", "ai_tanks", "focus", "ai_focus", "events", "decisions", "ai_decisions", "on_actions", "ai_diplomacy", "ai_politics", "navy", "ai_navy",
+              "tension_diplomacy", "power", "experience", "doctrines", "politics", "ideas" };
         static readonly string[] MaxNames = { "combat_h_max", "plans_h_max", "ai_h_max", "plans_refresh", "plans_distribute", "plans_ai" };
         readonly double[] perf = new double[PerfNames.Length];
         // managed memory each step allocated that day, bytes (alloc.tsv): what feeds the garbage collector
@@ -263,29 +264,35 @@ namespace Hoi4.Units
             Measure(10, () => Hoi4.Production.Hoi4Production.Instance?.SimulateDay()); // factories to lines, output into the stockpiles
             Measure(5, () => Hoi4Equipment.Instance?.SimulateDay()); // equipment deliveries from the stockpiles
             Measure(20, () => Hoi4.Research.Hoi4Research.Instance?.SimulateDay()); // empty research slots save a day
-            Measure(23, () =>
+            var research = Hoi4.Research.Hoi4Research.Instance;
+            var gsDay = Engine.ArchonEngine.Instance.GameState;
+            Measure(33, () =>
             {
-                var research = Hoi4.Research.Hoi4Research.Instance;
-                var gs = Engine.ArchonEngine.Instance.GameState;
-                Hoi4.War.Hoi4WorldTension.Initialize(gs);
+                Hoi4.War.Hoi4WorldTension.Initialize(gsDay);
                 Hoi4.War.Hoi4WorldTension.SimulateDay(); // tension from countries at peace decays
-                Hoi4.Diplomacy.Hoi4Diplomacy.Initialize(gs); // (done while loading unless a day came first)
+                Hoi4.Diplomacy.Hoi4Diplomacy.Initialize(gsDay); // (done while loading unless a day came first)
                 Hoi4.Diplomacy.Hoi4Diplomacy.SimulateDay(); // justifications, war goals and pacts lapsing, requests
-                if (research != null && research.IsReady)
+            });
+            if (research != null && research.IsReady)
+            {
+                Measure(34, () =>
                 {
                     Hoi4.Modifiers.Hoi4PoliticalPower.SimulateDay(research.Countries); // the day's political power
                     Hoi4.Modifiers.Hoi4CommandPower.SimulateDay(research.Countries);   // and command power
-                    Hoi4Experience.SimulateDay(research.Countries, Hoi4Divisions.Instance); // and experience: modifiers, the day's exercises and battles
-                    // doctrine mastery from the day's battles and exercises; the AI buys subdoctrines (each country weekly)
-                    Hoi4.Doctrines.Hoi4Doctrines.SimulateDay(gs, research.Countries, day, c => RunsAI && c != PlayerCountry);
-                    Hoi4.Modifiers.Hoi4Politics.Initialize(gs);
+                });
+                Measure(35, () => Hoi4Experience.SimulateDay(research.Countries, Hoi4Divisions.Instance)); // and experience: modifiers, the day's exercises and battles
+                // doctrine mastery from the day's battles and exercises; the AI buys subdoctrines (each country weekly)
+                Measure(36, () => Hoi4.Doctrines.Hoi4Doctrines.SimulateDay(gsDay, research.Countries, day, c => RunsAI && c != PlayerCountry));
+                Measure(37, () =>
+                {
+                    Hoi4.Modifiers.Hoi4Politics.Initialize(gsDay);
                     Hoi4.Modifiers.Hoi4Politics.SimulateDay(research.Countries); // party popularity drift
-                    var date = gs.Time.GetCurrentGameTime();
+                    var date = gsDay.Time.GetCurrentGameTime();
                     Hoi4.Modifiers.Hoi4Politics.HoldElections(date.Year, date.Month, date.Day); // election days: on_new_term_election
-                }
-                Hoi4.Focus.Hoi4Focus.Instance?.SimulateDay(); // a day on each country's focus; finished ones run their reward script
-                Hoi4.Scripts.Hoi4Script.SimulateIdeasDay(); // timed ideas that ran out are taken (their on_remove runs)
-            });
+                });
+            }
+            Measure(23, () => Hoi4.Focus.Hoi4Focus.Instance?.SimulateDay()); // a day on each country's focus; finished ones run their reward script
+            Measure(38, () => Hoi4.Scripts.Hoi4Script.SimulateIdeasDay()); // timed ideas that ran out are taken (their on_remove runs)
             Measure(26, () => Hoi4.Decisions.Hoi4Decisions.Instance?.SimulateDay(day)); // running decisions and missions end; missions activate
             Measure(28, () => Hoi4.Events.Hoi4OnActions.SimulateDay(day)); // on_actions: on_startup once, each country's daily, weekly, monthly hooks
             Measure(14, () => Hoi4.Deployment.Hoi4Deployment.Instance?.SimulateDay()); // training lines: men, the equipment the field left, training, deploying

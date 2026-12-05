@@ -25,6 +25,7 @@ namespace Hoi4.Politics
     public static class Hoi4Laws
     {
         static readonly Dictionary<(ushort country, int law), bool> allowed = new Dictionary<(ushort, int), bool>();
+        static readonly Dictionary<string, string> costFactorKeys = new Dictionary<string, string>(); // slot -> its cost modifier's key
         static readonly Dictionary<string, int> byId = new Dictionary<string, int>();
         static readonly Dictionary<string, List<int>> bySlot = new Dictionary<string, List<int>>();
         static readonly List<string> slots = new List<string>();
@@ -107,7 +108,8 @@ namespace Hoi4.Politics
             var current = Law(Current(country, l.Slot));
             if (l.Level > 0 && current != null && current.Level > 0 && current.Level != l.Level)
                 cost *= System.Math.Abs(l.Level - current.Level);
-            double factor = Hoi4Modifiers.Sum(country, l.Slot + Hoi4Modifiers.CostFactorSuffix).ToDouble();
+            if (!costFactorKeys.TryGetValue(l.Slot, out string key)) costFactorKeys[l.Slot] = key = l.Slot + Hoi4Modifiers.CostFactorSuffix;
+            double factor = Hoi4Modifiers.Sum(country, key).ToDouble();
             return System.Math.Max(0, System.Math.Round(cost * (1 + factor), 2));
         }
 
@@ -143,8 +145,9 @@ namespace Hoi4.Politics
         {
             var l = Law(law);
             if (l == null || country == 0) return false;
-            if (!allowed.TryGetValue((country, law), out bool a))
-                allowed[(country, law)] = a = Hoi4Script.LawChoice(l.Id).IsAllowed(country);
+            if (allowed.TryGetValue((country, law), out bool a)) return a;
+            a = Hoi4Script.LawChoice(l.Id).IsAllowed(country);
+            if (Hoi4Script.IsReady) allowed[(country, law)] = a; // before, every trigger answers false: not kept
             return a;
         }
 
