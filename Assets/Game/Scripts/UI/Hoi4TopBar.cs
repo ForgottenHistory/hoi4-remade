@@ -214,7 +214,7 @@ namespace Hoi4.UI
             if (constructionButton != null) constructionButton.EnableInClassList("open", Hoi4ConstructionPanel.IsOpen);
             if (deploymentButton != null) deploymentButton.EnableInClassList("open", Hoi4DeploymentPanel.IsOpen);
             if (researchButton != null) researchButton.EnableInClassList("open", Hoi4ResearchPanel.IsOpen);
-            if (officersButton != null) officersButton.EnableInClassList("open", Hoi4OfficerCorpsPanel.IsOpen);
+            if (officersButton != null) officersButton.EnableInClassList("open", Hoi4OfficerCorpsPanel.IsOpen || Hoi4DoctrinePanel.IsOpen);
         }
 
         void LoadStats()

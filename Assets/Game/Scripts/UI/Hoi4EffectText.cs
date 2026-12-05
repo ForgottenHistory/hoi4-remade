@@ -25,6 +25,9 @@ namespace Hoi4.UI
         public static string Render(EffectDescription d, System.Func<string, string> focusName = null) =>
             d == null ? "" : Hoi4Text.Rich(Markup(d, focusName));
 
+        /// <summary>The description as HOI4 markup, for a tooltip built as markup (the tooltip layer formats it).</summary>
+        public static string RenderMarkup(EffectDescription d) => d == null ? "" : Markup(d, null);
+
         /// <summary>Render's text with HOI4's markup kept (a random effect's branches nest their own).</summary>
         static string Markup(EffectDescription d, System.Func<string, string> focusName)
         {

@@ -1,0 +1,113 @@
+/* HOI4's doctrine view (interface/doctrines/doctrines_view.gui). Positions and sizes are HOI4's, in HOI4 pixels.
+   Sprites from gfx/interface/doctrines/ (converter: Tools/hoi4_doctrines.py write_gfx). What Hoi4DoctrinePanel builds
+   is placed in code; here are the frame and the looks. Prototype: Tools/prototypes/doctrines/render_doctrines.py */
+
+/* country_doctrine_view (0, 82) */
+.dv-window { position: absolute; left: 0; top: 82px; right: 0; bottom: 0; display: none; }
+
+/* folders_grid: a tab a folder, 256 apart from x 16 (256 x 61, frame 0 the open one), the name at (50, 18) of it */
+.dv-tabs { position: absolute; left: 0; top: 1px; right: 0; height: 61px; }
+.dv-tab { position: absolute; top: 0; width: 256px; height: 61px; }
+.dv-tab-name { left: 50px; top: 16px; width: 160px; height: 22px; font-size: 15px; }
+
+/* doctrine_folder_view (0, 40), margin 15: GFX_tiled_bg, the corner decoration, and the dark layer without a grand
+   doctrine */
+.dv-view { position: absolute; left: 0; top: 40px; right: 0; bottom: 0; }
+.dv-bg {
+    --sprite: "gfx/interface/doctrines/bg.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.dv-overlay {
+    --sprite: "gfx/interface/doctrines/overlay.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 268; -unity-slice-right: 268; -unity-slice-top: 268; -unity-slice-bottom: 268;
+}
+.dv-dark {
+    --sprite: "gfx/interface/doctrines/dark.png"; left: 0; top: 0; right: 0; bottom: 0; display: none;
+    -unity-slice-left: 10; -unity-slice-right: 10; -unity-slice-top: 10; -unity-slice-bottom: 10;
+}
+.dv-close { --sprite: "gfx/interface/doctrines/close.png"; right: 12px; top: 10px; width: 32px; height: 33px; }
+.dv-scroll { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+/* the grand doctrine (y 40) and the tracks (y 145, 764 tall) under the margin */
+.dv-content { height: 940px; flex-shrink: 0; }
+.dv-centre { position: absolute; left: 50%; top: 15px; width: 0; height: 0; }
+.dv-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+
+.dv-abs { position: absolute; }
+.dv-clip { position: absolute; overflow: hidden; }
+.dv-wrap { white-space: normal; }
+.dv-header { font-size: 16px; letter-spacing: 4px; }
+.dv-none-title { font-size: 18px; letter-spacing: 3px; }
+.dv-none-text { font-size: 15px; -unity-text-align: upper-center; color: rgb(190, 190, 190); }
+.dv-sub-name { font-size: 14px; }
+.dv-number { font-size: 13px; color: rgb(255, 189, 0); }
+.dv-bonus-text { font-size: 13px; }
+/* mastery_text_container (68 x 32): the mastery icon and the number, centred in it */
+.dv-mastery { position: absolute; width: 68px; height: 31px; flex-direction: row; align-items: center; justify-content: center; }
+.dv-mastery-icon { flex-shrink: 0; margin-right: 1px; }
+.dv-mastery-value { position: relative; font-size: 13px; color: rgb(255, 189, 0); }
+.dv-pick:hover { -unity-background-image-tint-color: rgb(255, 250, 225); }
+
+/* doctrine_selection_list (560 x 576, GFX_tiled_window_w_close) */
+.dv-list-window { position: absolute; width: 560px; height: 576px; }
+.dv-list-bg {
+    --sprite: "gfx/interface/doctrines/window.png"; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+/* the header the window is dragged by (under the close button) */
+.dv-list-header { position: absolute; left: 0; top: 0; width: 560px; height: 62px; }
+.dv-list-title { left: 30px; top: 22px; width: 500px; height: 40px; font-size: 20px; letter-spacing: 4px; }
+.dv-list-close { --sprite: "gfx/interface/doctrines/close.png"; left: 515px; top: 13px; width: 32px; height: 33px; }
+/* description_view (30, 65), 500 x 98 on paper; the text at (20, 18), 460 wide: HOI4's typewriter, here the UI font
+   in dark ink like our other papers */
+.dv-paper {
+    --sprite: "gfx/interface/doctrines/paper.png";
+    -unity-slice-left: 64; -unity-slice-right: 64; -unity-slice-top: 64; -unity-slice-bottom: 64;
+}
+.dv-list-desc-bg { left: 30px; top: 65px; width: 500px; height: 98px; }
+.dv-list-desc {
+    left: 50px; top: 81px; width: 460px; height: 74px; font-size: 14px; color: rgb(40, 30, 20);
+    -unity-text-align: upper-center;
+}
+/* list (15, 170), 530 x 346; doctrines_grid: two columns of 250 x 75 from (15, 10) in it */
+.dv-list-paper { left: 15px; top: 170px; width: 530px; height: 346px; }
+.dv-entries { position: absolute; left: 30px; top: 180px; width: 500px; flex-direction: row; flex-wrap: wrap; }
+/* doctrine_list_item: the button (246 x 71), the selected frame (255 x 80 at (-4, -5)), the picture at (10, 4), the
+   name (125 x 55 at (72, 8)), the cost right-aligned 7 from the button's right edge, 21 above its bottom */
+.dv-entry { position: relative; width: 250px; height: 75px; flex-shrink: 0; }
+.dv-entry-bg {
+    --sprite: "gfx/interface/doctrines/entry.png"; left: 0; top: 0; width: 246px; height: 71px;
+    -unity-slice-left: 16; -unity-slice-right: 16; -unity-slice-top: 16; -unity-slice-bottom: 16;
+}
+.dv-entry:hover .dv-entry-bg { -unity-background-image-tint-color: rgb(255, 245, 215); }
+.dv-entry-selected {
+    --sprite: "gfx/interface/doctrines/entry_selected.png"; left: -4px; top: -5px; width: 255px; height: 80px;
+    -unity-slice-left: 32; -unity-slice-right: 32; -unity-slice-top: 32; -unity-slice-bottom: 32;
+}
+.dv-entry-icon { position: absolute; left: 10px; top: 4px; width: 64px; height: 64px; }
+.dv-entry-name-row {
+    position: absolute; left: 72px; top: 8px; width: 125px; height: 55px;
+    flex-direction: row; align-items: center; justify-content: center;
+}
+.dv-entry-cross { width: 18px; height: 18px; flex-shrink: 0; }
+.dv-entry-name { position: relative; flex-shrink: 1; font-size: 14px; }
+/* the theorists favouring the doctrine: portraits (65 x 67) at scale 0.6, from (-44, 5) of the upper right; 8 further left here, where HOI4 draws them */
+.dv-entry-advisors { position: absolute; left: 198px; top: 5px; width: 48px; height: 46px; }
+.dv-entry-advisor { position: absolute; width: 39px; height: 40px; }
+.dv-cost { position: absolute; right: 12px; top: 48px; height: 18px; flex-direction: row; align-items: center; }
+.dv-cost-star { width: 14px; height: 14px; margin-right: 1px; flex-shrink: 0; }
+.dv-cost-value { position: relative; font-size: 13px; color: rgb(255, 189, 0); }
+.dv-cost-value.short { color: rgb(231, 30, 30); }
+/* unlock_button (-61, -55) from the bottom centre: "Unlock" and the cost; grey when the country can't take it */
+.dv-unlock {
+    --sprite: "gfx/interface/doctrines/unlock.png"; left: 219px; top: 521px; width: 123px; height: 36px;
+    flex-direction: row; align-items: center; justify-content: center;
+}
+.dv-unlock-text { position: relative; font-size: 14px; margin-right: 4px; }
+.dv-unlock.off { -unity-background-image-tint-color: rgb(150, 150, 150); }
+.dv-unlock.off .dv-unlock-text { color: rgb(150, 150, 150); }
+.dv-unlock.off .dv-cost-value { color: rgb(150, 150, 150); }
+/* details_button (-60, -57) from the lower right, its icon at (-53, -49): 3 higher here, its picture's middle
+   in the button's */
+.dv-details { --sprite: "gfx/interface/doctrines/details_bg_0.png"; left: 500px; top: 519px; width: 42px; height: 42px; }
+.dv-details.on { --sprite: "gfx/interface/doctrines/details_bg_1.png"; }
+.dv-details-icon { --sprite: "gfx/interface/doctrines/details_icon.png"; left: 507px; top: 524px; width: 27px; height: 27px; }

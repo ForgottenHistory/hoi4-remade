@@ -18,8 +18,8 @@ namespace Hoi4.UI
     ///   have their chief. They are the political screen's advisors (Hoi4Advisors): a slot opens the advisor
     ///   window (Hoi4AdvisorWindow) to hire, or to replace the one hired there.
     /// - A doctrine button per folder (land, naval, air, special forces): the grand doctrine's picture and a cell
-    ///   a track (mastery levels reached; a star once complete), HOI4's tooltip. No doctrine screen yet, so the
-    ///   click does nothing.
+    ///   a track (mastery levels reached; a star once complete), HOI4's tooltip. A click opens the doctrine view
+    ///   on that folder (Hoi4DoctrinePanel), which takes this screen's place.
     /// - The modifier cells of each section (Hoi4OfficerCorps): the base value plus the country's modifier, green
     ///   or red when a source moves it the good or the bad way, with the breakdown in the tooltip.
     /// - The spirit plaques of army, navy and air (academy_spirit, army_spirit...: ideas chosen like laws, paid with
@@ -422,6 +422,12 @@ namespace Hoi4.UI
             e.Add(numbers);
             string folder = s.Folder;
             Utils.Tooltips.Set(e, () => DoctrineTooltip(shownCountry, folder), live: true);
+            e.RegisterCallback<ClickEvent>(_ =>
+            {
+                advisors.Close();
+                spirits.Close();
+                Hoi4DoctrinePanel.Instance?.Open(folder);
+            });
             section.Add(e);
             doctrines.Add(view);
         }
@@ -459,7 +465,9 @@ namespace Hoi4.UI
                 if (open) Close();
                 return;
             }
-            if (open && !Hoi4ConfirmDialog.IsOpen && Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
+            // the doctrine view over this screen takes its own Escape
+            if (open && !Hoi4ConfirmDialog.IsOpen && !Hoi4DoctrinePanel.IsOpen && Hoi4DoctrinePanel.EscapeFrame != Time.frameCount
+                && Utils.KeyboardFocus.KeyDown(KeyCode.Escape))
             {
                 Hoi4Escape.Handled();
                 if (advisors.IsOpen) advisors.Close(); // the advisor or spirit window first, like HOI4
@@ -646,8 +654,7 @@ namespace Hoi4.UI
             sb.Append("§H").Append(Hoi4Doctrines.FolderName(folder)).Append("§!\n\n");
             var grand = Hoi4Doctrines.Grand(Hoi4Doctrines.GrandOf(country, folder));
             if (grand == null)
-                return sb.Append(Text("SELECT_GRAND_DOCTRINE_PROMPT", "§GClick§! to select a §HGrand Doctrine§!"))
-                         .Append("\n§RThe doctrine view is not in yet§!").ToString();
+                return sb.Append(Text("SELECT_GRAND_DOCTRINE_PROMPT", "§GClick§! to select a §HGrand Doctrine§!")).ToString();
             sb.Append(Hoi4Text.Format(Text("GRAND_DOCTRINE_TITLE", "Grand Doctrine: $NAME|H$"), ("NAME", grand.Name))).Append("\n");
             foreach (var t in Hoi4Doctrines.TracksOf(country, folder))
             {
@@ -659,8 +666,7 @@ namespace Hoi4.UI
                 sb.Append('\n').Append(Hoi4Text.Format(line, ("TRACK_NAME", name), ("NUM_REWARDS", t.Rewards),
                                                        ("TOTAL_REWARDS", sub != null ? sub.Rewards.Length : 0)));
             }
-            sb.Append("\n--------------\n").Append(Text("OPEN_DOCTRINE_VIEW_PROMPT", "§GClick§! to open the Doctrine View"))
-              .Append("\n§RThe doctrine view is not in yet§!");
+            sb.Append("\n--------------\n").Append(Text("OPEN_DOCTRINE_VIEW_PROMPT", "§GClick§! to open the Doctrine View"));
             return sb.ToString().Replace("\\n", "\n");
         }
     }

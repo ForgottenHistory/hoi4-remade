@@ -22,6 +22,7 @@ namespace Hoi4.UI
             if (Hoi4PoliticsPanel.IsOpen) Hoi4PoliticsPanel.Instance.Close();
             if (Hoi4DecisionPanel.IsOpen) Hoi4DecisionPanel.Instance.Close();
             if (Hoi4OfficerCorpsPanel.IsOpen) Hoi4OfficerCorpsPanel.Instance.Close();
+            if (Hoi4DoctrinePanel.IsOpen) Hoi4DoctrinePanel.Instance.Close();     // the doctrine view takes its place
             if (Hoi4FocusPanel.IsOpen) Hoi4FocusPanel.Instance.Close();           // the focus tree lies over them
         }
     }

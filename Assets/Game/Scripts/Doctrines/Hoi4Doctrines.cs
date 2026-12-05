@@ -63,13 +63,16 @@ namespace Hoi4.Doctrines
             public JObject Units;                   // sub-unit or category -> stats (Hoi4UnitBonuses' format)
             public readonly List<string> Tactics = new List<string>();
             public JObject Equipment;
+            public JObject Battalion;               // sub-unit -> { category, stats }: battalion_mult, listed only so far
             public string Lua;                      // "id.field" in doctrines.lua
-            public bool Any => Modifiers.Count > 0 || Units != null || Tactics.Count > 0 || Equipment != null || Lua != null;
+            public bool Any => Modifiers.Count > 0 || Units != null || Tactics.Count > 0 || Equipment != null || Battalion != null || Lua != null;
         }
 
         public sealed class TrackDef
         {
             public string Id, Name;
+            public string[] From = System.Array.Empty<string>();            // the categories and sub-units that count
+            public string[] FromEquipment = System.Array.Empty<string>();   // the equipment that counts
             public FP Multiplier = FP.One;
             public readonly HashSet<string> Counts = new HashSet<string>();   // categories and sub-units
         }
@@ -98,11 +101,14 @@ namespace Hoi4.Doctrines
         }
 
         static readonly Dictionary<string, string> folderNames = new Dictionary<string, string>();
+        static readonly Dictionary<string, int> folderColors = new Dictionary<string, int>();
         static readonly Dictionary<string, TrackDef> tracks = new Dictionary<string, TrackDef>();
         static readonly Dictionary<string, GrandDef> grands = new Dictionary<string, GrandDef>();
         static readonly Dictionary<string, SubDef> subs = new Dictionary<string, SubDef>();
-        static JObject start;
+        static JObject start, texts;
         static bool loaded;
+        // "id" -> its available trigger as lines (available_tt)
+        static readonly Dictionary<string, ScriptTable> trees = new Dictionary<string, ScriptTable>();
 
         // the scripted parts: "id.field" -> function, and constant AI weights
         static readonly Dictionary<string, ScriptFunctionRef> functions = new Dictionary<string, ScriptFunctionRef>();
@@ -118,6 +124,7 @@ namespace Hoi4.Doctrines
             public FP Mastery;                      // the subdoctrine's mastery
             public int Rewards;                     // rewards unlocked
             public FP Banked;
+            public FP LastGain;                     // what the last day brought, before the bank's share (shown, not saved)
             public bool Complete => Sub != null && subs.TryGetValue(Sub, out var s) && Rewards >= s.Rewards.Length;
         }
 
@@ -144,8 +151,8 @@ namespace Hoi4.Doctrines
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
-            folderNames.Clear(); tracks.Clear(); grands.Clear(); subs.Clear(); start = null; loaded = false;
-            functions.Clear(); constants.Clear(); scriptsLoaded = false;
+            folderNames.Clear(); folderColors.Clear(); tracks.Clear(); grands.Clear(); subs.Clear(); start = null; texts = null; loaded = false;
+            trees.Clear(); functions.Clear(); constants.Clear(); scriptsLoaded = false;
             countries.Clear(); combatHours.Clear(); Version = 0;
         }
 
@@ -164,7 +171,11 @@ namespace Hoi4.Doctrines
             }
             var root = Json5Loader.LoadJson5File(path);
             if (root["folders"] is JObject f)
-                foreach (var p in f.Properties()) folderNames[p.Name] = (string)p.Value["name"] ?? p.Name;
+                foreach (var p in f.Properties())
+                {
+                    folderNames[p.Name] = (string)p.Value["name"] ?? p.Name;
+                    folderColors[p.Name] = (int?)p.Value["color"] ?? 1;
+                }
             if (root["tracks"] is JObject t)
                 foreach (var p in t.Properties()) tracks[p.Name] = Track(p.Name, p.Value as JObject);
             if (root["grand"] is JObject g)
@@ -207,6 +218,7 @@ namespace Hoi4.Doctrines
                     subs[p.Name] = def;
                 }
             start = root["start"] as JObject;
+            texts = root["texts"] as JObject;
             ArchonLogger.Log($"Hoi4Doctrines: {grands.Count} grand doctrines, {subs.Count} subdoctrines, {tracks.Count} tracks", "game_military");
             return grands.Count > 0;
         }
@@ -216,6 +228,10 @@ namespace Hoi4.Doctrines
             var t = new TrackDef { Id = id, Name = (string)o?["name"] ?? id, Multiplier = FP.FromDouble((double?)o?["multiplier"] ?? 1) };
             foreach (string c in Strings(o?["categories"])) t.Counts.Add(c);
             foreach (string c in Strings(o?["sub_units"])) t.Counts.Add(c);
+            var from = new List<string>(Strings(o?["categories"]));
+            from.AddRange(Strings(o?["sub_units"]));
+            t.From = from.ToArray();
+            t.FromEquipment = Strings(o?["equipment"]);
             return t;
         }
 
@@ -236,6 +252,7 @@ namespace Hoi4.Doctrines
             g.Units = o["units"] as JObject;
             foreach (string t in Strings(o["tactics"])) g.Tactics.Add(t);
             g.Equipment = o["equipment"] as JObject;
+            g.Battalion = o["battalion"] as JObject;
             g.Lua = (string)o["lua"];
             return g;
         }
@@ -259,6 +276,7 @@ namespace Hoi4.Doctrines
                 foreach (string field in names)
                 {
                     var v = t[field];
+                    if (field == "available_tt") { trees[id] = v.Table; continue; }
                     if (v.Function.IsValid) functions[id + "." + field] = v.Function;
                     else constants[id + "." + field] = v.Number(1);
                 }
@@ -338,10 +356,53 @@ namespace Hoi4.Doctrines
         public static bool Ready => EnsureLoaded();
         public static IEnumerable<string> Folders => folderNames.Keys;
         public static string FolderName(string folder) => folder != null && folderNames.TryGetValue(folder, out var n) ? n : folder;
+        /// <summary>The folder's frame, from 1, of the doctrine view's coloured sprites (color_frame).</summary>
+        public static int FolderColor(string folder) => folder != null && folderColors.TryGetValue(folder, out int c) ? c : 1;
         public static GrandDef Grand(string id) => id != null && grands.TryGetValue(id, out var g) ? g : null;
         public static SubDef Sub(string id) => id != null && subs.TryGetValue(id, out var s) ? s : null;
         public static TrackDef TrackOf(string id) => id != null && tracks.TryGetValue(id, out var t) ? t : null;
         public static IEnumerable<GrandDef> Grands => grands.Values;
+
+        // ---- for the tooltips ------------------------------------------------------------------------------------
+
+        public static double BankShare => BankRate.ToDouble();
+        public static double BankLimit => BankMax.ToDouble();
+        public static double TrainingShare => TrainingFactor.ToDouble();
+
+        /// <summary>A name the converter wrote for the tooltips: KIND "tactics", "units" (sub-units and categories),
+        /// "equipment", "stats" or "terrain".</summary>
+        public static string TextOf(string kind, string id)
+        {
+            EnsureLoaded();
+            string name = (string)texts?[kind]?[id];
+            return string.IsNullOrEmpty(name) ? id : name;
+        }
+
+        /// <summary>The doctrine's available trigger as lines (Hoi4TriggerText); invalid when it has none.</summary>
+        public static ScriptTable AvailableTree(string doctrine)
+        {
+            EnsureScripts();
+            return doctrine != null && trees.TryGetValue(doctrine, out var t) ? t : default;
+        }
+
+        /// <summary>What the effect block of a doctrine, reward or milestone would do (null: it has none).</summary>
+        public static EffectDescription DescribeEffect(ushort country, Gives g)
+        {
+            if (g?.Lua == null) return null;
+            EnsureScripts();
+            return functions.TryGetValue(g.Lua, out var f) ? Hoi4Script.Describe(f, country, 1) : null;
+        }
+
+        /// <summary>The folder's doctrine cost factor from modifiers (-0.1: a tenth less), and the reduction of the
+        /// next purchase with its uses left (null name: none).</summary>
+        public static double CostFactor(ushort country, string folder) =>
+            folder == null ? 0 : Hoi4Modifiers.Sum(country, folder + "_doctrine_cost_factor").ToDouble();
+
+        public static (string name, double reduction, int uses) NextReduction(ushort country, string folder)
+        {
+            var r = BestReduction(country, folder);
+            return r == null ? (null, 0, 0) : (r.Name, r.Reduction.ToDouble(), r.Uses);
+        }
         public static IEnumerable<SubDef> Subs => subs.Values;
 
         /// <summary>The country's grand doctrine in a folder (null: none).</summary>
@@ -466,12 +527,29 @@ namespace Hoi4.Doctrines
             return true;
         }
 
-        static bool Allowed(ushort country, string doctrine)
+        static bool Allowed(ushort country, string doctrine) => IsVisible(country, doctrine) && IsAvailable(country, doctrine);
+
+        /// <summary>The doctrine's visible trigger: whether the country's lists show it at all.</summary>
+        public static bool IsVisible(ushort country, string doctrine) => Holds(country, doctrine, "visible");
+
+        /// <summary>The doctrine's available trigger: whether the country may take it.</summary>
+        public static bool IsAvailable(ushort country, string doctrine) => Holds(country, doctrine, "available");
+
+        static bool Holds(ushort country, string doctrine, string field)
         {
             EnsureScripts();
-            foreach (string field in new[] { "visible", "available" })
-                if (functions.TryGetValue(doctrine + "." + field, out var f) && !Hoi4Script.Test(f, country)) return false;
-            return true;
+            return !functions.TryGetValue(doctrine + "." + field, out var f) || Hoi4Script.Test(f, country);
+        }
+
+        /// <summary>What the folder's doctrines cost the country now, as a share of their own cost less one (-0.1:
+        /// a tenth off): the folder's cost factor and the best cost reduction that applies.</summary>
+        public static double CostChange(ushort country, string folder)
+        {
+            if (folder == null) return 0;
+            FP factor = FP.Max(FP.Zero, FP.One + Hoi4Modifiers.Sum(country, folder + "_doctrine_cost_factor"));
+            var r = BestReduction(country, folder);
+            if (r != null) factor = factor * FP.Max(FP.Zero, FP.One - r.Reduction);
+            return factor.ToDouble() - 1.0;
         }
 
         /// <summary>The track a subdoctrine goes into: the one asked for if it takes it, else the first empty one that
@@ -762,6 +840,7 @@ namespace Hoi4.Doctrines
                     foreach (var b in s.Bonuses) if (Matches(c, folder, index, t, b.Folder, b.Grand, b.Sub, b.Track, -1)) factor += b.Value;
                     gain *= FP.Max(FP.Zero, factor);
                     foreach (var dm in s.Daily) if (Matches(c, folder, index, t, dm.Folder, dm.Grand, dm.Sub, dm.Track, -1)) gain += dm.Value;
+                    t.LastGain = FP.Max(FP.Zero, gain);
                     if (gain <= FP.Zero) continue;
                     int before = t.Rewards;
                     Gain(c, folder, t, gain, true);

@@ -1,0 +1,23 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <!-- HOI4's doctrine view (interface/doctrines/doctrines_view.gui's country_doctrine_view), full screen under the
+         top bar, opened by a doctrine button of the Officer Corps screen. Positions in HOI4 pixels. The tabs, the
+         grand doctrine, the tracks and the selection list are built in code (Hoi4DoctrinePanel), placed from the
+         view's top centre (dv-centre). Prototype: Tools/prototypes/doctrines/render_doctrines.py -->
+    <ui:VisualElement name="doctrine-panel" class="dv-window" picking-mode="Ignore">
+        <ui:VisualElement name="dv-tabs" class="dv-tabs" picking-mode="Ignore" />
+        <ui:VisualElement class="dv-view" picking-mode="Position">
+            <ui:VisualElement class="spr dv-bg" picking-mode="Ignore" />
+            <ui:VisualElement class="spr dv-overlay" picking-mode="Ignore" />
+            <ui:VisualElement name="dv-dark" class="spr dv-dark" picking-mode="Ignore" />
+            <ui:ScrollView name="dv-scroll" class="dv-scroll" mode="Vertical" horizontal-scroller-visibility="Hidden">
+                <ui:VisualElement name="dv-content" class="dv-content" picking-mode="Ignore">
+                    <ui:VisualElement class="dv-centre" picking-mode="Ignore">
+                        <ui:VisualElement name="dv-layer" class="dv-layer" picking-mode="Ignore" />
+                        <ui:VisualElement name="dv-list" class="dv-layer" picking-mode="Ignore" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:ScrollView>
+            <ui:VisualElement name="dv-close" class="spr hoi4-button dv-close" picking-mode="Position" tooltip="Close" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

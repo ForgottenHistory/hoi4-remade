@@ -11,9 +11,15 @@ namespace Hoi4.UI
     public static class Hoi4ScrollCapture
     {
         static readonly Dictionary<object, bool> over = new Dictionary<object, bool>();
+        static readonly HashSet<object> fullScreen = new HashSet<object>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() => over.Clear();
+        static void Reset()
+        {
+            over.Clear();
+            fullScreen.Clear();
+            global::Map.CameraControllers.BaseCameraController.EdgeScrollCaptured = false;
+        }
 
         /// <summary>Report whether the pointer is over a visible panel element (call once per frame).</summary>
         public static void Report(object owner, VisualElement panel)
@@ -31,9 +37,22 @@ namespace Hoi4.UI
             global::Map.CameraControllers.BaseCameraController.ScrollCaptured = any;
         }
 
+        /// <summary>A view that covers the screen: the wheel is its own wherever the pointer is, and the pointer at a
+        /// screen edge does not move the map (call once per frame, with whether it is open).</summary>
+        public static void ReportFullScreen(object owner, bool open)
+        {
+            over[owner] = open;
+            if (open) fullScreen.Add(owner); else fullScreen.Remove(owner);
+            bool any = false;
+            foreach (var v in over.Values) any |= v;
+            global::Map.CameraControllers.BaseCameraController.ScrollCaptured = any;
+            global::Map.CameraControllers.BaseCameraController.EdgeScrollCaptured = fullScreen.Count > 0;
+        }
+
         public static void Remove(object owner)
         {
             over.Remove(owner);
+            if (fullScreen.Remove(owner)) global::Map.CameraControllers.BaseCameraController.EdgeScrollCaptured = fullScreen.Count > 0;
             bool any = false;
             foreach (var v in over.Values) any |= v;
             global::Map.CameraControllers.BaseCameraController.ScrollCaptured = any;

@@ -5,16 +5,25 @@ gives, and the doctrines every country starts with (history/countries).
 
 Writes
 - common/hoi4_doctrines.json5: the data the game's Hoi4Doctrines reads:
-  folders {id: {name, ledger}}; tracks {id: {name, multiplier, categories, sub_units, equipment}};
+  folders {id: {name, ledger, color}} (color: the folder's frame, from 1, of the doctrine view's coloured sprites); tracks {id: {name, multiplier, categories, sub_units, equipment}};
   grand {id: {folder, name, desc, xp_cost, xp_type, tracks, gives, milestones: [gives per track]}};
   sub {id: {tracks, multi, name, desc, xp_cost, xp_type, gives, rewards: [{key, name, mastery, gives}], xor, mastery}};
   start {TAG: {grand: [...], sub: [...], mastery: {sub: amount}}}.
   "gives" is what activating it does (HOI4's activation effects): modifiers {key: value}, units {sub-unit or category:
   {stat: value, terrain: {...}}} (the technologies' unit blocks, Hoi4UnitBonuses), tactics [...], equipment
-  {archetype: {stat: value}}, and "lua" naming a function in common/doctrines.lua for an effect block.
+  {archetype: {stat: value}}, battalion {sub-unit: {category, stats}} (battalion_mult: listed in the tooltips, not
+  applied by the game yet), and "lua" naming a function in common/doctrines.lua for an effect block.
+  texts {tactics, units, equipment, stats, terrain: {id: name}}: the names the tooltips word all that with.
 - common/doctrines.lua: the scripted parts, translated like the focus trees (Tools/hoi4_focus.py):
-  doctrine_scripts(id, { available = function(c) ..., visible = ..., ai = ..., effect = ..., milestone_N = ...,
+  doctrine_scripts(id, { available = function(c) ..., available_tt = {its lines for the tooltip}, visible = ...,
+  ai = ..., effect = ..., milestone_N = ...,
   reward_KEY = ... }).
+
+- gfx/interface/doctrines/*.png (write_gfx, the converter's gfx stage): the doctrine view's sprites (SPRITES; one with
+  several frames as <name>_<frame from 0>.png), sub_frame_grey.png (a previewed grand doctrine's subdoctrine buttons),
+  tab_<folder>_<0 open | 1>.png, icon_<grand doctrine or subdoctrine>.png, and a track's track_<id>_bg.png,
+  track_<id>_icon_<0 complete | 1>.png and track_<id>_decor_<0 | 1 grey>.png.
+  Prototype: Tools/prototypes/doctrines/render_doctrines.py
 
 A doctrine whose `visible` can't hold with the DLC we count as owned (hoi4_dlc) is left out: HOI4 keeps a no-DLC twin
 of some (armored_spearhead_no_lar).
@@ -44,11 +53,11 @@ def num(v, default=0.0):
 def gives(block, stats, fn_name, scripts):
     """What activating a doctrine, milestone or reward does: its modifiers, unit stat blocks, tactics, equipment
     bonuses, and its effect block (as a Lua function in `scripts`, named fn_name)."""
-    out = {"modifiers": {}, "units": {}, "tactics": [], "equipment": {}}
+    out = {"modifiers": {}, "units": {}, "tactics": [], "equipment": {}, "battalion": {}}
     for k, _, v in block if isinstance(block, list) else []:
         if not isinstance(k, str):
             continue
-        if k == "modifiers" and isinstance(v, list):
+        if k in ("modifiers", "modifier") and isinstance(v, list):
             for mk, _, mv in v:
                 if isinstance(mk, str) and not isinstance(mv, list):
                     out["modifiers"][mk] = out["modifiers"].get(mk, 0.0) + num(mv)
@@ -72,6 +81,13 @@ def gives(block, stats, fn_name, scripts):
             terrain = terrain_modifiers(v)
             if terrain:
                 unit["terrain"] = terrain
+            # battalion_mult: the stats this sub-unit gives the division's battalions of a category. Listed in the
+            # tooltips only so far ("battalion", beside "units"): the game does not apply it yet
+            bm = get(v, "battalion_mult")
+            if isinstance(bm, list):
+                out["battalion"][k] = {"category": get(bm, "category") or "",
+                                       "stats": {sk: num(sv) for sk, _, sv in bm if isinstance(sk, str)
+                                                 and sk not in ("category", "add") and not isinstance(sv, list)}}
             if unit:
                 out["units"][k] = unit
         else:
@@ -90,6 +106,64 @@ def blocks_of(path_glob):
 
 def name_of(key, loc):
     return loc_refs(loc.get(key, key), loc) if isinstance(key, str) else ""
+
+
+# a unit or equipment stat -> the key of its name, where it is not STAT_<ARMY|COMMON|AIR|NAVY>_<STAT>
+STAT_KEYS = {
+    "max_organisation": "STAT_COMMON_MAX_ORG", "railway_gun_hours_between_redistribution": "STAT_RAILWAY_GUN_HOURS_TO_REDISTRIBUTE",
+    "defense": "STAT_ARMY_DEFENSE", "air_defence": "STAT_AIR_DEFENCE", "naval_speed": "STAT_NAVY_MAXIMUM_SPEED",
+}
+
+
+def stat_name(stat, loc):
+    up = stat.upper()
+    for key in (STAT_KEYS.get(stat), f"STAT_ARMY_{up}", f"STAT_COMMON_{up}", f"STAT_AIR_{up}", f"STAT_NAVY_{up}",
+                f"STAT_{up}", f"MODIFIER_{up}", stat):
+        if key and key in loc:
+            name = loc_refs(loc[key], loc).strip().rstrip(":").strip()
+            if name and "$" not in name:
+                return name
+    return stat.replace("_", " ").capitalize()
+
+
+def texts(data, loc):
+    """The names the doctrine tooltips word what a doctrine gives with: tactics, sub-units and categories (the
+    tracks' too: "Gain Mastery from"), equipment, stats and terrain."""
+    t = {"tactics": {}, "units": {}, "equipment": {}, "stats": {}, "terrain": {}}
+
+    def add(g):
+        for tac in g.get("tactics", []):
+            t["tactics"][tac] = name_of(tac, loc)
+        for unit, stats in list(g.get("units", {}).items()) + [(u, b["stats"]) for u, b in g.get("battalion", {}).items()]:
+            t["units"][unit] = name_of(unit, loc)
+            for st, v in stats.items():
+                if st == "terrain":
+                    for ter in v:
+                        t["terrain"][ter] = name_of(ter, loc)
+                else:
+                    t["stats"][st] = stat_name(st, loc)
+        for b in g.get("battalion", {}).values():
+            t["units"][b["category"]] = name_of(b["category"], loc)
+        for eq, stats in g.get("equipment", {}).items():
+            t["equipment"][eq] = name_of(eq, loc)
+            for st in stats:
+                if st != "instant":
+                    t["stats"][st] = stat_name(st, loc)
+
+    for g in data["grand"].values():
+        add(g["gives"])
+        for m in g["milestones"]:
+            add(m)
+    for sd in data["sub"].values():
+        add(sd["gives"])
+        for r in sd["rewards"]:
+            add(r["gives"])
+    for m in list(data["tracks"].values()) + [sd["mastery"] for sd in data["sub"].values() if "mastery" in sd]:
+        for u in m["categories"] + m["sub_units"]:
+            t["units"][u] = name_of(u, loc)
+        for e in m["equipment"]:
+            t["equipment"][e] = name_of(e, loc)
+    return t
 
 
 def triggers(did, block, stats, scripts):
@@ -113,7 +187,8 @@ def write_doctrines(hoi4: Path, out: Path, tags, loc):
     data = {"folders": {}, "tracks": {}, "grand": {}, "sub": {}, "start": {}}
 
     for fid, b in blocks_of((root / "folders").glob("*.txt")):
-        data["folders"][fid] = {"name": name_of(get(b, "name"), loc), "ledger": get(b, "ledger") or ""}
+        data["folders"][fid] = {"name": name_of(get(b, "name"), loc), "ledger": get(b, "ledger") or "",
+                                "color": int(num(get(b, "color_frame"), 1))}
     for tid, b in blocks_of((root / "tracks").glob("*.txt")):
         m = get(b, "mastery") or []
         data["tracks"][tid] = {"name": name_of(get(b, "name"), loc), "multiplier": num(get(m, "multiplier"), 1.0),
@@ -179,6 +254,7 @@ def write_doctrines(hoi4: Path, out: Path, tags, loc):
         if entry:
             data["start"][tag] = entry
 
+    data["texts"] = texts(data, loc)
     (out / "common").mkdir(parents=True, exist_ok=True)
     (out / "common" / "hoi4_doctrines.json5").write_text(
         "// Generated by Tools/hoi4_doctrines.py from common/doctrines and history/countries\n"
@@ -195,6 +271,8 @@ def write_doctrines(hoi4: Path, out: Path, tags, loc):
         for what, v in by_doctrine[did]:
             if isinstance(v, tuple) and v[0] == "trigger":
                 lines += hf.trigger_field(what, v[1], stats, "  ")
+                if what == "available":     # its lines for the tooltip (Hoi4TriggerText)
+                    lines += hf.tree_field(what, v[1], stats, "  ")
             elif isinstance(v, tuple) and v[0] == "weight":
                 lines += hf.weight_field(what, v[1], stats, "  ")
             else:
@@ -207,6 +285,70 @@ def write_doctrines(hoi4: Path, out: Path, tags, loc):
     return data
 
 
+# the doctrine view's sprites (interface/doctrines/doctrines_view.gui): file name -> sprite
+SPRITES = {
+    "bg": "GFX_tiled_bg", "overlay": "GFX_tiled_generic_overlay_bg1", "dark": "GFX_opacity_layer_dark",
+    "close": "GFX_closebutton", "grand_frame": "GFX_grand_doctrine_frame",
+    "sub_frame": "GFX_subdoctrine_button_and_text_frame", "track_frame": "GFX_track_frame",
+    "amount": "GFX_mastery_amount_frame", "amount_big": "GFX_mastery_amount_frame_big",
+    "level": "GFX_mastery_reward_level", "reward_frame": "GFX_mastery_reward_frame",
+    "reward_icon": "GFX_mastery_reward_icons", "bar_bg": "GFX_mastery_progress_bar_bg",
+    "bonus": "GFX_tech_bonus", "glow": "GFX_ongoing_generic_glow_yellow", "lock": "GFX_locked",
+    "window": "GFX_tiled_window_w_close", "paper": "GFX_tiled_paper_bg", "entry": "GFX_tiled_decisions_bg_small",
+    "entry_selected": "GFX_tiled_research_bg", "unlock": "GFX_button_123x34",
+    "details_bg": "GFX_FOCUS_FILTER_ICON_BG", "details_icon": "GFX_FOCUS_FILTER_HISTORICAL",
+}
+
+
+def write_gfx(hoi4: Path, out: Path):
+    """The doctrine view's sprites (see the module's docstring)."""
+    import hoi4_gui as gui
+    from PIL import ImageEnhance
+    dst = out / "gfx" / "interface" / "doctrines"
+    dst.mkdir(parents=True, exist_ok=True)
+    sprites = gui.load_sprites(hoi4)
+    missing = set()
+
+    def frames_of(sprite):
+        fr = gui.sprite_frames(hoi4, sprites, sprite) if sprite else []
+        if not fr:
+            missing.add(str(sprite))
+        return fr
+
+    def save(name, sprite, always_numbered=False, first_only=False):
+        fr = frames_of(sprite)
+        if first_only:
+            fr = fr[:1]
+        for i, f in enumerate(fr):
+            f.save(dst / (f"{name}.png" if len(fr) == 1 and not always_numbered else f"{name}_{i}.png"))
+        return fr
+
+    for name, sprite in SPRITES.items():
+        save(name, sprite)
+    fr = frames_of("GFX_subdoctrine_button_and_text_frame")
+    if fr:
+        a = fr[0].getchannel("A")
+        g = ImageEnhance.Brightness(fr[0].convert("L")).enhance(0.8).convert("RGBA")
+        g.putalpha(a)
+        g.save(dst / "sub_frame_grey.png")
+    root = Path(hoi4) / "common" / "doctrines"
+    icons = 0
+    for fid, b in blocks_of((root / "folders").glob("*.txt")):
+        save(f"tab_{fid}", get(b, "tab_gfx"), always_numbered=True)
+        # the mastery bar's fill: the folder's animated strip, its first frame
+        strip = {"land": "land", "naval": "naval", "air": "air"}.get(fid, fid)
+        save(f"bar_{fid}", f"GFX_mastery_progress_bar_animated_{strip}", first_only=True)
+    for tid, b in blocks_of((root / "tracks").glob("*.txt")):
+        save(f"track_{tid}_bg", get(b, "background"))
+        save(f"track_{tid}_icon", get(b, "icon"), always_numbered=True)
+        save(f"track_{tid}_decor", get(b, "icon_frame"), always_numbered=True)
+    for did, b in list(blocks_of((root / "grand_doctrines").glob("*.txt"))) + list(blocks_of((root / "subdoctrines").rglob("*.txt"))):
+        if save(f"icon_{did}", get(b, "icon"), first_only=True):
+            icons += 1
+    print(f"Doctrine view: {len(SPRITES)} sprites, {icons} doctrine pictures"
+          + (f"; no sprite {', '.join(sorted(missing))}" if missing else ""))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--hoi4", default=DEFAULT_HOI4)
@@ -216,6 +358,7 @@ def main():
     loc = load_localisation(hoi4 / "localisation" / "english")
     tags = sorted({f.name.split(" - ")[0] for f in (hoi4 / "history" / "countries").glob("* - *.txt")})
     write_doctrines(hoi4, out, tags, loc)
+    write_gfx(hoi4, out)
 
 
 if __name__ == "__main__":
