@@ -14,17 +14,21 @@ namespace Hoi4.Navy
     /// heavy_cruiser, battle_cruiser, battleship, carrier, submarine), its stats (HP, speed, range, armour, light and
     /// heavy attack and piercing, torpedo, depth charges, anti-air, visibility, detection, cost...) and naval dominance.
     /// A ship type: its organisation, supply use, hit profile factor and HOI4 kind (screen_ship, capital_ship, carrier,
-    /// submarine). Loaded once, on first use; read only.
+    /// submarine). Loaded once, on first use; designs made in play are added to it (Hoi4ShipDesigns.Make.cs: the
+    /// rules, the AI's designs in Hoi4ShipDesigns.AI.cs).
     /// </summary>
-    public static class Hoi4ShipDesigns
+    public static partial class Hoi4ShipDesigns
     {
         const string File = "common/hoi4_ship_designs.json5";
 
         public sealed class Design
         {
             public string Id, Tag, Name, Hull, Archetype, ShipType, NameGroup;
+            public string Role;             // the AI role it was made for (naval_screen...), null otherwise
+            public bool MadeInPlay;         // made in the game (CreateShipDesignCommand, a script): saved with the navy
             public int Year;
             public bool Obsolete;
+            public FP Cost => Stat("build_cost_ic");
             public FP Dominance;
             public Dictionary<string, FP> Stats = new Dictionary<string, FP>();
             public Dictionary<string, string> Modules = new Dictionary<string, string>();
@@ -37,6 +41,7 @@ namespace Hoi4.Navy
         {
             public string Id, Name, Hull;
             public string[] Kinds;          // screen_ship, capital_ship, carrier, submarine
+            public string[] Modules = System.Array.Empty<string>(); // one of these needed (battleship armour), none: any
             public int Priority;
             public FP Organisation, Supply, HitProfileMult;
 
@@ -47,7 +52,7 @@ namespace Hoi4.Navy
         static Dictionary<string, ShipType> types;
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() { designs = null; types = null; }
+        static void Reset() { designs = null; types = null; ResetParts(); }
 
         public static bool Loaded { get { EnsureLoaded(); return designs.Count > 0; } }
 
@@ -91,9 +96,11 @@ namespace Hoi4.Navy
                     var o = (JObject)p.Value;
                     var kinds = new List<string>();
                     if (o["types"] is JArray k) foreach (var x in k) kinds.Add((string)x);
+                    var needs = new List<string>();
+                    if (o["modules"] is JArray nm) foreach (var x in nm) needs.Add((string)x);
                     types[p.Name] = new ShipType
                     {
-                        Id = p.Name, Name = (string)o["name"] ?? p.Name, Hull = (string)o["hull"], Kinds = kinds.ToArray(),
+                        Id = p.Name, Name = (string)o["name"] ?? p.Name, Hull = (string)o["hull"], Kinds = kinds.ToArray(), Modules = needs.ToArray(),
                         Priority = (int?)o["priority"] ?? 0, Organisation = Num(o["organisation"]), Supply = Num(o["supply"]),
                         HitProfileMult = o["hit_profile_mult"] != null ? Num(o["hit_profile_mult"]) : FP.One,
                     };
@@ -112,7 +119,9 @@ namespace Hoi4.Navy
                     if (o["modules"] is JObject m) foreach (var x in m.Properties()) d.Modules[x.Name] = (string)x.Value;
                     designs[p.Name] = d;
                 }
-            ArchonLogger.Log($"Hoi4ShipDesigns: {designs.Count} designs, {types.Count} ship types", "game_navy");
+            LoadParts(root);
+            ArchonLogger.Log($"Hoi4ShipDesigns: {designs.Count} designs, {types.Count} ship types, {hulls.Count} hulls, " +
+                             $"{modules.Count} modules, {nameGroups.Count} name groups, {aiGroups.Count} AI design groups", "game_navy");
         }
     }
 }

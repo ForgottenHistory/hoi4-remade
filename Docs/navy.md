@@ -235,12 +235,37 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       modifiers.
 
 ### 8. Building ships
-- [ ] `create_ship` and `create_equipment_variant` for ships: a design made in play, its stats in C# from the
-      hulls and modules in `hoi4_ship_designs.json5` (the rules of `Tools/hoi4_ships.py`).
-- [ ] Naval production lines in `Hoi4Production`: dockyards (15 per line), ship cost, a ship produced is one whole
-      ship placed in a fleet at a naval base; convoys produced into the pool.
-- [ ] Naval techs unlock hulls and modules; the AI's designs (`common/ai_equipment/*naval*`); refit later.
-- [ ] Production AI for dockyards (`Hoi4ProductionAI`).
+- [x] Prototype (`Tools/prototypes/navy/naval_production.py`, 2026-12-05): dockyards, the 1936 lines (the naval OOBs'
+      add_equipment_production) and the AI's designs. Against a real game's daily country blocks (meme_ger): naval
+      lines have no efficiency (100% in every slot on day one, the military lines lower), a dockyard gives
+      POWERED_FACTORY_SPEED_NAV 2.5 x (1 + industrial_capacity_dockyard) (Germany 2.875 on day one, 2.935 after a
+      modifier changed: the real 2.935), and Germany's 13 lines' progress after day one match to the IC. The AI
+      designer (common/ai_equipment's naval groups) against 430 designs the real AI made in recorded 1936 games,
+      with each country's research of that day: 55% the same module categories, 36% module for module; filling
+      the slots a target leaves out from allowed_modules matched less (91 against 155), and a named module means
+      exactly it (141 as "it or newer").
+- [x] Designs in C# (`Hoi4ShipDesigns.Make.cs`): a hull and modules to stats and ship type with the rules of
+      `Tools/hoi4_ships.py`; what a country may use from its technologies (special projects' modules not);
+      `CreateShipDesignCommand`; scripts' `create_equipment_variant` of a ship hull (no research needed); designs
+      made in play saved with the navy (section version 6).
+- [x] Naval production (`Hoi4Production.Naval.cs`): dockyards counted like military factories; lines top-down, at
+      most 10 dockyards (convoys 15, battleships, battlecruisers and carriers 5); a ship takes its manpower when done
+      (the line waits while the pool can't crew it) and comes into service in the task force "Reserve" at the
+      deployment base, the controlled naval base of the highest level (`Hoi4Navy.Building.cs`), named from its name
+      group (`%d` / `%s` templates, the ordered names nobody has); convoys go to the pool. The 1936 lines start where
+      the OOBs leave them; scripts add lines (`add_equipment_production`, with a name for the ship: Bismarck,
+      Tirpitz) and ships (`create_ship`). Commands `AddNavalLineCommand`, `SetNavalLineCommand`; bridge `naval`,
+      `shipdesign`; notes `navy` / `design`, `commissioned`, `production` / `ship_waits`, the weekly production note's
+      naval part.
+- [x] The AI (`Hoi4ShipDesigns.AI.cs`, `Hoi4ProductionAI.Naval.cs`): per role, the best design of its groups it can
+      build (in the first week, when research unlocks a hull or module, every 30 days; countries with dockyards); its
+      dockyards to convoys while short, then the role furthest under its share (screens 4, submarines 3, light
+      cruisers 2, battleships and carriers 1 from 20 dockyards: ours); its lines follow their role's new designs.
+      Checked in Play: the 1936 lines finish ships (Germany's U-27 on 7 February, as the prototype said), 29 ships in
+      four months, Germany's Plan Z focus lays down Bismarck and Tirpitz, designs and roles come back after a load;
+      production 0.4 ms a day, the designs 0.8 (12 in the first week).
+      Not yet: refits, MIO bonuses (about 2% of Germany's dockyard output), resources, the line's deployment choice,
+      saving naval lines (production isn't saved yet: Docs/save-load.md), a designer screen (UI).
 
 ### 9. Naval AI
 - [ ] Per country: which task forces go on which missions where (escort its convoys, raid the enemy's, strike
@@ -264,3 +289,4 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 | 2026-12-05 | Phase 5: naval battles (prototype, then C#); engine determinism fixes (movement order, country ids). |
 | 2026-12-05 | Phase 6: convoys (pool, sea supply routes, transfers, raids, escorts; prototype, then C#). |
 | 2026-12-05 | Phase 7: naval dominance and naval invasions (prototype, then C#); the AI's invasions wait for phase 9. |
+| 2026-12-05 | Phase 8: building ships (designs, naval production, the AI's designs and dockyards; prototype, then C#). |

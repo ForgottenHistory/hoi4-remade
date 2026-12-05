@@ -52,7 +52,7 @@ files section by section (a section that differs lost or changed something on th
 - [ ] Research: slots, progress, known, bonuses, sharing groups (M)
 - [ ] Focus: tree, done, current, progress (S)
 - [ ] Doctrines (M)
-- [ ] Production: lines, known equipment, obsolete; variants and tank designs made; frozen equipment bonuses (M)
+- [ ] Production: lines (naval lines too), known equipment, obsolete; variants and tank designs made; frozen equipment bonuses (M). Ship designs made in play are already in the navy's section.
 - [ ] Construction: queues; building levels and slots added; naval bases; railways and hubs (M)
 - [ ] Deployment: orders and lines; army AI plans (M)
 - [ ] Divisions: each division's state, templates, priorities, numbering, sub-units (L)

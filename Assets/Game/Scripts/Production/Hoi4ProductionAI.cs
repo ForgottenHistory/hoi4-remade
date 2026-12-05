@@ -17,7 +17,7 @@ namespace Hoi4.Production
     /// (a country short of men piles up rifles), to archetypes under the plan or the planned one least stocked. What lacks counts
     /// the divisions in training as well as the field (a line can't finish without its equipment). Orders go through the same commands as the player's.
     /// </summary>
-    public static class Hoi4ProductionAI
+    public static partial class Hoi4ProductionAI
     {
         static readonly FP Reserve = FP.FromFraction(1, 10);
         static readonly FP StockCap = FP.FromFraction(1, 4); // with a plan: no reserve once the stockpile holds this share of the army's use
@@ -38,6 +38,7 @@ namespace Hoi4.Production
             int infantry = System.Array.IndexOf(Hoi4Divisions.Archetypes, "infantry_equipment");
             var ids = new List<ushort>();
             foreach (ushort c in production.Countries) if (c != player && c % 7 == day % 7) ids.Add(c);
+            foreach (ushort country in ids) NavalDay(gameState, production, country); // dockyards (Hoi4ProductionAI.Naval.cs)
             foreach (ushort country in ids)
             {
                 // research unlocked newer equipment: lines switch to it (HOI4's AI upgrades its lines)

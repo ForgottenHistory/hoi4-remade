@@ -1809,11 +1809,14 @@ def write_navy(hoi4: Path, out: Path, existing_tags, loc):
     - common/hoi4_ship_designs.json5: the hulls (archetype, year, base stats, resources, naval dominance, slots,
       default modules), the modules (category, add / multiply / average stats, add_equipment_type), the ship
       sub-units (hull archetype, types, armour modules, priority, organisation, supply) and every country's
-      designs (history variants and the default designs their ships use: hull, ship type, modules, stats);
+      designs (history variants and the default designs their ships use: hull, ship type, modules, stats); the
+      technologies' hulls and modules, the modules only special projects unlock, the ship name groups and
+      common/ai_equipment's naval design groups (the AI designer's, Hoi4ShipDesigns);
     - common/hoi4_navy.json5: each country's 1936 fleets from the naval OOB its history runs with our DLC
       (set_naval_oob): fleet (name, home naval base), task forces (name, location), ships (name, ship type: the
       OOB's definition, design, experience factor, pride of the fleet); and its convoys (set_convoys, the last one
-      that counts at the start).
+      that counts at the start), and its ships under construction (add_equipment_production of a ship hull: design,
+      dockyards requested, progress of the first ship, amount).
     - The convoy (common/units/equipment/convoys.txt, the one model): written as the design "convoy" of the ship type
       "convoy" (no sub-unit: its organisation is the equipment's max_organisation), so a raid's convoys fight in
       naval battles like ships. Its weapons are left out (offensive_weapons = no: they never fire).
@@ -1834,7 +1837,9 @@ def write_navy(hoi4: Path, out: Path, existing_tags, loc):
         path = hoi4 / "history" / "units" / f"{oob}.txt" if oob else None
         if path is None or not path.exists():
             continue
-        fl = hs.fleets(data, designs, names, tag, parse_pdx(read_text(path)))
+        oob_root = parse_pdx(read_text(path))
+        fl = hs.fleets(data, designs, names, tag, oob_root)
+        lines = hs.naval_lines(data, designs, tag, oob_root)
         for f in fl:
             for tf in f["task_forces"]:
                 for sh in tf["ships"]:
@@ -1844,8 +1849,10 @@ def write_navy(hoi4: Path, out: Path, existing_tags, loc):
                         del sh["experience"]
                     if not sh["pride"]:
                         del sh["pride"]
-        if any(tf["ships"] for f in fl for tf in f["task_forces"]):
+        if any(tf["ships"] for f in fl for tf in f["task_forces"]) or lines:
             navy[tag] = {"oob": oob, "fleets": fl}
+        if lines:
+            navy[tag]["lines"] = lines
     for tag, root in sorted(roots.items()):
         if tag not in existing_tags:
             continue
@@ -1879,11 +1886,17 @@ def write_navy(hoi4: Path, out: Path, existing_tags, loc):
                            "organisation": convoy_stats.pop("max_organisation", 30.0), "supply": 0.0,
                            "hit_profile_mult": 1.0, "name": loc.get("convoy") or "Convoy"}
     used = {sh["design"] for c in navy.values() for f in c["fleets"] for tf in f["task_forces"] for sh in tf["ships"]}
+    used |= {l["design"] for c in navy.values() for l in c.get("lines", [])}
     doc = {"hulls": hulls, "modules": modules, "ship_types": sub_units,
            "archetype_names": {a: loc.get(a) or a for a in sorted(data.archetypes)},
            "designs": dict({d: v for d, v in sorted(designs.all.items()) if v["tag"] in existing_tags or d in used},
                            convoy={"tag": None, "name": loc.get("convoy") or "Convoy", "hull": None, "archetype": "convoy",
                                    "ship_type": "convoy", "year": 1910, "stats": convoy_stats, "modules": {}}),
+           "project_modules": sorted(data.project_modules),
+           "name_groups": {n: {"ordered": [[k, v] for k, v in sorted(g["ordered"].items())], "fallback": g["fallback"],
+                               "types": g["types"], "countries": g["countries"]}
+                           for n, g in sorted(names.items()) if not g["countries"] or set(g["countries"]) & set(existing_tags)},
+           "ai": hs.ai_groups(data, pdx_json, tech_ai),
            "tech_hulls": {t: sorted(set(v)) for t, v in sorted(data.tech_equipment.items()) if v},
            "tech_modules": {t: sorted(set(v)) for t, v in sorted(data.tech_modules.items()) if v}}
     (out / "common" / "hoi4_ship_designs.json5").write_text(
@@ -5120,6 +5133,7 @@ HOI4_TEXT_KEYS = (
     "FILTER_ACTION_ENABLE_ALL", "FILTER_ACTION_DISABLE_ALL", "POLITICS_IDEA_REMOVE_COST", "POLITICS_IDEA_NO_REMOVE", "SHORTCUT",
     *(f"ADVISOR_CATEGORY_{i}" for i in range(1, 19)),
     "EFFECT_ADD_COUNTRY_TO_TECH_SHARING_GROUP", "EFFECT_REMOVE_COUNTRY_FROM_TECH_SHARING_GROUP", "EFFECT_START_CIVIL_WAR", "EFFECT_TRANSFER_UNITS", "EFFECT_TRANSFER_NAVY",
+    "EFFECT_ADD_EQUIPMENT_PRODUCTION", "EFFECT_CREATE_SHIP",
     "EFFECT_SET_STATE_NAME", "EFFECT_RESET_STATE_NAME", "EFFECT_SET_PROVINCE_NAME", "EFFECT_RESET_PROVINCE_NAME",
     # resource names and the collection resource triggers count over (Hoi4TriggerText)
     "PRODUCTION_MATERIALS_OIL", "PRODUCTION_MATERIALS_ALUMINIUM", "PRODUCTION_MATERIALS_RUBBER",

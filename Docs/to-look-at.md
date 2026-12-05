@@ -40,7 +40,15 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   half their value; dominance draining at 4% of the larger of yesterday's target and the current value. Strike forces
   multiply big: Italy's I Squadra (4,095) gives x3.46. Patrols count from the day they take the mission, not from
   arriving.
-- **Invasions**: the AI's tactical break-off (Hoi4EnemyAI) also breaks off landings; HOI4 lets an invasion's battle
+- **Naval production readings that are ours** (Hoi4Production.Naval.cs, Hoi4ProductionAI.Naval.cs): which ships
+  CAPITAL_SHIP_MAX_NAV_FACTORIES_PER_LINE 5 covers (we take battleships, battlecruisers and carriers); the AI's
+  naval role shares (screens 4, submarines 3, light cruisers 2, battleships and carriers 1 from 20 dockyards; HOI4
+  weighs them in ai_strategy); the convoy line while the pool is under its use plus a fifth; a ship's manpower taken
+  when it is done. The AI designer matches the real AI's module categories 55% of the time
+  (naval_production.py); a spec's priority triggers it can't read (has_war_with) count as false.
+- **Perf column `ai_tanks`** now also holds the AI's ship designs (Hoi4Simulation slot 22): rename it to designs
+  when the report's columns are next touched.
+- - **Invasions**: the AI's tactical break-off (Hoi4EnemyAI) also breaks off landings; HOI4 lets an invasion's battle
   be called off only after 720 hours at 3.5 to 1 (CANCEL_INVASION_COMBAT_*). Patrols and strike forces catch
   invasions at the transfers' 8% an hour (HOI4 spots invasion convoys ten times faster).
 - - The reference recorder reads land combats only: a naval battle recorder there would let all of the above be

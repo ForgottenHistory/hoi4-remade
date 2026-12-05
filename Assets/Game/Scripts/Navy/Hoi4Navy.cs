@@ -140,7 +140,7 @@ namespace Hoi4.Navy
             Units = gs.CreateUnitLayer(Layer, 4000);
             SetUpSea(gs);
             SetUpConvoys(gs);
-            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 5, Save, Load);
+            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 6, Save, Load);
             if (Units.GetUnitCount() == 0) Spawn1936(gs);
             IsLoaded = true;
         }
@@ -351,6 +351,7 @@ namespace Hoi4.Navy
             SaveConvoys(w);
             SaveDominance(w);
             SaveInvasions(w);
+            Hoi4ShipDesigns.Save(w);
         }
 
         void Load(BinaryReader r, int version)
@@ -398,6 +399,9 @@ namespace Hoi4.Navy
             else ClearConvoys();
             if (version >= 5) { LoadDominance(r); LoadInvasions(r); }
             else { ClearDominance(); ClearInvasions(); }
+            if (version >= 6) Hoi4ShipDesigns.Load(r);
+            else Hoi4ShipDesigns.ClearMadeInPlay();
+            Hoi4ShipDesigns.RebuildRoles(gameState);
         }
     }
 }

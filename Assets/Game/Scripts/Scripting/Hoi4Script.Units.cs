@@ -11,7 +11,8 @@ namespace Hoi4.Scripts
     /// division_template (a template from script: regiments and support on the designer's grid), has_template,
     /// create_unit (ready divisions of a template, with the equipment and experience shares given, free), and
     /// delete_unit_template_and_units (the template, its divisions in the field and its training orders).
-    /// Not yet: a template's is_locked, division_cap, force_allow_recruiting, its names group and model.
+    /// Ships: create_equipment_variant of a ship hull (a design, no research needed), create_ship (into service at
+    /// the deployment base), add_equipment_production of a ship hull (a naval line). Not yet: a template's is_locked, division_cap, force_allow_recruiting, its names group and model.
     /// </summary>
     public static partial class Hoi4Script
     {
@@ -64,8 +65,51 @@ namespace Hoi4.Scripts
                 names.Clear();
                 if (u.IsValid) { u.FieldNames(names); names.Sort(System.StringComparer.Ordinal); foreach (string up in names) ups.Add((up, (int)u.Number(up))); }
                 ushort c = call.Self<CountryScope>().Id;
+                if (Hoi4.Navy.Hoi4ShipDesigns.Hull(t.String("type")) != null) // a ship design: needs no research, as in HOI4
+                {
+                    var dict = new List<KeyValuePair<string, string>>();
+                    foreach (var (slot, mod) in mods) dict.Add(new KeyValuePair<string, string>(slot, mod));
+                    var d = Hoi4.Navy.Hoi4ShipDesigns.Make(call.Self<CountryScope>().Tag, t.String("name"), t.String("type"), dict);
+                    if (d != null && Hoi4.Navy.Hoi4ShipDesigns.Get(d.Id) == null)
+                    {
+                        d.NameGroup = t.String("name_group");
+                        d.Obsolete = t.Bool("obsolete");
+                        Hoi4.Navy.Hoi4ShipDesigns.Register(d);
+                    }
+                    return;
+                }
                 if (!Hoi4.Production.Hoi4TankDesigns.CreateNamed(gameState, c, t.String("name"), t.String("type"), mods, ups))
                     Core.Recording.SessionRecorder.Note("script", "unsupported", c, 0, 0, 0, $"create_equipment_variant {t.String("type")}: not a tank chassis");
+            });
+            // a ship of a design, into service at the deployment base (Hoi4Navy.Commission)
+            country.SetMethod("create_ship", (ref ScriptCall call) =>
+            {
+                var t = call.Table(1);
+                string creator = t.String("creator") ?? call.Self<CountryScope>().Tag;
+                var d = Hoi4.Navy.Hoi4ShipDesigns.Resolve(creator, t.String("equipment_variant"), t.String("type"));
+                if (DescribedOnCountry(ref call, "create_ship", d?.Name ?? t.String("type") ?? "", creator)) return;
+                ushort c = call.Self<CountryScope>().Id;
+                if (d == null || Hoi4.Navy.Hoi4Navy.Instance?.Commission(c, d.Id, t.String("name"), "script") == null)
+                    Core.Recording.SessionRecorder.Note("script", "unsupported", c, 0, 0, 0, $"create_ship {t.String("type")}: no design or naval base");
+            });
+            // ships under construction (ship hulls: a naval line, its first ship that far along); land equipment isn't in
+            country.SetMethod("add_equipment_production", (ref ScriptCall call) =>
+            {
+                var t = call.Table(1);
+                var eq = t.Table("equipment");
+                string type = eq.IsValid ? eq.String("type") : null;
+                string creator = (eq.IsValid ? eq.String("creator") : null) ?? call.Self<CountryScope>().Tag;
+                var d = Hoi4.Navy.Hoi4ShipDesigns.Resolve(creator, eq.IsValid ? eq.String("version_name") : null, type);
+                if (DescribedOnCountry(ref call, "add_equipment_production", d?.Name ?? type ?? "")) return;
+                ushort c = call.Self<CountryScope>().Id;
+                var production = Hoi4.Production.Hoi4Production.Instance;
+                if (d == null || production == null || !production.IsReady)
+                {
+                    Core.Recording.SessionRecorder.Note("script", "unsupported", c, 0, 0, 0, $"add_equipment_production {type}: not a ship hull");
+                    return;
+                }
+                var line = production.AddNavalLine(c, d.Id, (int)t.Number("requested_factories", 1), (int)t.Number("amount", 1), t.String("name"));
+                if (line != null) line.Progress = Hoi4.Production.Hoi4Production.ShipCost(d.Id) * FP.FromDouble(t.Number("progress", 0));
             });
             country.SetMethod("delete_unit_template_and_units", (ref ScriptCall call) =>
             {

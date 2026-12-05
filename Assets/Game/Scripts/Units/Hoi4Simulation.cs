@@ -231,7 +231,11 @@ namespace Hoi4.Units
                 case 6: Measure(11, () => Hoi4.Production.Hoi4ProductionAI.SimulateDay(day)); break; // factories to lines, each country weekly
                 case 9: Measure(13, () => Hoi4.Construction.Hoi4ConstructionAI.SimulateDay(day)); break; // construction queue, each country weekly
                 case 12: Measure(21, () => Hoi4.Research.Hoi4ResearchAI.SimulateDay(day)); break; // fills empty research slots
-                case 15: Measure(22, () => Hoi4.Production.Hoi4TankDesigns.SimulateDay(day, PlayerCountry)); break; // tank designs (the player keeps its own)
+                case 15: Measure(22, () => // tank and ship designs (the player keeps its own)
+                {
+                    Hoi4.Production.Hoi4TankDesigns.SimulateDay(day, PlayerCountry);
+                    Hoi4.Navy.Hoi4ShipDesigns.SimulateDay(day, PlayerCountry);
+                }); break;
                 case 18: Measure(15, () => Hoi4.Deployment.Hoi4DeploymentAI.SimulateDay(day)); break; // training orders, each country weekly
                 case 21: Measure(24, () => Hoi4.Focus.Hoi4FocusAI.SimulateDay(day)); break; // national focus picks, each country weekly
             }

@@ -102,6 +102,16 @@ class ShipData:
                             self.tech_equipment.setdefault(tech, []).extend(e for e in tokens(v) if e in self.eq)
                         elif k == "enable_equipment_modules" and isinstance(v, list):
                             self.tech_modules.setdefault(tech, []).extend(m for m in tokens(v) if m in self.modules)
+        # modules a special project unlocks (ship_radar_1): never from a technology, and not there by default
+        self.project_modules = set()
+        for f in sorted((hoi4 / "common" / "special_projects").rglob("*.txt")):
+            def scan(items):
+                for k, _, v in items if isinstance(items, list) else []:
+                    if k == "enable_equipment_modules" and isinstance(v, list):
+                        self.project_modules.update(m for m in tokens(v) if m in self.modules)
+                    elif isinstance(v, list):
+                        scan(v)
+            scan(parse_pdx(read_text(f)))
 
     # ---- types ------------------------------------------------------------------------------------------------
 
@@ -345,3 +355,65 @@ def fleets(data, designs, names, tag, root):
                         "ships": ships})
         out.append({"name": get(fleet, "name"), "base": int(num(get(fleet, "naval_base"))), "task_forces": tfs})
     return out
+
+
+# ---- production -------------------------------------------------------------------------------------------------
+
+def naval_lines(data, designs, tag, root):
+    """The naval OOB's ships under construction (add_equipment_production of a ship hull): [{design, requested,
+    progress (0..1 of one ship), amount}]. The line builds the creator's variant of that version name, else the
+    hull's default design of the creator."""
+    out = []
+    for p in collect_blocks(root, "add_equipment_production", []):
+        eq = get(p, "equipment")
+        hull = get(eq, "type") if isinstance(eq, list) else None
+        if hull not in data.eq or data.archetype(hull) not in data.archetypes:
+            continue
+        creator = (get(eq, "creator") or tag).strip('"')
+        version = get(eq, "version_name")
+        did = f"{creator}:{version}" if version and f"{creator}:{version}" in designs.all else designs.default(creator, hull)
+        out.append({"design": did, "requested": int(num(get(p, "requested_factories"), 1)),
+                    "progress": num(get(p, "progress")), "amount": int(num(get(p, "amount"), 1))})
+    return out
+
+
+def ai_groups(data, pdx_json, priority_json):
+    """common/ai_equipment's naval design groups (category = naval): roles, who may use them, priority, and each
+    design's priority, enable, target (hull, per-slot module specs, match value), required modules and allowed
+    modules. A slot spec is [slot, op, want]: want a module, a module category, "empty" or {"any_of": [...]};
+    op "=", or ">" / "<" (a module of that category newer / older than want)."""
+    out = []
+    for f in sorted((data.hoi4 / "common" / "ai_equipment").glob("*.txt")):
+        for group, _, body in parse_pdx(read_text(f)):
+            if not isinstance(body, list) or get(body, "category") != "naval":
+                continue
+            designs = []
+            for name, _, spec in body:
+                if not isinstance(spec, list) or get(spec, "target_variant") is None:
+                    continue
+                tv = get(spec, "target_variant")
+                if data.archetype(get(tv, "type")) not in data.archetypes:
+                    continue
+                mods = []
+                for slot, op, want in (get(tv, "modules") or []):
+                    if isinstance(want, list):
+                        any_of = tokens(get(want, "any_of")) if get(want, "any_of") else None
+                        mod = next(((o, v) for k, o, v in want if k == "module"), None)
+                        mods.append([slot, op, {"any_of": any_of} if any_of else {"module": mod[1]} if mod else {}])
+                    else:
+                        mods.append([slot, op, want])
+                needs = [v for k, _, v in (get(spec, "requirements") or []) if k == "module"]
+                designs.append({"name": name, "priority": priority_json(get(spec, "priority")),
+                                "enable": pdx_json(get(spec, "enable")) if get(spec, "enable") is not None else None,
+                                "type": get(tv, "type"), "match": num(get(tv, "match_value")), "modules": mods,
+                                "requires": needs, "allowed": tokens(get(spec, "allowed_modules"))})
+            if designs:
+                out.append({"group": group, "roles": tokens(get(body, "roles")), "blocked": tokens(get(body, "blocked_for")),
+                            "available": tokens(get(body, "available_for")), "priority": priority_json(get(body, "priority")),
+                            "designs": designs})
+    return out
+
+
+def name_groups_for(groups, tags):
+    """The ship name groups a country can use: its own (for_countries) and the generic ones (no for_countries)."""
+    return {n: g for n, g in groups.items() if not g["countries"] or set(g["countries"]) & set(tags)}

@@ -236,4 +236,55 @@ namespace Hoi4.Navy
             CountryId = r.ReadUInt16(); InvasionId = r.ReadInt32(); Cancel = r.ReadBoolean();
         }
     }
+
+    /// <summary>GAME: a ship design of the country's: a hull and its modules (packed "slot=module;...", the hull's
+    /// defaults for slots not named), the hull and modules researched (Hoi4ShipDesigns.CheckDesign). Role: the AI
+    /// role it is made for (its production builds it for that role), null for the player's.</summary>
+    public sealed class CreateShipDesignCommand : BaseCommand
+    {
+        public ushort CountryId;
+        public string Name, Hull, Modules, Role;
+
+        /// <summary>Why the last Validate refused (bridge, UI).</summary>
+        public string Refusal { get; private set; }
+        /// <summary>The design's id (Execute).</summary>
+        public string DesignId { get; private set; }
+
+        Hoi4ShipDesigns.Design Make(GameState gameState) =>
+            Hoi4ShipDesigns.Make(gameState.Countries.GetCountryTag(CountryId), Name, Hull, Hoi4ShipDesigns.Unpack(Modules));
+
+        public override bool Validate(GameState gameState)
+        {
+            Refusal = null;
+            if (CountryId == 0 || string.IsNullOrEmpty(Name)) Refusal = "no country or name";
+            else
+            {
+                var d = Make(gameState);
+                Refusal = Hoi4ShipDesigns.CheckDesign(CountryId, d);
+                var old = d != null ? Hoi4ShipDesigns.Get(d.Id) : null;
+                if (Refusal == null && old != null && !old.MadeInPlay) Refusal = "a history design has that name";
+            }
+            return Refusal == null;
+        }
+
+        public override void Execute(GameState gameState)
+        {
+            var d = Hoi4ShipDesigns.Register(Make(gameState));
+            if (d == null) return;
+            d.Role = string.IsNullOrEmpty(Role) ? null : Role;
+            DesignId = d.Id;
+            if (d.Role != null) Hoi4ShipDesigns.SetRole(CountryId, d.Role, d.Id);
+            Core.Recording.SessionRecorder.Note("navy", "design", CountryId, 0, 0, 0,
+                $"{d.Id} ({d.ShipType}{(d.Role != null ? ", " + d.Role : "")}): {d.Hull} {Modules}");
+        }
+
+        public override void Undo(GameState gameState) { }
+        public override void Serialize(BinaryWriter w) { w.Write(CountryId); w.Write(Name ?? ""); w.Write(Hull ?? ""); w.Write(Modules ?? ""); w.Write(Role ?? ""); }
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); Name = r.ReadString(); Hull = r.ReadString(); Modules = r.ReadString();
+            Role = r.ReadString();
+            if (Role.Length == 0) Role = null;
+        }
+    }
 }

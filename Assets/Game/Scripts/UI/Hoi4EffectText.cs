@@ -399,6 +399,11 @@ namespace Hoi4.UI
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_REMOVE_BUILDING"), ("NUMBER", Num(a[1])), ("BUILDING", name),
                         ("LOCATION", Hoi4StatePresenter.StateName(x.Id)));
                 }
+                case "add_equipment_production":
+                    return TrimBreak(Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_EQUIPMENT_PRODUCTION"), ("EQUIPMENT", (string)a[0])));
+                case "create_ship":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_CREATE_SHIP"), ("VARIANT", (string)a[0]),
+                        ("COUNTRY", CountryName(Engine.ArchonEngine.Instance.GameState.Countries.GetCountryIdFromTag((string)a[1]))));
                 case "add_command_power":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_ADD_COMMAND_POWER"), ("VAL", Num(a[0])));
                 case "create_unit":

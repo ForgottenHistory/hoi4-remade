@@ -107,7 +107,9 @@ namespace Hoi4.Bridge
             DebugBridge.Register("navymission", "[@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]: set task forces' mission (hold, patrol, strike_force, convoy_raiding, convoy_escort, training, reserve_fleet) and rules (NavalMissionCommand)", NavyMission);
             DebugBridge.Register("navyregions", "[@TAG] FLEET REGION[,REGION...]|none: the strategic sea regions a fleet's missions cover (SetFleetRegionsCommand)", NavyRegions);
             DebugBridge.Register("navybattles", ": every naval battle, its sides, their task forces and ships", NavyBattles);
-            DebugBridge.Register("dominance", "[REGION | @TAG]: naval dominance: a region's countries (current, target) and who controls it; with @TAG the regions where TAG has dominance", Dominance);
+            DebugBridge.Register("naval", "[@TAG] [add DESIGN DOCKYARDS [AMOUNT] | set LINE DOCKYARDS | remove LINE]: naval production (dockyards, lines, the AI's design per role), or change it (AddNavalLineCommand, SetNavalLineCommand); DESIGN with _ for spaces, or convoy", Naval);
+            DebugBridge.Register("shipdesign", "[@TAG] [DESIGN | hulls | make NAME HULL [slot=module,...]]: the country's ship designs, one design's modules and stats, the hulls and modules it has researched, or a new design (CreateShipDesignCommand)", ShipDesign);
+            DebugBridge.Register("dominance","[REGION | @TAG]: naval dominance: a region's countries (current, target) and who controls it; with @TAG the regions where TAG has dominance", Dominance);
             DebugBridge.Register("invasion", "[@TAG] [plan PORT TARGET DIV,DIV... | launch ID | cancel ID | ready ID]: naval invasion plans (divisions, preparation, state), or make, launch or cancel one (PlanInvasionCommand, LaunchInvasionCommand); ready: prepared at once (test aid)", Invasion);
             DebugBridge.Register("convoys", "[@TAG]: convoys (pool, efficiency, lost), divisions at sea, sea supply routes (regions, supply carried, need, assigned)", Convoys);
             DebugBridge.Register("navydamage", "[@TAG] TASKFORCE SHARE: test aid, each ship's HP and organisation to SHARE (0..1) of its most", NavyDamage);
@@ -688,6 +690,104 @@ namespace Hoi4.Bridge
         }
 
         // invasion [@TAG] [plan PORT TARGET DIV,DIV... | launch ID | cancel ID]: through the invasion commands
+        // a design id or name typed with _ for spaces (GER:Type_II -> "GER:Type II")
+        static string Spaced(string s) => s?.Replace('_', ' ');
+
+        static void Naval(DebugBridge.Request r)
+        {
+            var production = Hoi4.Production.Hoi4Production.Instance;
+            if (production == null || !production.IsReady) { r.Reply("no production"); return; }
+            ushort c = Who(r, out var rest);
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            const string usage = "usage: naval [@TAG] [add DESIGN DOCKYARDS [AMOUNT] | set LINE DOCKYARDS | remove LINE]";
+            if (rest.Length >= 3 && rest[0] == "add")
+            {
+                string design = rest[1] == "convoy" ? "convoy" : Spaced(rest[1]);
+                if (!int.TryParse(rest[2], out int n)) { r.Reply(usage); return; }
+                int amount = rest.Length >= 4 && int.TryParse(rest[3], out int a) ? a : 0;
+                var cmd = new Hoi4.Production.AddNavalLineCommand { CountryId = c, Design = design, Dockyards = n, Amount = amount };
+                bool ok = gs.TryExecuteCommand(cmd, out _);
+                r.Reply(ok ? $"naval line {cmd.LineId} added" : $"refused: {cmd.Refusal ?? "?"}");
+                return;
+            }
+            if (rest.Length >= 2 && (rest[0] == "set" || rest[0] == "remove"))
+            {
+                if (!int.TryParse(rest[1], out int id)) { r.Reply(usage); return; }
+                var cmd = new Hoi4.Production.SetNavalLineCommand { CountryId = c, LineId = id, Remove = rest[0] == "remove" };
+                if (rest[0] == "set" && (rest.Length < 3 || !int.TryParse(rest[2], out cmd.Dockyards))) { r.Reply(usage); return; }
+                r.Reply(gs.TryExecuteCommand(cmd, out _) ? $"naval line {id} {rest[0]}" : "refused");
+                return;
+            }
+            if (rest.Length > 0) { r.Reply(usage); return; }
+            var sb = new System.Text.StringBuilder();
+            var navy = Hoi4.Navy.Hoi4Navy.Instance;
+            sb.AppendLine($"{gs.Countries.GetCountryTag(c)}: {production.Dockyards(c)} dockyards ({production.DockyardsRequested(c)} asked for) x " +
+                          $"{production.DockyardRate(c).ToFloat():0.000} IC; deployment base {navy?.DeploymentBase(c) ?? 0}; convoys {navy?.Convoys(c) ?? 0}");
+            foreach (var l in production.NavalLines(c))
+            {
+                var d = Hoi4.Navy.Hoi4ShipDesigns.Get(l.Design);
+                var cost = Hoi4.Production.Hoi4Production.ShipCost(l.Design);
+                sb.AppendLine($"  line {l.Id}: {l.Design} ({d?.ShipType ?? "?"}) {l.Active}/{l.Requested} dockyards, " +
+                              $"{l.Progress.ToFloat():0}/{cost.ToFloat():0} IC, {(l.Amount < 0 ? "until removed" : l.Amount + " to build")}" +
+                              (l.NextName != null ? $", next: {l.NextName}" : "") + (l.WaitingForMen ? ", waiting for men" : ""));
+            }
+            foreach (string role in Hoi4.Navy.Hoi4ShipDesigns.Roles(c))
+            {
+                var d = Hoi4.Navy.Hoi4ShipDesigns.RoleDesign(c, role);
+                sb.AppendLine($"  AI {role}: {d.Id} ({d.ShipType}, {d.Cost.ToFloat():0} IC)");
+            }
+            r.Reply(sb.ToString().TrimEnd());
+        }
+
+        static void ShipDesign(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out var rest);
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            string tag = gs.Countries.GetCountryTag(c);
+            const string usage = "usage: shipdesign [@TAG] [DESIGN | hulls | make NAME HULL [slot=module,...]]";
+            var sb = new System.Text.StringBuilder();
+            if (rest.Length >= 3 && rest[0] == "make")
+            {
+                string mods = rest.Length >= 4 ? rest[3].Replace(',', ';') : "";
+                var cmd = new Hoi4.Navy.CreateShipDesignCommand { CountryId = c, Name = Spaced(rest[1]), Hull = rest[2], Modules = mods };
+                bool ok = gs.TryExecuteCommand(cmd, out _);
+                r.Reply(ok ? $"design {cmd.DesignId} made" : $"refused: {cmd.Refusal ?? "?"}");
+                return;
+            }
+            if (rest.Length == 1 && rest[0] == "hulls")
+            {
+                var hulls = new HashSet<string>();
+                var mods = new HashSet<string>();
+                Hoi4.Navy.Hoi4ShipDesigns.Unlocked(c, hulls, mods);
+                var hl = new List<string>(hulls);
+                hl.Sort(System.StringComparer.Ordinal);
+                sb.AppendLine($"{tag}: hulls {string.Join(", ", hl)}");
+                var ml = new List<string>(mods);
+                ml.Sort(System.StringComparer.Ordinal);
+                sb.AppendLine($"modules {string.Join(", ", ml)}");
+                r.Reply(sb.ToString().TrimEnd());
+                return;
+            }
+            if (rest.Length == 1)
+            {
+                var d = Hoi4.Navy.Hoi4ShipDesigns.Get(Spaced(rest[0]));
+                if (d == null) { r.Reply("no such design (" + usage + ")"); return; }
+                sb.AppendLine($"{d.Id}: {d.Hull} ({d.Archetype}), {d.ShipType}, year {d.Year}, dominance {d.Dominance.ToFloat():0}" +
+                              (d.Role != null ? $", AI {d.Role}" : "") + (d.MadeInPlay ? ", made in play" : ""));
+                foreach (var kv in d.Modules) sb.AppendLine($"  {kv.Key}: {kv.Value}");
+                var keys = new List<string>(d.Stats.Keys);
+                keys.Sort(System.StringComparer.Ordinal);
+                foreach (string k in keys) sb.Append($"{k} {d.Stats[k].ToFloat():0.###}; ");
+                r.Reply(sb.ToString().TrimEnd());
+                return;
+            }
+            if (rest.Length > 0) { r.Reply(usage); return; }
+            foreach (var d in Hoi4.Navy.Hoi4ShipDesigns.Of(tag))
+                sb.AppendLine($"{d.Id}: {d.Hull}, {d.ShipType}, {d.Cost.ToFloat():0} IC" + (d.Role != null ? $", AI {d.Role}" : "") +
+                              (d.Obsolete ? ", outdated" : "") + (d.MadeInPlay ? ", made in play" : ""));
+            r.Reply(sb.Length > 0 ? sb.ToString().TrimEnd() : $"{tag}: no ship designs");
+        }
+
         static void Invasion(DebugBridge.Request r)
         {
             var navy = Hoi4.Navy.Hoi4Navy.Instance;

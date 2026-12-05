@@ -93,7 +93,7 @@ namespace Hoi4.Production
     /// Changes come only through the commands (Hoi4ProductionCommands); the AI (Hoi4ProductionAI) uses the same ones.
     /// Countries, lines and states go in id or list order: the same on every machine.
     /// </summary>
-    public sealed class Hoi4Production : MonoBehaviour
+    public sealed partial class Hoi4Production : MonoBehaviour
     {
         const string OobFile = "history/units/oob_1936.json5";
 
@@ -548,6 +548,7 @@ namespace Hoi4.Production
             Hoi4.Research.Hoi4Research.Instance.Researched += OnResearched;
             CountFactories();
             AllocateFactories();
+            LoadNavalLines();
             int total = 0;
             foreach (int n in factoryCount.Values) total += n;
             ArchonLogger.Log($"Hoi4Production: {lineCount} lines in {countries.Count} countries, {total} military factories", "game_production");
@@ -681,6 +682,7 @@ namespace Hoi4.Production
                     }
                 }
             resources.EndBatch();
+            SimulateNavalDay();
             if (++day % ReportEveryDays == 0) Report();
         }
 
@@ -692,11 +694,12 @@ namespace Hoi4.Production
             foreach (var kv in countries)
             {
                 int f = Factories(kv.Key);
-                if (f == 0 && kv.Value.Lines.Count == 0) continue;
+                string nav = NavalReport(kv.Key);
+                if (f == 0 && kv.Value.Lines.Count == 0 && nav.Length == 0) continue;
                 var sb = new StringBuilder($"factories {f} free {Free(kv.Key)}");
                 foreach (var l in kv.Value.Lines)
                     sb.Append($" | {names[l.Archetype]} {l.Active}/{l.Requested} {FP.Round(l.AverageEfficiency * 100).ToInt()}% {LineOutput(l).ToFloat():0.0}ic");
-                Core.Recording.SessionRecorder.Note("production", "week", kv.Key, 0, 0, 0, sb.ToString());
+                Core.Recording.SessionRecorder.Note("production", "week", kv.Key, 0, 0, 0, sb.ToString() + nav);
             }
         }
 
