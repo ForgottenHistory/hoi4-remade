@@ -172,8 +172,7 @@ namespace Hoi4.Focus
         {
             country.SetMethod("has_completed_focus", (ref ScriptCall call) =>
             {
-                ushort id = call.Self<CountryScope>().Id;
-                call.Return(Of(id).Done.Contains(Find(id, call.String(1))));
+                call.Return(HasCompleted(call.Self<CountryScope>().Id, call.String(1)));
             });
             country.SetMethod("focus_progress", (ref ScriptCall call) =>
             {
@@ -439,8 +438,8 @@ namespace Hoi4.Focus
         // a dynamic country that owns nothing yet (Spain's reserved civil war sides) waits: no research, focus or
         // production of its own until it has land, as in HOI4
         public IEnumerable<ushort> Countries => System.Linq.Enumerable.Where(countries.Keys, Active);
-
         static bool Active(ushort c) => !Hoi4.Diplomacy.Hoi4CivilWars.IsDynamic(c) || Hoi4.Diplomacy.Hoi4Diplomacy.Exists(c);
+
 
         CountryFocus Of(ushort country) => countries.TryGetValue(country, out var c) ? c : None;
 

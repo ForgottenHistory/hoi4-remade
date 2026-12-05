@@ -275,6 +275,7 @@ end
             Engine.SetFunction("clear_global_flag", (ref ScriptCall call) => { if (!Silent && call.String(0) != null) globalFlags.Remove(call.String(0)); });
             DescribeBindings();
             RandomBindings();   // random_effect, random_list
+            countryIterators.Clear();
             CountryBindings(countryType);
             CivilWarBindings(countryType);
             DiplomacyBindings(countryType);

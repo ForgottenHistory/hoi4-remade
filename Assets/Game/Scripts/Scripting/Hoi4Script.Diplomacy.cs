@@ -103,8 +103,7 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("has_capitulated", (ref ScriptCall call) =>
             {
-                ushort id = call.Self<CountryScope>().Id;
-                call.Return((Hoi4Diplomacy.HasCapitulated(id) || Surrender(id) >= 1) == call.Bool(1));
+                call.Return(Capitulated(call.Self<CountryScope>().Id) == call.Bool(1));
             });
 
             // ---- opinion

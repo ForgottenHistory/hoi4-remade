@@ -61,6 +61,18 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 - - The reference recorder reads land combats only: a naval battle recorder there would let all of the above be
   checked against the real game.
 
+## Trigger trees (Hoi4Trigger)
+
+- An unset event target (`event_target:WTT_current_china_leader` before China's struggle starts) is a scope C#
+  leaves open, so the WTT decisions still run Lua for every country weekly. Lua gets the no-country object there,
+  whose triggers are mostly false; answering that needs each C# trigger to check it matches its method for
+  country 0 / state -1.
+- Variables (`check_variable`, `has_variable`), `army_manpower_in_state`, `is_on_continent`, `has_equipment`,
+  `has_opinion` are the triggers `triggers` reports leaving most answers open.
+- Focus (`available`, `bypass`, `allow_branch`) and event (`trigger`) still run their functions only; the converter
+  can write their trees the same way.
+- `Hoi4ScriptGate` (the `_gate` fields) is now mostly covered by the trees; it could go.
+
 ## Tools
 
 - **The bridge's `advance N` overshoots** by however many hours its last frame ran (`advance 1` took 26 hours once,

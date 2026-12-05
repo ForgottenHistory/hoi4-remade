@@ -339,6 +339,25 @@ def scope_of(key, ctx):
     return None
 
 
+def if_chain(items, i):
+    """The if block at items[i - 1] with the else_if / else after it: (branches, else block or None, the index
+    after them). Each branch is an if's or else_if's block (its limit and the triggers that must then hold)."""
+    lifted = _lift_else([items[i - 1]])
+    chain = [lifted[0][2]] + [t[2] for t in lifted[1:] if t[0].lower() == "else_if"]
+    other = next((t[2] for t in lifted[1:] if t[0].lower() == "else"), None)
+    rest = []     # the else_if / else after it; an else_if's own else moves out after it
+    while other is None and i < len(items) and (items[i][0] or "").lower() in ("else_if", "else") \
+            and isinstance(items[i][2], list):
+        rest.append(items[i])
+        i += 1
+    for t in (_lift_else(rest) if other is None else []):
+        if t[0].lower() == "else":
+            other = t[2]
+            break
+        chain.append(t[2])
+    return chain, other, i
+
+
 def trig_list(items, ctx, shown):
     out, i = [], 0
     while i < len(items):
@@ -349,19 +368,7 @@ def trig_list(items, ctx, shown):
         kl = k.lower()
         if kl == "if" and isinstance(v, list):
             # if (limit) then the rest, else_if ..., else ...: nested when(limit, then, otherwise)
-            lifted = _lift_else([items[i - 1]])
-            chain = [lifted[0][2]] + [t[2] for t in lifted[1:] if t[0].lower() == "else_if"]
-            other = next((t[2] for t in lifted[1:] if t[0].lower() == "else"), None)
-            rest = []     # the else_if / else after it; an else_if's own else moves out after it
-            while other is None and i < len(items) and (items[i][0] or "").lower() in ("else_if", "else") \
-                    and isinstance(items[i][2], list):
-                rest.append(items[i])
-                i += 1
-            for t in (_lift_else(rest) if other is None else []):
-                if t[0].lower() == "else":
-                    other = t[2]
-                    break
-                chain.append(t[2])
+            chain, other, i = if_chain(items, i)
             node = combine("all", trig_list(other, ctx, shown), shown) if isinstance(other, list) else None
             for branch in reversed(chain):
                 args = [combine("all", trig_list(get(branch, "limit", []), ctx, shown), shown),
@@ -817,6 +824,41 @@ class _DataCtx:
         return None
 
 
+def data_tree_field(name, items, stats, ind, sender=None):
+    """A trigger as data only, beside its function (`visible_tree`): the nodes of tree_field without their checks.
+    C# answers what it can from it (Hoi4Trigger: tags, flags, focuses, wars, factions, subjects, states...) and
+    calls the function only when the tree leaves the answer open, so most failing checks never run Lua."""
+    return [f"{ind}{name}_tree = {{ \"all\","] + data_tree_body(items, sender, ind) + [f"{ind}}},"]
+
+
+def data_tree_body(items, sender, ind):
+    """The nodes of a data tree (data_tree_field), one level in from ind. Unlike a tooltip's tree it holds every
+    trigger as structure: an if chain as all / any / none of its limits and branches, hidden_trigger and
+    custom_trigger_tooltip as their triggers (all), an iterator's options as `options`."""
+    ctx = Ctx({"trigger": Counter()}, sender)     # its own counts: the function's translation counts the trigger
+    ctx.data = True
+    return tree_lines(items or [], ctx, ind + "  ", False)
+
+
+def _data_if(chain, other, ctx, ind):
+    """An if chain as data: (limit and then) or (not limit and the rest), the rest being the next branch, the else,
+    or nothing (an if without else holds when its limit doesn't): any(all(L, T), all(none(L), rest))."""
+    branch, more = chain[0], chain[1:]
+    limit = get(branch, "limit", [])
+    then = [t for t in branch if (t[0] or "").lower() != "limit"]
+    i2, i3, i4 = ind + "  ", ind + "    ", ind + "      "
+    lim = lambda at: [f"{at}{{ \"all\","] + tree_lines(limit if isinstance(limit, list) else [], ctx, at + "  ", False) + [f"{at}}},"]
+    out = [f"{ind}{{ \"any\","]
+    out += [f"{i2}{{ \"all\","] + lim(i3) + [f"{i3}{{ \"all\","] + tree_lines(then, ctx, i4, False) + [f"{i3}}},"] + [f"{i2}}},"]
+    out += [f"{i2}{{ \"all\","] + [f"{i3}{{ \"none\","] + lim(i4) + [f"{i3}}},"]
+    if more:
+        out += _data_if(more, other, ctx, i3)
+    elif isinstance(other, list):
+        out += [f"{i3}{{ \"all\","] + tree_lines(other, ctx, i4, False) + [f"{i3}}},"]
+    out += [f"{i2}}},", f"{ind}}},"]
+    return out
+
+
 def _check(node, ctx):
     params = "c, " + ctx.sender if ctx.sender else "c"
     return f"function({params}) return {one_line(node)} end"
@@ -832,6 +874,10 @@ def tree_lines(items, ctx, ind, checked):
         if k is None or isinstance(v, tuple):
             continue
         kl = k.lower()
+        if kl == "if" and isinstance(v, list) and getattr(ctx, "data", False):
+            chain, other, i = if_chain(items, i)
+            out += _data_if(chain, other, ctx, ind)
+            continue
         if kl == "if" and isinstance(v, list):
             part = [items[i - 1]]
             while i < len(items) and (items[i][0] or "").lower() in ("else_if", "else"):
@@ -853,6 +899,10 @@ def node_lines(k, op, v, ctx, ind, checked):
     if block and kl in ("and", "or", "not"):
         how = {"and": "all", "or": "any", "not": "none"}[kl]
         return [f"{ind}{{ {quote(how)},"] + tree_lines(v, ctx, ind + "  ", checked) + [f"{ind}}},"]
+    data = getattr(ctx, "data", False)
+    if block and data and kl in ("hidden_trigger", "custom_trigger_tooltip", "custom_override_tooltip"):
+        rest = [t for t in v if t[0] != "tooltip"]
+        return [f"{ind}{{ \"all\","] + tree_lines(rest, ctx, ind + "  ", False) + [f"{ind}}},"]
     if block and kl == "hidden_trigger":
         return [f"{ind}{{ hidden = true{f()} }},"]
     if block and kl in ("custom_trigger_tooltip", "custom_override_tooltip"):
@@ -865,7 +915,9 @@ def node_lines(k, op, v, ctx, ind, checked):
     if block and (kl.startswith("any_") or kl.startswith("all_")):
         head = f"{ind}{{ iter = {quote(kl)}{f()},"
         kind = iterator_kind(kl[4:])
-        _, rest = iterator_options(v, ctx)
+        opts, rest = iterator_options(v, ctx)
+        if data and opts:
+            head = f"{ind}{{ iter = {quote(kl)}, options = true,"
         ctx.stack.append((ctx.fresh(kind), kind))
         inner = tree_lines(rest, ctx, ind + "  ", False)
         ctx.stack.pop()

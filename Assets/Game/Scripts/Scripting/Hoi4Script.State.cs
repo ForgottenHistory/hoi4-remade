@@ -47,8 +47,7 @@ namespace Hoi4.Scripts
             t.SetMethod("is_state", (ref ScriptCall call) => call.Return(call.Self<StateScope>().Id == (int)call.Number(1, -1)));
             t.SetMethod("is_coastal", (ref ScriptCall call) =>
             {
-                var info = Hoi4StateData.Get(call.Self<StateScope>().Id);
-                call.Return((info != null && info.Coastal) == call.Bool(1));
+                call.Return(IsCoastal(call.Self<StateScope>().Id) == call.Bool(1));
             });
             t.SetMethod("is_impassable", (ref ScriptCall call) =>
                 call.Return(Hoi4Regions.IsImpassableState(call.Self<StateScope>().Id) == call.Bool(1)));
@@ -70,9 +69,7 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("is_core_of", (ref ScriptCall call) =>
             {
-                var info = Hoi4StateData.Get(call.Self<StateScope>().Id);
-                string tag = CountryArg(ref call, 1).Tag;
-                call.Return(info != null && !string.IsNullOrEmpty(tag) && info.Cores.Contains(tag));
+                call.Return(IsCoreOf(call.Self<StateScope>().Id, CountryArg(ref call, 1).Id));
             });
             t.SetMethod("building_level", (ref ScriptCall call) =>
                 call.Return(Compare(ref call, 2, Hoi4Buildings.Level(call.Self<StateScope>().Id, call.String(1)))));
@@ -84,8 +81,7 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("has_flag", (ref ScriptCall call) =>
             {
-                string flag = call.String(1) ?? call.Table(1).String("flag");
-                call.Return(flag != null && stateFlags.TryGetValue(call.Self<StateScope>().Id, out var set) && set.Contains(flag));
+                call.Return(HasStateFlag(call.Self<StateScope>().Id, call.String(1) ?? call.Table(1).String("flag")));
             });
 
             t.SetMethod("is_owned_and_controlled_by", (ref ScriptCall call) =>
@@ -96,10 +92,7 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("is_capital", (ref ScriptCall call) =>
             {
-                // the capital of the country that owns it
-                int id = call.Self<StateScope>().Id;
-                ushort capital = Hoi4.Map.Hoi4Capitals.Of(Country(StateOwner(id)).Tag);
-                call.Return((capital != 0 && Hoi4Regions.State(capital) == id) == call.Bool(1));
+                call.Return(IsCapitalState(call.Self<StateScope>().Id) == call.Bool(1));   // the capital of the country that owns it
             });
             t.SetMethod("is_in_home_area", (ref ScriptCall call) =>
             {

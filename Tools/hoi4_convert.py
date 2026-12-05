@@ -3875,7 +3875,7 @@ GATE_ONLY = ("tag", "original_tag", "has_completed_focus", "has_country_flag")
 def law_fields(block, stats, ind):
     """The Lua fields of choosing a law or hiring an advisor (Hoi4Laws, Hoi4Advisors): allowed (asked once per
     country: whether it has the choice at all), visible and available (function(c)), each with its C# gate
-    (allowed_gate...: hoi4_decisions.gate), available_tt (its lines for the tooltip, Hoi4TriggerText), and ai
+    (allowed_gate...: hoi4_decisions.gate) and its tree (allowed_tree...: hoi4_focus.data_tree_field), available_tt (its lines for the tooltip, Hoi4TriggerText), and ai
     (ai_will_do: a number or function(c)). A trigger that is empty or always = yes is left out: it holds."""
     import hoi4_focus as hf
     from hoi4_decisions import gate_field
@@ -3889,6 +3889,7 @@ def law_fields(block, stats, ind):
         if not all(op == "=" and isinstance(x, str) and k in GATE_ONLY
                    and ("tag" not in k or (len(x) == 3 and x.isupper())) for k, op, x in v):
             out += hf.trigger_field(key, v, stats, ind, shown=key == "available")
+            out += hf.data_tree_field(key, v, stats, ind)    # as data: C# answers first (Hoi4Trigger)
         if key == "available":
             out += hf.tree_field(key, v, stats, ind)
     ai = block.get("ai_will_do")

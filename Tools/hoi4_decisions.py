@@ -33,6 +33,8 @@ state_target decisions); in an untargeted one it is nil.
       available_gate = { ... },           -- the same for available
       allowed, visible, available, activation, cancel_trigger, remove_trigger, target_root_trigger,
       custom_cost_trigger = function(c, from) ... end,    -- triggers
+      visible_tree = { "all", ... },      -- allowed, visible, available, activation, the target triggers, custom_cost_trigger
+                                          -- also as data (hoi4_focus.data_tree_field): C# answers first (Hoi4Trigger)
       complete_effect, remove_effect, timeout_effect, cancel_effect = function(c, from) ... end,  -- effects
       ai = function(c, from) return weight end,
       modifier = { political_power_gain = -0.2 },          -- while it runs
@@ -56,6 +58,9 @@ VALUES = {"cost": "cost", "days_remove": "days_remove", "days_re_enable": "days_
 FLAGS = ("fire_only_once", "is_good", "selectable_mission", "cancel_if_not_visible", "target_non_existing")
 TRIGGERS = ("allowed", "visible", "available", "activation", "cancel_trigger", "remove_trigger", "target_trigger",
             "target_root_trigger", "custom_cost_trigger")
+# the triggers also written as data (visible_tree...), which C# answers first (Hoi4Trigger)
+DATA_TREES = ("allowed", "visible", "available", "activation", "target_trigger", "target_root_trigger",
+              "custom_cost_trigger")
 EFFECTS = ("complete_effect", "remove_effect", "timeout_effect", "cancel_effect")
 
 
@@ -90,6 +95,8 @@ def category_lines(cid, block, stats, keys, ind="  "):
         v = get(block, key)
         if isinstance(v, list) and v:
             out += hf.trigger_field(key, v, stats, ind, shown=key == "available")
+            if key != "available":    # (available's lines are written for the panel's tooltip)
+                out += hf.data_tree_field(key, v, stats, ind)
     icons = [v for k, _, v in block if k == "custom_icon" and isinstance(v, list) and isinstance(get(v, "tag"), str)]
     if icons:
         out.append(f"{ind}custom_icons = {{")
@@ -155,6 +162,9 @@ def decision_lines(did, category, block, stats, keys, ind="  "):
             continue
         if k in TRIGGERS and v:
             out += _with_target_kind(lambda: hf.trigger_field(k, v, stats, ind, SENDER, shown=k == "available"), state)
+            # as data for C# (Hoi4Trigger); available's tooltip lines (below) hide its if blocks and tooltips
+            if k in DATA_TREES:
+                out += _with_target_kind(lambda: hf.data_tree_field(k, v, stats, ind, SENDER), state)
             # the lines the tooltip shows (Hoi4TriggerText): requirements, and when it is cancelled or removed
             if k in ("available", "cancel_trigger", "remove_trigger"):
                 out += _with_target_kind(lambda: hf.tree_field(k, v, stats, ind, SENDER), state)

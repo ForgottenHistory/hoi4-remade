@@ -5,13 +5,15 @@ namespace Hoi4.Scripts
     /// <summary>
     /// GAME: what choosing something needs, for a law (common/ideas.lua) or an advisor (common/advisors.lua): the
     /// converter's law_fields. allowed (whether the country has the choice at all; HOI4 asks it once), visible,
-    /// available, each with its C# gate (Hoi4ScriptGate, checked first; a trigger the gate covers has no function),
+    /// available, each with its C# gate (Hoi4ScriptGate, checked first; a trigger the gate covers has no function)
+    /// and its tree (Hoi4Trigger: C# answers before the function),
     /// available_tt (its lines for the tooltip, Hoi4TriggerText) and ai (ai_will_do: a number or a function).
     /// A missing trigger holds.
     /// </summary>
     public sealed class Hoi4Choice
     {
-        public ScriptFunctionRef Allowed, Visible, Available, Ai;
+        public Hoi4Trigger Allowed, Visible, Available;
+        public ScriptFunctionRef Ai;
         public Hoi4ScriptGate AllowedGate, VisibleGate, AvailableGate;
         public ScriptTable AvailableTree;
         public double AiBase = 1;
@@ -23,7 +25,7 @@ namespace Hoi4.Scripts
         {
             var c = new Hoi4Choice
             {
-                Allowed = t.Function("allowed"), Visible = t.Function("visible"), Available = t.Function("available"),
+                Allowed = Hoi4Trigger.Read(t, "allowed"), Visible = Hoi4Trigger.Read(t, "visible"), Available = Hoi4Trigger.Read(t, "available"),
                 AllowedGate = Hoi4ScriptGate.Read(t.Table("allowed_gate")),
                 VisibleGate = Hoi4ScriptGate.Read(t.Table("visible_gate")),
                 AvailableGate = Hoi4ScriptGate.Read(t.Table("available_gate")),
@@ -43,7 +45,7 @@ namespace Hoi4.Scripts
         public double AiWeight(ushort country) => Ai.IsValid ? Hoi4Script.Number(Ai, country, 1) : AiBase;
 
         // the C# gate first, the Lua last
-        static bool Check(Hoi4ScriptGate gate, ScriptFunctionRef f, ushort country) =>
+        static bool Check(Hoi4ScriptGate gate, Hoi4Trigger f, ushort country) =>
             (gate == null || gate.Passes(country)) && Hoi4Script.Test(f, country);
     }
 }

@@ -18,7 +18,8 @@ namespace Hoi4.Decisions
         public int Index;
         public string Id, Icon, Picture;
         public double PriorityBase;
-        public ScriptFunctionRef Priority, Allowed, Visible, Available;   // functions of the country
+        public ScriptFunctionRef Priority;
+        public Hoi4Trigger Allowed, Visible, Available;   // functions of the country (with their trees: C# answers first)
         public bool VisibleWhenEmpty;
         public readonly List<int> Decisions = new List<int>();
         public readonly List<CustomIcon> CustomIcons = new List<CustomIcon>();
@@ -47,8 +48,9 @@ namespace Hoi4.Decisions
         public bool FireOnlyOnce, IsGood, SelectableMission, CancelIfNotVisible, StateTarget;
         public string[] Targets = System.Array.Empty<string>();
         public string CustomCostText;
-        public ScriptFunctionRef Allowed, Visible, Available, Activation, CancelTrigger, RemoveTrigger,
-                                 TargetTrigger, TargetRootTrigger, CustomCostTrigger;
+        // with their trees (Hoi4Trigger): C# answers first, the function only when the tree can't tell
+        public Hoi4Trigger Allowed, Visible, Available, Activation, TargetTrigger, TargetRootTrigger, CustomCostTrigger;
+        public ScriptFunctionRef CancelTrigger, RemoveTrigger;
         public ScriptFunctionRef Complete, Remove, Timeout, Cancel;
         // the shown triggers as lines for the tooltip (Hoi4TriggerText): requirements, when it is cancelled
         // (cancel_trigger, or visible no longer holding with cancel_if_not_visible), when it is removed
@@ -224,7 +226,7 @@ namespace Hoi4.Decisions
             {
                 Index = categories.Count, Id = id, Icon = t.String("icon"), Picture = t.String("picture"),
                 VisibleWhenEmpty = t.Bool("visible_when_empty"),
-                Allowed = t.Function("allowed"), Visible = t.Function("visible"), Available = t.Function("available"),
+                Allowed = Hoi4Trigger.Read(t, "allowed"), Visible = Hoi4Trigger.Read(t, "visible"), Available = Hoi4Trigger.Read(t, "available"),
             };
             var prio = t["priority"];
             if (prio.Kind == ScriptValueKind.Function) c.Priority = prio.Function;
@@ -254,14 +256,20 @@ namespace Hoi4.Decisions
                 FireOnlyOnce = t.Bool("fire_only_once"), IsGood = t.Bool("is_good"),
                 SelectableMission = t.Bool("selectable_mission"), CancelIfNotVisible = t.Bool("cancel_if_not_visible"),
                 StateTarget = t["state_target"].Kind == ScriptValueKind.String || t.Bool("state_target", false), CustomCostText = t.String("custom_cost_text"),
-                Allowed = t.Function("allowed"), Visible = t.Function("visible"), Available = t.Function("available"),
-                Activation = t.Function("activation"), CancelTrigger = t.Function("cancel_trigger"),
+                CancelTrigger = t.Function("cancel_trigger"),
                 AvailableTree = t.Table("available_tt"), CancelTree = t.Table("cancel_trigger_tt"), RemoveTree = t.Table("remove_trigger_tt"),
-                RemoveTrigger = t.Function("remove_trigger"), TargetTrigger = t.Function("target_trigger"),
-                TargetRootTrigger = t.Function("target_root_trigger"), CustomCostTrigger = t.Function("custom_cost_trigger"),
+                RemoveTrigger = t.Function("remove_trigger"),
                 Complete = t.Function("complete_effect"), Remove = t.Function("remove_effect"),
                 Timeout = t.Function("timeout_effect"), Cancel = t.Function("cancel_effect"),
             };
+            bool fromIsState = d.StateTarget;
+            d.Allowed = Hoi4Trigger.Read(t, "allowed", null, fromIsState);
+            d.Visible = Hoi4Trigger.Read(t, "visible", null, fromIsState);
+            d.Available = Hoi4Trigger.Read(t, "available", "available_tt", fromIsState);
+            d.Activation = Hoi4Trigger.Read(t, "activation", null, fromIsState);
+            d.TargetTrigger = Hoi4Trigger.Read(t, "target_trigger", null, fromIsState);
+            d.TargetRootTrigger = Hoi4Trigger.Read(t, "target_root_trigger", null, fromIsState);
+            d.CustomCostTrigger = Hoi4Trigger.Read(t, "custom_cost_trigger", null, fromIsState);
             d.VisibleGate = Hoi4ScriptGate.Read(t.Table("visible_gate"));
             d.AvailableGate = Hoi4ScriptGate.Read(t.Table("available_gate"));
             var targets = t.Table("targets");
@@ -297,6 +305,8 @@ namespace Hoi4.Decisions
 
         // ---- reading -------------------------------------------------------------------------------------
 
+        public int CategoryCount => categories.Count;
+        public int DecisionCount => decisions.Count;
         public CategoryDef Category(int i) => i >= 0 && i < categories.Count ? categories[i] : null;
         public DecisionDef Decision(int i) => i >= 0 && i < decisions.Count ? decisions[i] : null;
         public int Find(string id) => id != null && byId.TryGetValue(id, out int i) ? i : -1;

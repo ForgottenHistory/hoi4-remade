@@ -44,11 +44,8 @@ namespace Hoi4.Scripts
         static void CountryBindings(ScriptType t)
         {
             // ---- who
-            t.SetMethod("is_tag", (ref ScriptCall call) =>
-            {
-                ushort id = call.Self<CountryScope>().Id;
-                call.Return(id != 0 && id == CountryArg(ref call, 1).Id);
-            });
+            // (the triggers C# also answers from a trigger's tree share their function: Hoi4Script.Trigger.cs)
+            t.SetMethod("is_tag", (ref ScriptCall call) => call.Return(IsTag(call.Self<CountryScope>().Id, CountryArg(ref call, 1).Id)));
             // ---- territory: claims, cores, states changing hands (Hoi4Territory) ----
             t.SetMethod("add_state_claim", (ref ScriptCall call) =>
             {
@@ -96,15 +93,14 @@ namespace Hoi4.Scripts
                 call.Return(Any(ref call, WithOriginalTag(call.Table(2).String("original_tag_to_check")), call.Function(1))));
             t.SetMethod("all_country_with_original_tag", (ref ScriptCall call) =>
                 call.Return(Any(ref call, WithOriginalTag(call.Table(2).String("original_tag_to_check")), call.Function(1), all: true)));
-            t.SetMethod("exists", (ref ScriptCall call) => call.Return(Existing().Contains(call.Self<CountryScope>()) == call.Bool(1)));
+            t.SetMethod("exists", (ref ScriptCall call) => call.Return(ExistsNow(call.Self<CountryScope>().Id) == call.Bool(1)));
             // an ideology ("fascism"), or a country (ROOT, a tag): the same government as it, as HOI4 reads it
             t.SetMethod("has_government", (ref ScriptCall call) =>
             {
-                string ruling = Hoi4Politics.Ruling(call.Self<CountryScope>().Id);
+                ushort id = call.Self<CountryScope>().Id;
                 string arg = call[1].Kind == ScriptValueKind.Object ? null : call.String(1);
-                if (arg != null && System.Array.IndexOf(Hoi4Politics.Ideologies, arg) >= 0) { call.Return(ruling == arg); return; }
-                var other = CountryArg(ref call, 1);
-                call.Return(other.Id != 0 && ruling != null && ruling == Hoi4Politics.Ruling(other.Id));
+                if (arg != null && System.Array.IndexOf(Hoi4Politics.Ideologies, arg) >= 0) { call.Return(Hoi4Politics.Ruling(id) == arg); return; }
+                call.Return(SameGovernment(id, CountryArg(ref call, 1).Id));
             });
             // party popularity: c:fascism(">", 0.5)
             foreach (string ideology in Hoi4Politics.Ideologies)
@@ -120,17 +116,11 @@ namespace Hoi4.Scripts
 
             // ---- what it has
             t.SetMethod("has_idea", (ref ScriptCall call) => call.Return(Hoi4Modifiers.HasIdea(call.Self<CountryScope>().Id, call.String(1))));
-            t.SetMethod("has_tech", (ref ScriptCall call) =>
-            {
-                var research = Hoi4Research.Instance;
-                var tech = research != null ? research.Tech(call.String(1)) : null;
-                call.Return(tech != null && research.Known(call.Self<CountryScope>().Id, tech.Index));
-            });
+            t.SetMethod("has_tech", (ref ScriptCall call) => call.Return(HasTech(call.Self<CountryScope>().Id, call.String(1))));
             t.SetMethod("has_flag", (ref ScriptCall call) =>
             {
                 // has_country_flag = name, or { flag = name ... } (the block's day counts are not kept)
-                string flag = call.String(1) ?? call.Table(1).String("flag");
-                call.Return(flag != null && flags.TryGetValue(call.Self<CountryScope>().Id, out var set) && set.Contains(flag));
+                call.Return(HasFlag(call.Self<CountryScope>().Id, call.String(1) ?? call.Table(1).String("flag")));
             });
             t.SetMethod("has_political_power", (ref ScriptCall call) =>
                 call.Return(Compare(ref call, 1, Hoi4PoliticalPower.Of(call.Self<CountryScope>().Id).ToDouble())));
@@ -157,17 +147,8 @@ namespace Hoi4.Scripts
                 call.Return(Compare(ref call, 1, Hoi4Research.Instance != null ? Hoi4Research.Instance.StartSlots(call.Self<CountryScope>().Id) : 0)));
 
             // ---- diplomacy
-            t.SetMethod("has_war", (ref ScriptCall call) =>
-            {
-                var diplomacy = gameState.Diplomacy;
-                call.Return((diplomacy != null && diplomacy.IsAtWar(call.Self<CountryScope>().Id)) == call.Bool(1));
-            });
-            t.SetMethod("has_war_with", (ref ScriptCall call) =>
-            {
-                var diplomacy = gameState.Diplomacy;
-                ushort other = CountryArg(ref call, 1).Id;
-                call.Return(diplomacy != null && other != 0 && diplomacy.IsAtWar(call.Self<CountryScope>().Id, other));
-            });
+            t.SetMethod("has_war", (ref ScriptCall call) => call.Return(AtWar(call.Self<CountryScope>().Id) == call.Bool(1)));
+            t.SetMethod("has_war_with", (ref ScriptCall call) => call.Return(AtWarWith(call.Self<CountryScope>().Id, CountryArg(ref call, 1).Id)));
             // naval dominance (Hoi4Navy.Dominance): has_naval_control = REGION, has_enemy_naval_control = REGION
             t.SetMethod("has_naval_control", (ref ScriptCall call) =>
             {
@@ -210,12 +191,7 @@ namespace Hoi4.Scripts
                 call.Return(any == call.Bool(1));
             });
             t.SetMethod("is_major", (ref ScriptCall call) => call.Return(Hoi4ResearchAI.IsMajor(call.Self<CountryScope>().Id) == call.Bool(1)));
-            t.SetMethod("is_ai", (ref ScriptCall call) =>
-            {
-                var player = StarterKit.Initializer.Instance?.PlayerState;
-                bool human = player != null && player.HasPlayerCountry && player.PlayerCountryId == call.Self<CountryScope>().Id;
-                call.Return(!human == call.Bool(1));
-            });
+            t.SetMethod("is_ai", (ref ScriptCall call) => call.Return(IsAI(call.Self<CountryScope>().Id) == call.Bool(1)));
             t.SetMethod("surrender_progress", (ref ScriptCall call) => call.Return(Compare(ref call, 1, Surrender(call.Self<CountryScope>().Id))));
             t.SetMethod("has_manpower", (ref ScriptCall call) =>
             {
@@ -406,6 +382,8 @@ namespace Hoi4.Scripts
         /// all_X(filter), random_X(filter) and the list Xs() that every_X loops over.</summary>
         static void Iterators<T>(ScriptType t, string what, System.Func<ushort, List<T>> of) where T : ScriptObject
         {
+            // the same items for trigger trees (Hoi4Trigger): countries and states (not characters)
+            if (typeof(T) == typeof(CountryScope) || typeof(T) == typeof(StateScope)) countryIterators[what] = id => of(id);
             t.SetMethod("any_" + what, (ref ScriptCall call) =>
                 call.Return(Any(ref call, of(call.Self<CountryScope>().Id), call.Function(1))));
             t.SetMethod("all_" + what, (ref ScriptCall call) =>

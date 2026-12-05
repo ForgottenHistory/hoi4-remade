@@ -23,6 +23,13 @@ namespace Hoi4.Scripts
             law != null && lawChoices.TryGetValue(law, out var c) ? c : Hoi4Choice.Open;
 
         /// <summary>What hiring the advisor (their idea token) needs (Hoi4Advisors); Hoi4Choice.Open when nothing.</summary>
+        /// <summary>Every law's and advisor's choice (checks: Hoi4Bridge `triggers`).</summary>
+        public static IEnumerable<KeyValuePair<string, Hoi4Choice>> Choices()
+        {
+            foreach (var kv in lawChoices) yield return kv;
+            foreach (var kv in advisorChoices) yield return kv;
+        }
+
         public static Hoi4Choice AdvisorChoice(string token) =>
             token != null && advisorChoices.TryGetValue(token, out var c) ? c : Hoi4Choice.Open;
 

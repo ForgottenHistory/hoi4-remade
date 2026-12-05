@@ -9,11 +9,12 @@ or function of
 that name, lower case as the translator writes calls), and the ones those call in turn, become
 
     scripted_effect("ger_modify_industrial_modifier", function(c, from) ... end)
-    scripted_trigger("is_alone_or_in_faction_at_peace_with_ger", function(c, from) return ... end)
+    scripted_trigger("is_alone_or_in_faction_at_peace_with_ger", function(c, from) return ... end, { "all", ... })
 
 in common/scripted.lua, translated with the focus rules (Tools/hoi4_focus.py). c is the scope it is called in (most
 are about a country), from the caller's FROM when the game knows it. The game (Hoi4Script) makes each a method of
 every scope type that lacks a built-in of that name; a trigger called with false (`= no`) answers the opposite.
+A trigger's third argument is its tree as data (hoi4_focus.data_tree_body), for C# (Hoi4Trigger).
 Parameters ($PARAM$) are not used by the base game's scripted effects and are not supported.
 """
 import argparse
@@ -45,7 +46,10 @@ def effect_lua(name, items, stats):
 def trigger_lua(name, items, stats):
     ctx = hf.Ctx(stats, "from")
     node = hf.combine("all", hf.trig_list(items, ctx, False), False)
-    return [f"scripted_trigger({hf.quote(name)}, function(c, from)", f"  return {hf.fmt(node, '  ', 9)}", "end)", ""]
+    # its tree as data, which C# inlines where a tree calls it (Hoi4Trigger)
+    tree = ["  { \"all\","] + hf.data_tree_body(items, "from", "  ") + ["  }"]
+    return ([f"scripted_trigger({hf.quote(name)}, function(c, from)", f"  return {hf.fmt(node, '  ', 9)}", "end,"]
+            + tree + [")", ""])
 
 
 def write(hoi4, out, stats=None):

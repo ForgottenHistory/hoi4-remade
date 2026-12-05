@@ -118,8 +118,7 @@ namespace Hoi4.Scripts
             // original_tag = GER: Germany, and the revolters of its civil wars
             country.SetMethod("is_original_tag", (ref ScriptCall call) =>
             {
-                ushort id = call.Self<CountryScope>().Id;
-                call.Return(id != 0 && Hoi4CivilWars.OriginalOf(id) == CountryArg(ref call, 1).Id);
+                call.Return(IsOriginalTag(call.Self<CountryScope>().Id, CountryArg(ref call, 1).Id));
             });
         }
 

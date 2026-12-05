@@ -114,6 +114,7 @@ Conventions:
 - **Shown triggers** use `all(...)`, `any(...)`, `none(...)`, so every line is evaluated and a tooltip can tick each one. Inside effects it is Lua's own `and`, `or`, `not`.
 - **Iterators:** `c:any_owned_state(function(s) ... end)`; `for _, s in ipairs(c:owned_states()) do`; `local s = c:random_owned_state(function(s) ... end)` then `if s then`.
 - **No state in Lua.** Flags, variables and anything else that must be saved go through methods into C# state. Scripts do no simulation arithmetic: they pass numbers to methods.
+- **Triggers asked often are also data.** Beside a decision's, category's, law's or advisor's trigger function the converter writes the same trigger as a table (`visible_tree = { "all", { t = "has_government", v = "fascism" }, { scope = "FROM", ... }, ... }`: `hoi4_focus.data_tree_field`), and each scripted trigger gets its table as a third argument. `Hoi4Trigger` answers it in C# and calls the function only when the table can't tell (a trigger, iterator or scope C# doesn't answer yet).
 - **Everything is translated, by shape.** The translator does not know what the game implements. A method the game lacks returns false and is noted once in the recording (`script` / `missing` in `notes.tsv`); that list is the work still owed in `Assets/Game/Scripts/Scripting/Hoi4Script*.cs`.
 
 Events (`Tools/hoi4_events.py`, `events/*.txt` to `common/events/*.lua`) use the same rules. Their functions take

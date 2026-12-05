@@ -247,15 +247,37 @@ namespace Hoi4.Construction
         /// sharedOnly, the levels of every shared building there.</summary>
         public int Queued(int state, string building, bool sharedOnly = false)
         {
-            int n = 0;
-            foreach (var c in countries.Values)
-                foreach (var i in c.Queue)
-                {
-                    if (i.State != state || i.Province != 0 || i.Path != null) continue;
-                    if (sharedOnly ? (Hoi4StateData.Def(i.Building)?.Shared ?? false) : i.Building == building) n += i.Count;
-                }
+            // asked per state, often (Room: the AI's construction, scripts' free_building_slots over every owned
+            // state): counted once per change of the queues instead of walking every country's queue each time
+            if (queuedAt != queueEdits)
+            {
+                queuedCount.Clear();
+                queuedShared.Clear();
+                foreach (var c in countries.Values)
+                    foreach (var i in c.Queue)
+                    {
+                        if (i.Province != 0 || i.Path != null) continue;
+                        queuedCount.TryGetValue((i.State, i.Building), out int k);
+                        queuedCount[(i.State, i.Building)] = k + i.Count;
+                        if (Hoi4StateData.Def(i.Building)?.Shared ?? false)
+                        {
+                            queuedShared.TryGetValue(i.State, out int sh);
+                            queuedShared[i.State] = sh + i.Count;
+                        }
+                    }
+                queuedAt = queueEdits;
+            }
+            int n;
+            if (sharedOnly) queuedShared.TryGetValue(state, out n);
+            else queuedCount.TryGetValue((state, building), out n);
             return n;
         }
+
+        // state orders' levels by state and building, and shared buildings' by state, as of queueEdits
+        // (every change to an order's count or the queues: bumped with Version and in the daily build)
+        int queueEdits, queuedAt = -1;
+        readonly Dictionary<(int, string), int> queuedCount = new Dictionary<(int, string), int>();
+        readonly Dictionary<int, int> queuedShared = new Dictionary<int, int>();
 
         /// <summary>Most levels the state can hold of the building, 0 where it can't be built (a coastal building
         /// inland). Shared: the state's shared slots less the other shared buildings there, at most the building's own
@@ -361,7 +383,7 @@ namespace Hoi4.Construction
                         Core.Recording.SessionRecorder.Note("construction", "dropped", country, 0, 0, 0,
                             $"{i.Building} in state {i.State}: the state is no longer ours");
                         queue.RemoveAt(k--);
-                        changed = true;
+                        changed = true; queueEdits++;
                         continue;
                     }
                     if (left <= 0) continue;
@@ -371,7 +393,7 @@ namespace Hoi4.Construction
                     i.Progress += i.SpeedToday;
                     if (i.Progress < i.Cost) continue;
                     kv.Value.Built++;
-                    changed = true;
+                    changed = true; queueEdits++;
                     if (i.Province != 0 || i.Path != null)
                     {
                         FinishProvinceLevel(country, i);
@@ -390,7 +412,7 @@ namespace Hoi4.Construction
                     }
                     queue.RemoveAt(k--);
                 }
-                if (changed) { Version++; QueueChanged?.Invoke(country); }
+                if (changed) { Version++; queueEdits++; QueueChanged?.Invoke(country); }
             }
             if (day % ReportEveryDays == 0) Report();
         }
@@ -486,7 +508,7 @@ namespace Hoi4.Construction
                 if (o.Province == province && o.Building == building)
                 {
                     o.Count++;
-                    Version++;
+                    Version++; queueEdits++;
                     OnQueueChanged(country);
                     return o.Id;
                 }
@@ -496,7 +518,7 @@ namespace Hoi4.Construction
                 Cost = LevelCost(0, building, ProvinceLevel(province, building)),
             };
             c.Queue.Add(item);
-            Version++;
+            Version++; queueEdits++;
             OnQueueChanged(country);
             return item.Id;
         }
@@ -553,7 +575,7 @@ namespace Hoi4.Construction
             if (item.Count == 0) return 0;
             c.Queue.Add(item);
             NormalizeRail(c);
-            Version++;
+            Version++; queueEdits++;
             OnQueueChanged(country);
             return 1;
         }
@@ -567,7 +589,7 @@ namespace Hoi4.Construction
             if (!countries.TryGetValue(country, out var c)) return false;
             item.RailLevel = level;
             NormalizeRail(c);
-            Version++;
+            Version++; queueEdits++;
             OnQueueChanged(country);
             return true;
         }
@@ -729,7 +751,7 @@ namespace Hoi4.Construction
         {
             if (!CanQueue(country, state, building)) return 0;
             if (!countries.TryGetValue(country, out var c)) countries[country] = c = new CountryConstruction();
-            Version++;
+            Version++; queueEdits++;
             foreach (var o in c.Queue)
                 if (o.State == state && o.Building == building && o.Province == 0 && o.Path == null)
                 {
@@ -766,7 +788,7 @@ namespace Hoi4.Construction
                 count = item.Count + System.Math.Max(0, System.Math.Min(RoomOf(item), count - item.Count));
             if (count == item.Count) return false;
             item.Count = count;
-            Version++;
+            Version++; queueEdits++;
             OnQueueChanged(country);
             return true;
         }
@@ -779,7 +801,7 @@ namespace Hoi4.Construction
             bool rail = c.Queue[i].Path != null;
             c.Queue.RemoveAt(i);
             if (rail) NormalizeRail(c); // a junction may be gone: its lines join
-            Version++;
+            Version++; queueEdits++;
             OnQueueChanged(country);
             return true;
         }

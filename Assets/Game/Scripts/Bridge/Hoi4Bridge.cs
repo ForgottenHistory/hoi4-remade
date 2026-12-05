@@ -198,6 +198,7 @@ namespace Hoi4.Bridge
                 bool ok = ids.Count > 0 && gs.TryExecuteCommand(new Hoi4.Units.SetTrainingCommand { CountryId = c, UnitIds = ids, On = on }, out _);
                 r.Reply(ok ? $"{Tag(c)}: {ids.Count} divisions {(on ? "exercising" : "stopped")}" : "refused");
             });
+            DebugBridge.Register("triggers", "[N]: every decision's and category's trigger trees against their functions, for every country (and target): answers, mismatches (N listed), the share C# answered", Triggers);
             DebugBridge.Register("missing", "[N]: script calls the game lacks, as reported so far", r =>
             {
                 int n = r.Words.Length > 0 && int.TryParse(r.Words[0], out int k) ? k : 50;
@@ -206,6 +207,84 @@ namespace Hoi4.Bridge
                 list.Sort(System.StringComparer.Ordinal);
                 r.Reply($"{list.Count} missing" + (list.Count == 0 ? "" : ":\n" + string.Join("\n", list.GetRange(0, System.Math.Min(n, list.Count)))));
             });
+        }
+
+        // ---- triggers ---------------------------------------------------------------------------------------------
+
+        // Hoi4Trigger: a tree's yes or no must be its function's. Asks every tree of every law, advisor, decision and category for
+        // every existing country (targeted decisions: for every existing country as the target), and the function
+        // beside each answer. Trees are pure, so nothing changes.
+        static void Triggers(DebugBridge.Request r)
+        {
+            var decisions = Hoi4.Decisions.Hoi4Decisions.Instance;
+            if (decisions == null || !Hoi4Script.IsReady) { r.Fail("decisions not loaded"); return; }
+            int show = r.Words.Length > 0 && int.TryParse(r.Words[0], out int k) ? k : 20;
+            var countries = new List<ushort>(Hoi4Script.ExistingCountries());
+            long answered = 0, open = 0, mismatches = 0;
+            var lines = new List<string>();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            double treeMs = 0, luaMs = 0;
+            Hoi4Script.OpenReasons = new Dictionary<string, long>();
+            void Check(string what, Hoi4Trigger t, ushort c, ushort from, bool oneScope)
+            {
+                if (!t.IsValid || !t.HasTree) return;
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                bool? tree = Hoi4Script.TreeAnswer(t, c, from);
+                treeMs += w.Elapsed.TotalMilliseconds;
+                w.Restart();
+                bool lua = oneScope ? Hoi4Script.Test(t.Function, c) : Hoi4Script.Test(t.Function, c, from);
+                luaMs += w.Elapsed.TotalMilliseconds;
+                if (tree == null) { open++; return; }
+                answered++;
+                if (tree.Value == lua) return;
+                mismatches++;
+                if (lines.Count < show) lines.Add($"{what} {Tag(c)}{(from != 0 ? " -> " + Tag(from) : "")}: tree {tree.Value}, function {lua}");
+            }
+            for (int i = 0; i < decisions.CategoryCount; i++)
+            {
+                var cat = decisions.Category(i);
+                foreach (ushort c in countries)
+                {
+                    Check("category " + cat.Id + " allowed", cat.Allowed, c, 0, true);
+                    Check("category " + cat.Id + " visible", cat.Visible, c, 0, true);
+                }
+            }
+            foreach (var kv in Hoi4Script.Choices())     // laws and advisors
+                foreach (ushort c in countries)
+                {
+                    Check(kv.Key + " allowed", kv.Value.Allowed, c, 0, true);
+                    Check(kv.Key + " visible", kv.Value.Visible, c, 0, true);
+                    Check(kv.Key + " available", kv.Value.Available, c, 0, true);
+                }
+            for (int i = 0; i < decisions.DecisionCount; i++)
+            {
+                var d = decisions.Decision(i);
+                if (d.StateTarget) continue;
+                foreach (ushort c in countries)
+                {
+                    Check(d.Id + " allowed", d.Allowed, c, 0, false);
+                    Check(d.Id + " target_root_trigger", d.TargetRootTrigger, c, 0, false);
+                    var targets = d.Targeted ? countries : new List<ushort> { 0 };
+                    foreach (ushort from in targets)
+                    {
+                        if (from == c) continue;
+                        Check(d.Id + " visible", d.Visible, c, from, false);
+                        Check(d.Id + " available", d.Available, c, from, false);
+                        Check(d.Id + " target_trigger", d.TargetTrigger, c, from, false);
+                        Check(d.Id + " custom_cost_trigger", d.CustomCostTrigger, c, from, false);
+                        Check(d.Id + " activation", d.Activation, c, from, false);
+                    }
+                }
+            }
+            var reasons = new List<KeyValuePair<string, long>>(Hoi4Script.OpenReasons);
+            Hoi4Script.OpenReasons = null;
+            reasons.Sort((a, b) => b.Value.CompareTo(a.Value));
+            lines.Add("left open by (nodes reached):");
+            for (int i = 0; i < System.Math.Min(show, reasons.Count); i++) lines.Add($"  {reasons[i].Key} {reasons[i].Value}");
+            long all = answered + open;
+            r.Reply($"{all} checks in {watch.Elapsed.TotalSeconds:0.0} s: the tree answered {answered} ({(all > 0 ? 100.0 * answered / all : 0):0.#}%), "
+                    + $"open {open}; {mismatches} mismatches. Trees {treeMs:0} ms, functions {luaMs:0} ms"
+                    + (lines.Count > 0 ? ":\n" + string.Join("\n", lines) : ""));
         }
 
         // ---- lua ------------------------------------------------------------------------------------------------
