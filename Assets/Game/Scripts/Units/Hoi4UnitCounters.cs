@@ -246,10 +246,10 @@ namespace Hoi4.Units
 
             subscriptions = new[]
             {
-                gameState.EventBus.Subscribe<UnitCreatedEvent>(_ => dirty = true),
-                gameState.EventBus.Subscribe<UnitDestroyedEvent>(_ => dirty = true),
-                gameState.EventBus.Subscribe<UnitMovedEvent>(_ => dirty = true),
-                gameState.EventBus.Subscribe<UnitOwnerChangedEvent>(_ => dirty = true),
+                gameState.EventBus.Subscribe<UnitCreatedEvent>(e => { if (e.Layer == 0) dirty = true; }),
+                gameState.EventBus.Subscribe<UnitDestroyedEvent>(e => { if (e.Layer == 0) dirty = true; }),
+                gameState.EventBus.Subscribe<UnitMovedEvent>(e => { if (e.Layer == 0) dirty = true; }),
+                gameState.EventBus.Subscribe<UnitOwnerChangedEvent>(e => { if (e.Layer == 0) dirty = true; }),
             };
             dirty = true;
         }

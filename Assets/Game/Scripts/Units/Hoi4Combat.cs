@@ -115,8 +115,8 @@ namespace Hoi4.Units
             var gs = gameState;
             gameState.Units.MovementQueue.LegTicks = (unit, from, to) => Hoi4Movement.LegHours(gs, unit, from, to); // hours
             gameState.Units.MovementQueue.ArrivalBlocker = Blocks;
-            arrivedSub = gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(e => OnArrived(e.UnitID, e.DestinationProvinceID));
-            startedSub = gameState.EventBus.Subscribe<UnitMovementStartedEvent>(e => OnOrdered(e.UnitID));
+            arrivedSub = gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(e => { if (e.Layer == 0) OnArrived(e.UnitID, e.DestinationProvinceID); });
+            startedSub = gameState.EventBus.Subscribe<UnitMovementStartedEvent>(e => { if (e.Layer == 0) OnOrdered(e.UnitID); });
         }
 
         void OnDestroy()

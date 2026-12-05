@@ -131,9 +131,9 @@ namespace Hoi4.Units
             Hoi4UnitSelection.Instance.Changed += () => dirty = true;
             subscriptions = new[]
             {
-                gameState.EventBus.Subscribe<UnitMovementStartedEvent>(_ => dirty = true),
-                gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(_ => dirty = true),
-                gameState.EventBus.Subscribe<UnitMovementCancelledEvent>(_ => dirty = true),
+                gameState.EventBus.Subscribe<UnitMovementStartedEvent>(e => { if (e.Layer == 0) dirty = true; }),
+                gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(e => { if (e.Layer == 0) dirty = true; }),
+                gameState.EventBus.Subscribe<UnitMovementCancelledEvent>(e => { if (e.Layer == 0) dirty = true; }),
                 gameState.EventBus.Subscribe<HourlyTickEvent>(_ => dirty = true),
             };
             dirty = true;

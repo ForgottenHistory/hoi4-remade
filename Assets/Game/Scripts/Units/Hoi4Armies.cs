@@ -278,9 +278,9 @@ namespace Hoi4.Units
             while (Engine.ArchonEngine.Instance == null || Engine.ArchonEngine.Instance.GameState == null
                    || Engine.ArchonEngine.Instance.GameState.EventBus == null)
                 yield return null;
-            destroyedSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitDestroyedEvent>(e => Remove(e.UnitID));
+            destroyedSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitDestroyedEvent>(e => { if (e.Layer == 0) Remove(e.UnitID); });
             // a division given to another country (a civil war) leaves its army, as if gone
-            ownerSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitOwnerChangedEvent>(e => Remove(e.UnitID));
+            ownerSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitOwnerChangedEvent>(e => { if (e.Layer == 0) Remove(e.UnitID); });
         }
 
         void OnDestroy()

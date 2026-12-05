@@ -148,7 +148,7 @@ namespace Hoi4.Units
 
             subscriptions = new[]
             {
-                gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(e => OnArrived(e.UnitID, e.DestinationProvinceID)),
+                gameState.EventBus.Subscribe<UnitMovementCompletedEvent>(e => { if (e.Layer == 0) OnArrived(e.UnitID, e.DestinationProvinceID); }),
                 gameState.EventBus.Subscribe<ProvinceControllerChangedEvent>(e => { Write(e.ProvinceId); dirty = true; FollowLakes(e.ProvinceId); }),
                 gameState.EventBus.Subscribe<ProvinceOwnershipChangedEvent>(e => { Write(e.ProvinceId); dirty = true; }),
             };

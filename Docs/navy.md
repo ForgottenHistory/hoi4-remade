@@ -68,10 +68,12 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 - [ ] **`Hoi4Navy`** (`Assets/Game/Scripts/Navy/`): fleets, task forces, ships (design, HP, organisation,
       experience, damaged / repairing), loaded at start from `hoi4_navy.json5`. Ship stats from the design plus
       modifiers (naval doctrines, techs, spirits, admiral) — the same summing as `Hoi4UnitBonuses` for land.
-- [ ] Decide: task forces as engine units (`UnitSystem`, sea pathfinding, the engine's movement) or a game-side
-      list moving on its own. Recommendation: engine units of a naval unit type, with an
-      `IMovementCostCalculator` for water (the engine already has `PathContext`), so the map's unit layer,
-      selection and save come for free; to settle once phase 1 is in.
+- [x] **Decided (2026-12-05): task forces are engine units in a unit layer of their own.** Archon now has unit
+      layers (`GameState.CreateUnitLayer`, engine log `Docs/Log/2026/12/05/1-unit-layers.md`): a separate
+      `UnitSystem` with its own IDs, mappings, movement queue and save section, whose events carry `Layer`. The
+      navy's layer ("fleets") holds one engine unit per task force; the ships are game data inside it. Land code
+      over `GameState.Units` never sees a ship, and every existing unit-event handler (engine and game) now follows
+      layer 0 only. Ships path with their own `IMovementCostCalculator` (water) through `PathOptions`.
 - [ ] Bridge `navy [@TAG]` (fleets, task forces, ships, stats); recording: weekly task force snapshot
       (`navy.tsv`), ship sunk / damaged notes. Save and load section; civil war split (`SplitCountry`).
 - [ ] Script methods: `navy_size_ratio`, `has_navy_size`, `num_of_naval_factories` (exists), `create_ship`,
