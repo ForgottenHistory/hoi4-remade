@@ -105,7 +105,7 @@ For tricky map algorithms (border tracing and smoothing, river tracing, label pl
 
 - The navy (ships with Man the Guns designs, fleets, missions, naval battles, convoys, supremacy and invasions, dockyards, naval AI) is being added, mechanics before UI. The plan, sources and progress are in `Docs/navy.md`. Read it before naval work and update its checkboxes as work lands. Task forces are engine units of their own unit layer (`Hoi4Navy.Units`, the layer "fleets"), not of `GameState.Units`: code over divisions never sees a ship, and a handler of a unit or movement event checks `evt.Layer` (0 for divisions) since unit ids overlap between layers.
 
-- AI settings (tuning the AI without making it cheat: HOI4's game rules, skill and personality settings, and the AI defines in `common/hoi4_ai.json5`, hot reloaded) are planned in `Docs/ai-settings.md`. AI tuning values go in `Hoi4AIDefines` (master `Tools/hoi4_ai.json5`), not in constants; only AI code reads them, never game rules.
+- AI settings (tuning the AI without making it cheat: HOI4's game rules, skill and personality settings, and the AI defines in `common/hoi4_ai.json5`, hot reloaded) are planned in `Docs/ai-settings.md`. HOI4's game rules are `Hoi4GameRules` (`Assets/Game/Scripts/Rules/`); the AI follows HOI4's strategy plans (`Hoi4StrategyPlans`: a country's historical or chosen course, the focus AI takes their focus lists first). AI tuning values go in `Hoi4AIDefines` (master `Tools/hoi4_ai.json5`), not in constants; only AI code reads them, never game rules.
 
 - The war AI works in three layers (country: theatres, budgets and armies; strategic: army front lines and offensives; tactical: per-division attacks), described in `Docs/war-ai.md`. Read it before touching `Hoi4BattlePlans*`, `Hoi4EnemyAI` or `Hoi4Armies`, and keep it current when the behaviour changes.
 
@@ -154,6 +154,7 @@ Exit code 2 means the game isn't in Play: press it yourself with the Unity CLI (
 - `wars [@TAG]`: the AI's war strategies on, war goals held and being justified, wars;
 - `law [@TAG] [LAW]`: the law slots, the Officer Corps' spirit slots among them (current, each law's cost, AI weight and why it can't be enacted), or enact one through the command; `advisor [@TAG] [hire|fire KEY SLOT]`: the advisor slots (hired, candidates), or hire or fire through the command;
 - `ai [@TAG]`: the country's AI values that differ from the tuning file and the overrides behind them; `ai defines` (the file against the built-in values); `ai set global|@TAG Section.Field VALUE`, `ai clear global|@TAG [KEY]` (through `SetAIValueCommand`, saved);
+- `rule [all | NAME [OPTION]]`: the game rules the scripts ask (all: every rule) with the option in force, a rule's options, or choose one (`SetGameRuleCommand`, saved); `historical_focus` is HOI4's historical focus setting; `plans [@TAG | all]`: the AI strategy plans on (each country's course) and the focus each offers next;
 - `research [@TAG] [SLOT TECH|-]`: the research slots (progress / cost, daily rate, sharing bonus, finish day), or a tech put in a slot through the command.
 
 Add a command there when a check needs one.

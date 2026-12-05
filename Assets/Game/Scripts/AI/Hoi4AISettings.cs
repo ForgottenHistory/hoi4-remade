@@ -28,9 +28,9 @@ namespace Hoi4.AI
                 (r, version) =>
                 {
                     foreach (var p in Hoi4AIDefines.Profiles.Read(r)) ArchonLogger.LogWarning($"Hoi4AISettings: saved override {p}", "game_ai");
-                    NoteAll("loaded");
+                    NoteInForce("loaded");
                 },
-                missing: () => { Hoi4AIDefines.Profiles.Clear(); NoteAll("loaded (none saved)"); });
+                missing: () => { Hoi4AIDefines.Profiles.Clear(); NoteInForce("loaded (none saved)"); });
         }
 
         /// <summary>Why a value can't be set ("Section.Field" to a value, null removes it), or null.</summary>
@@ -64,7 +64,8 @@ namespace Hoi4.AI
             SessionRecorder.Note("ai", "profile", country, 0, 0, 0, $"{(country == 0 ? "global" : "country")} cleared");
         }
 
-        static void NoteAll(string why)
+        /// <summary>An `ai` / `profile` note of every global layer and country override (the recorder's start, a load).</summary>
+        public static void NoteInForce(string why)
         {
             var p = Hoi4AIDefines.Profiles;
             var parts = new List<string>();

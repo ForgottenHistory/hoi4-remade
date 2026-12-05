@@ -163,7 +163,7 @@ namespace Hoi4.Diplomacy
         static Dictionary<ushort, double> Values(ushort country, params string[] types)
         {
             var sum = new Dictionary<ushort, double>();
-            if (!active.TryGetValue(country, out var on)) return sum;
+            if (active.TryGetValue(country, out var on))
             foreach (int i in on)
                 foreach (var (type, target, value) in strategies[i].Plans)
                 {
@@ -173,6 +173,14 @@ namespace Hoi4.Diplomacy
                     sum.TryGetValue(t, out double had);
                     sum[t] = had + value;
                 }
+            foreach (var (type, target, value) in Hoi4.AI.Hoi4StrategyPlans.Strategies(country))  // and its plans'
+            {
+                if (System.Array.IndexOf(types, type) < 0) continue;
+                ushort t = Hoi4Script.Country(target).Id;
+                if (t == 0) continue;
+                sum.TryGetValue(t, out double had);
+                sum[t] = had + value;
+            }
             return sum;
         }
 

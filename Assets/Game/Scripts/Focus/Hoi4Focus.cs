@@ -157,6 +157,7 @@ namespace Hoi4.Focus
             loadingTree = null;
             Resolve();
             AssignTrees();
+            Hoi4.AI.Hoi4StrategyPlans.Preload();   // the AI's plans name these focuses: read them while loading, not on day one
             IsReady = true;
             ArchonLogger.Log($"Hoi4Focus: {trees.Count} trees, {focuses.Count} focuses from {files.Length} files"
                              + (failed > 0 ? $" ({failed} failed)" : "") + $", {countries.Count} countries, "

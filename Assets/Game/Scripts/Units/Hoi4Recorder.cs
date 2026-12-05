@@ -127,6 +127,9 @@ namespace Hoi4.Units
             options.Meta["player_id"] = Player.ToString();
             session = SessionRecorder.Start(gameState, options);
             if (session == null) yield break;
+            // what the game was set to before recording began (chosen at the start, paused): game rules, AI values
+            Hoi4.Rules.Hoi4GameRules.NoteInForce("in force");
+            Hoi4.AI.Hoi4AISettings.NoteInForce("in force");
             session.Add(new BattlesSource());
             session.Add(new DivisionsSource(snapshotDays));
             session.Add(new PlansSource());

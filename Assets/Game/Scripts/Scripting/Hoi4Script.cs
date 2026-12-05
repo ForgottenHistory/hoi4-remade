@@ -38,9 +38,9 @@ namespace Hoi4.Scripts
     ///   s:add_building("arms_factory", 1)): Hoi4Script.Country.cs and Hoi4Script.State.cs. Names are HOI4's, with
     ///   the translator's few renames (Tools/hoi4_focus.py).
     /// - Globals: random_amount(n, list, filter) (an every_ loop's random_select_amount), has_start_date, global flags (has_global_flag, set_global_flag, clear_global_flag), has_game_rule
-    ///   (always false: there are none), country("GER"), state(64), date("<", "1939.1.1"), countries(), states() and their any_, all_ and
+    ///   (Hoi4GameRules: the option in force), country("GER"), state(64), date("<", "1939.1.1"), countries(), states() and their any_, all_ and
     ///   random_ forms with a filter, country_exists, has_dlc (Hoi4Dlc: everything up to Expansion Pass 1),
-    ///   is_historical_focus_on (always true), and the combinators of shown triggers in Lua (Prelude): all, any,
+    ///   is_historical_focus_on (Hoi4GameRules' historical_focus), and the combinators of shown triggers in Lua (Prelude): all, any,
     ///   none, when, tooltip, hidden, tooltip_only.
     /// - What the game doesn't have yet is simply not defined: the engine reports each such name once and it
     ///   returns false (Engine.Missing is the list still owed; each is a script / missing note in the recording). A trigger about something the game doesn't model
@@ -240,7 +240,7 @@ end
                 call.Return(Compare(call.String(0), now.Year * 10000 + now.Month * 100 + now.Day, DateNumber(call.String(1))));
             });
             Engine.SetFunction("has_dlc", (ref ScriptCall call) => call.Return(Hoi4.Hoi4Dlc.Owned(call.String(0)))); // as in the converter (Hoi4Dlc)
-            Engine.SetFunction("is_historical_focus_on", (ref ScriptCall call) => call.Return(true));   // the AI plays historically
+            Engine.SetFunction("is_historical_focus_on", (ref ScriptCall call) => call.Return(Hoi4.Rules.Hoi4GameRules.IsHistoricalFocusOn == call.Bool(0))); // the historical_focus rule; (false): off
             Engine.SetFunction("random_amount", (ref ScriptCall call) => RandomAmount(ref call));
             Engine.SetFunction("random_state", (ref ScriptCall call) => call.Return(Pick(ref call, AllStates(), call.Function(0))));
             // every country that exists and every state: the lists every_country / every_state loop over, and
@@ -258,9 +258,9 @@ end
             Engine.SetFunction("threat", (ref ScriptCall call) => call.Return(Compare(ref call, 0, Hoi4.War.Hoi4WorldTension.Share.ToDouble())));
             // the game starts on 1 January 1936, always
             Engine.SetFunction("has_start_date", (ref ScriptCall call) => call.Return(Compare(call.String(0), StartDate, DateNumber(call.String(1)))));
-            // the game plays with every game rule at its default option (common/hoi4_game_rules.json5)
+            // each game rule's option in force (Hoi4GameRules: its default unless chosen)
             Engine.SetFunction("has_game_rule", (ref ScriptCall call) =>
-                call.Return(GameRules().TryGetValue(call.String(0) ?? "", out var option) && string.Equals(option, call.String(1), System.StringComparison.OrdinalIgnoreCase)));
+                call.Return(Hoi4.Rules.Hoi4GameRules.Has(call.String(0), call.String(1))));
             Engine.SetFunction("has_global_flag", (ref ScriptCall call) =>
             {
                 string flag = call.String(0) ?? call.Table(0).String("flag");

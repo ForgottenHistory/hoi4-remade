@@ -69,6 +69,14 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 - **Measure the defence with several runs per version.** One run each (Ethiopia against Italy, 2026-12-01) is only a
   first read: old AI runs ranged 1936-03-05 to 06-11. A bridge command to restart from the start would help.
 
+- **Strategy plans, our readings:** several plans on at once, a plan picked by weight when several offer a focus,
+  a listed focus that can't start yet passed over (HOI4 may wait for it instead). Check against a recorded HOI4 game's
+  focus order (Poland, Germany with historical focus on). Plans' `research`, `ideas` and `traits` are read but unused
+  (research AI, law and advisor picks). `USA_alternate_plan_2` is on with the defaults beside the historical plan
+  (its enable is "no other rule chosen"): check that HOI4 does the same.
+- **Plans' first week costs 5-10 ms a day** (allowed asked once a country); after that ~0.55 ms. Spread the first
+  asks if it shows.
+
 ## Province graph
 
 - **`AdjacencySystem.GetCompactGraph`'s offsets stop at the largest province id that has a neighbour**, while

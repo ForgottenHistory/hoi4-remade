@@ -521,7 +521,7 @@ def convert(hoi4: Path, out: Path, only=None):
                               for f in sorted((out / "common" / sub).glob("*.lua")))
     if "data" in stages:
         write_country_stats(out, tags, country_stats, owner_manpower, ruling_party)
-        write_game_rules(hoi4, out)
+        # (the game rules are written last: they count the rule checks of everything else)
         # the AI's tuning values (Docs/ai-settings.md): the master copy, hot reloaded from the output in play
         (out / "common").mkdir(parents=True, exist_ok=True)
         shutil.copy2(Path(__file__).with_name("hoi4_ai.json5"), out / "common" / "hoi4_ai.json5")
@@ -543,6 +543,8 @@ def convert(hoi4: Path, out: Path, only=None):
         write_technologies(hoi4, out, tags, loc)
         write_tech_sharing(hoi4, out, tags, loc)   # research sharing groups, who starts in which
         write_ai_strategies(hoi4, out)             # the AI's war strategies: conquer, declare_war, antagonize
+        write_ai_strategy_plans(hoi4, out)         # the AI's courses: historical or chosen plans, focus lists
+        write_game_rules(hoi4, out, loc)           # each rule's options, and how often the converted scripts ask it
         t = stage_done("data", t)
     if "gfx" in stages:   # after data: the tech tree reads the technologies, the politics screen the idea slots
         convert_unit_panel(hoi4, out, main_types)
@@ -3445,19 +3447,62 @@ DECISION_SPRITES = {
 }
 
 
-def write_game_rules(hoi4: Path, out: Path):
-    """common/hoi4_game_rules.json5: each game rule's default option (common/game_rules), what has_game_rule asks:
-    the game plays with the defaults (obsolete_focus_branches_visibility = HIDE hides focus branches made obsolete)."""
+def write_game_rules(hoi4: Path, out: Path, loc: dict):
+    """common/hoi4_game_rules.json5: HOI4's game rules (common/game_rules) for has_game_rule and the settings screen
+    (Docs/ai-settings.md step 3). Each rule: its default option, its options in file order (each with its text,
+    description and required DLC), its group(s), name and description, and `uses`: how often the converted Lua
+    (focus, events, decisions, on_actions, ideas...) asks it, so rules with nothing behind them can be hidden.
+    Texts are localised (the key itself when there is no text). Rule names compare case-insensitively: content asks
+    both SWE_ai_behavior and SWE_AI_BEHAVIOR."""
+    lua = "\n".join(f.read_text(encoding="utf-8") for f in sorted((out / "common").rglob("*.lua")))
+    asked = {}
+    for m in re.finditer(r'has_game_rule\("([^"]+)"', lua):
+        asked[m.group(1).lower()] = asked.get(m.group(1).lower(), 0) + 1
+
+    def text(key):
+        return loc.get(key, key) if isinstance(key, str) else None
+
+    def option(v):
+        o = {"name": get(v, "name"), "text": text(get(v, "text")), "desc": text(get(v, "desc"))}
+        if isinstance(get(v, "required_dlc"), str):
+            o["dlc"] = get(v, "required_dlc")
+        return o
+
     rules = {}
     for f in sorted((hoi4 / "common" / "game_rules").glob("*.txt")):
         for k, _, v in parse_pdx(read_text(f)):
-            d = get(v, "default") if isinstance(v, list) else None
-            if k and isinstance(d, list) and isinstance(get(d, "name"), str):
-                rules[k] = get(d, "name")
+            if not k or not isinstance(v, list):
+                continue
+            options, default = [], None
+            for key, _, ov in v:
+                if key in ("option", "default") and isinstance(ov, list) and isinstance(get(ov, "name"), str):
+                    options.append(option(ov))
+                    if key == "default":
+                        default = get(ov, "name")
+            if not options:
+                continue
+            rule = {"default": default or options[0]["name"], "options": options,
+                    "name": text(get(v, "name")), "desc": text(get(v, "desc")),
+                    "groups": [text(g) for g in get_all(v, "group") if isinstance(g, str)],
+                    "uses": asked.get(k.lower(), 0)}
+            if isinstance(get(v, "required_dlc"), str):
+                rule["dlc"] = get(v, "required_dlc")
+            rules[k] = rule
+    # HOI4's "historical focus" checkbox of the game setup screen is not a game rule there; here it is one, so it is
+    # chosen, saved and shown the same way. is_historical_focus_on answers it.
+    rules["historical_focus"] = {
+        "default": "ON",
+        "options": [{"name": "ON", "text": "Historical",
+                     "desc": "The AI follows the historical national focuses (HOI4's Historical Focus setting)."},
+                    {"name": "OFF", "text": "Non-historical",
+                     "desc": "The AI chooses its national focuses freely by their weights."}],
+        "name": "Historical AI focus", "desc": "HOI4's game setup option: whether the AI plays historically.",
+        "groups": ["Game setup"], "uses": lua.count("is_historical_focus_on(")}
     (out / "common" / "hoi4_game_rules.json5").write_text(
-        "// Generated by hoi4_convert.py from common/game_rules: each rule's default option\n"
-        + json.dumps({"rules": rules}, indent=1) + "\n", encoding="utf-8")
-    print(f"Game rules: {len(rules)} defaults")
+        "// Generated by hoi4_convert.py from common/game_rules: each rule's default, options, texts and how often\n"
+        "// the converted scripts ask it (uses)\n"
+        + json.dumps({"rules": rules}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"Game rules: {len(rules)}, {sum(1 for r in rules.values() if r['uses'])} asked by the scripts")
 
 
 def write_decisions(hoi4: Path, out: Path, loc):
@@ -3790,6 +3835,98 @@ def write_ai_strategies(hoi4: Path, out: Path):
             n += 1
     (out / "common" / "ai_strategies.lua").write_text("\n".join(lua), encoding="utf-8", newline="\n")
     print(f"AI war strategies: {n}")
+
+
+def write_ai_strategy_plans(hoi4: Path, out: Path):
+    """common/ai_strategy_plans.lua: HOI4's AI strategy plans (common/ai_strategy_plans), the course an AI country
+    follows (historical, or the alternative its AI behaviour game rule or a random start pick chose), for
+    Hoi4StrategyPlans. One ai_strategy_plan call each: the tags its allowed names (original_tag / tag at the top, so
+    other countries skip it without running Lua), its allowed, enable and abort triggers, its weight (a number, or a
+    function: factor then the modifiers), and its lists: focuses (ai_national_focuses, in order), focus_factors,
+    research, ideas and traits (key = factor), and strategies, its ai_strategy blocks of the war types as
+    { type, target tag, value }."""
+    import hoi4_focus as hf
+    stats = hf.new_stats()
+    lua = ["-- Generated by Tools/hoi4_convert.py from common/ai_strategy_plans: rerun the converter to change it.", ""]
+
+    def factors(block):
+        pairs = []
+        for k, _, v in block if isinstance(block, list) else []:
+            if not isinstance(k, str) or not isinstance(v, str):
+                continue
+            try:
+                pairs.append(f"[{hf.quote(k)}] = {float(v):g}")
+            except ValueError:
+                continue
+        return pairs
+
+    n = with_focuses = 0
+    for f in sorted((hoi4 / "common" / "ai_strategy_plans").glob("*.txt")):
+        for name, _, s in parse_pdx(read_text(f)):
+            if not isinstance(s, list) or not isinstance(name, str):
+                continue
+            listed = get(s, "ai_national_focuses")
+            focuses = [v for k, _, v in listed if k is None and isinstance(v, str)] if isinstance(listed, list) else []
+            strategies = []
+            for k, _, v in s:
+                if k != "ai_strategy" or not isinstance(v, list) or get(v, "type") not in AI_WAR_STRATEGIES:
+                    continue
+                target = get(v, "id")
+                try:
+                    value = float(get(v, "value", 0))
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(target, str) and re.fullmatch(r"[A-Z][A-Z0-9]{2}", target):
+                    strategies.append(f"{{ {hf.quote(get(v, 'type'))}, {hf.quote(target)}, {value:g} }}")
+            allowed = get(s, "allowed") or []
+            tags = sorted({v for k, _, v in allowed if k in ("original_tag", "tag") and isinstance(v, str)})
+            if not allowed and focuses:
+                # no allowed at all (Turkey's alternatives): every country would ask its enable each week; a plan
+                # named for a country (TUR_communist_plan) whose focuses are that country's (TUR_..., besides shared
+                # ones such as SSB_) only that country can follow
+                tag = name.split("_")[0]
+                if re.fullmatch(r"[A-Z][A-Z0-9]{2}", tag) and any(x.startswith(tag + "_") for x in focuses):
+                    tags = [tag]
+            lua.append(f"ai_strategy_plan({hf.quote(name)}, {{")
+            if tags:
+                lua.append(f"  tags = {{ {', '.join(hf.quote(t) for t in tags)} }},")
+            for field in ("allowed", "enable", "abort"):
+                block = get(s, field)
+                if isinstance(block, list) and block:
+                    lua += hf.trigger_field(field, block, stats, "  ")
+            weight = get(s, "weight")
+            if isinstance(weight, list) and weight:
+                # most plans' weight is a constant (factor = 1 with an unconditional modifier): a number, no Lua call
+                try:
+                    w = float(get(weight, "factor", get(weight, "base", "1")))
+                    for k, _, m in weight:
+                        if k == "modifier":
+                            if not isinstance(m, list) or any(mk != "factor" for mk, _, _ in m):
+                                raise ValueError
+                            w *= float(get(m, "factor"))
+                        elif k not in ("factor", "base"):
+                            raise ValueError
+                    lua.append(f"  weight = {w:g},")
+                except (TypeError, ValueError):
+                    lua += hf.weight_field("weight", weight, stats, "  ")
+            if focuses:
+                lua.append("  focuses = {")
+                for i in range(0, len(focuses), 4):
+                    lua.append("    " + ", ".join(hf.quote(x) for x in focuses[i:i + 4]) + ",")
+                lua.append("  },")
+                with_focuses += 1
+            for field in ("focus_factors", "research", "ideas", "traits"):
+                pairs = factors(get(s, field))
+                if pairs:
+                    lua.append(f"  {field} = {{")
+                    lua += [f"    {p}," for p in pairs]
+                    lua.append("  },")
+            if strategies:
+                lua.append(f"  strategies = {{ {', '.join(strategies)} }},")
+            lua += ["})", ""]
+            n += 1
+    (out / "common" / "ai_strategy_plans.lua").write_text("\n".join(lua), encoding="utf-8", newline="\n")
+    print(f"AI strategy plans: {n}, {with_focuses} with focus lists")
 
 
 def write_tech_sharing(hoi4: Path, out: Path, tags, loc):

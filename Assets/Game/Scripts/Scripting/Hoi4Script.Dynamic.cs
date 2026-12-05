@@ -154,7 +154,6 @@ namespace Hoi4.Scripts
             dynamicApplied.Clear();
             dynamicPending.Clear();
             dynamicDefs = null;
-            gameRules = null;
             t.SetMethod("has_dynamic_modifier", (ref ScriptCall call) =>
                 call.Return(HasDynamicModifier(call.Self<CountryScope>().Id, ModifierName(ref call))));
             t.SetMethod("add_dynamic_modifier", (ref ScriptCall call) =>
@@ -168,20 +167,6 @@ namespace Hoi4.Scripts
                 ushort id = call.Self<CountryScope>().Id;
                 if (dynamicModifiers.TryGetValue(id, out var list) && list.Remove(ModifierName(ref call))) ApplyDynamicModifiers(id);
             });
-        }
-
-        static Dictionary<string, string> gameRules;
-
-        /// <summary>Each game rule's option: its default (the converter's common/hoi4_game_rules.json5).</summary>
-        static Dictionary<string, string> GameRules()
-        {
-            if (gameRules != null) return gameRules;
-            gameRules = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
-            if (!Core.Modding.DataFileResolver.IsInitialized) return gameRules;
-            string path = Core.Modding.DataFileResolver.Resolve("common/hoi4_game_rules.json5");
-            if (System.IO.File.Exists(path) && Core.Loaders.Json5Loader.LoadJson5File(path)["rules"] is Newtonsoft.Json.Linq.JObject rules)
-                foreach (var p in rules.Properties()) gameRules[p.Name] = (string)p.Value;
-            return gameRules;
         }
 
         static string ModifierName(ref ScriptCall call) => call.String(1) ?? call.Table(1).String("modifier");

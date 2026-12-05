@@ -70,4 +70,6 @@ files section by section (a section that differs lost or changed something on th
       modifiers (M)
 - [ ] Weather (M)
 - [x] AI profiles: the AI settings layer and countries' overrides (`ai_profiles`, Docs/ai-settings.md; a save without it loads with none) (S)
+- [x] Game rules: the options chosen (`game_rules`; a save without it loads with every default) (S)
+- [x] AI strategy plans: the plans on per country (`strategy_plans`; a save without it checks them again) (S)
 - [ ] Rebuild after load: modifiers re-pushed, caches dropped, map and screens refreshed

@@ -210,6 +210,92 @@ namespace Hoi4.Bridge
             DebugBridge.Register("ai", "[@TAG] | defines | set global|@TAG KEY VALUE | clear global|@TAG [KEY]: the AI's values (Docs/ai-settings.md): " +
                 "a country's that differ from the tuning file, with the overrides behind them; the file's that differ from the built-in ones; " +
                 "set or clear one for every country or one (SetAIValueCommand; KEY Section.Field, VALUE as JSON)", AIValues);
+            DebugBridge.Register("rule", "[all | NAME [OPTION]]: the game rules the scripts ask and their options in force (all: every rule); " +
+                "a rule's options; or choose one (SetGameRuleCommand)", GameRule);
+            DebugBridge.Register("plans", "[@TAG | all]: the AI strategy plans on for a country (its course: the focus " +
+                "each offers next), or every country's", StrategyPlans);
+        }
+
+        // ---- AI strategy plans --------------------------------------------------------------------------------------
+
+        static void StrategyPlans(DebugBridge.Request r)
+        {
+            var plans = Hoi4.AI.Hoi4StrategyPlans.All;
+            var focus = Hoi4.Focus.Hoi4Focus.Instance;
+            var sb = new System.Text.StringBuilder();
+            if (r.Words.Length > 0 && r.Words[0] == "all")
+            {
+                foreach (ushort c in Hoi4Script.ExistingCountries())
+                {
+                    var on = Hoi4.AI.Hoi4StrategyPlans.On(c);
+                    if (on.Count == 0) continue;
+                    var names = new List<string>();
+                    foreach (int i in on) names.Add(plans[i].Name);
+                    sb.Append($"{Tag(c)}: {string.Join(", ", names)}\n");
+                }
+                r.Reply(sb.Length == 0 ? "no plans on (they are checked weekly, on each country's focus day)" : sb.ToString());
+                return;
+            }
+            ushort country = Who(r, out _);
+            if (country == 0) { r.Fail("no such country"); return; }
+            foreach (int i in Hoi4.AI.Hoi4StrategyPlans.On(country))
+            {
+                var p = plans[i];
+                string next = "-";
+                int done = 0;
+                if (focus != null)
+                {
+                    foreach (string id in p.Focuses)
+                    {
+                        int f = focus.FocusIndex(country, id);
+                        if (f >= 0 && focus.IsDone(country, f)) { done++; continue; }
+                        if (next == "-" && f >= 0 && focus.CanSelect(country, f)) next = id;
+                    }
+                }
+                sb.Append($"{p.Name}: weight {Hoi4.AI.Hoi4StrategyPlans.WeightOf(p, country):0.##}, {done}/{p.Focuses.Length} listed focuses done, " +
+                          $"next it offers {next}, {p.FocusFactors.Count} focus factors, {p.Strategies.Count} war strategies\n");
+            }
+            r.Reply(sb.Length == 0 ? $"{Tag(country)}: no plans on" : sb.ToString());
+        }
+
+        // ---- game rules ---------------------------------------------------------------------------------------------
+
+        static void GameRule(DebugBridge.Request r)
+        {
+            var w = r.Words;
+            if (w.Length == 0 || w[0] == "all")
+            {
+                bool all = w.Length > 0;
+                var sb = new System.Text.StringBuilder();
+                int shown = 0;
+                foreach (var rule in Hoi4.Rules.Hoi4GameRules.All)
+                {
+                    if (!all && rule.Uses == 0) continue;
+                    string now = Hoi4.Rules.Hoi4GameRules.OptionOf(rule.Key);
+                    sb.Append($"{rule.Key} = {now}{(now == rule.Default ? "" : $" (default {rule.Default})")}  [{(rule.Uses == 0 ? "nothing behind it yet" : rule.Uses + " uses")}]\n");
+                    shown++;
+                }
+                r.Reply($"{shown} rules{(all ? "" : " the scripts ask (rule all: every rule)")}:\n" + sb);
+                return;
+            }
+            var found = Hoi4.Rules.Hoi4GameRules.Get(w[0]);
+            if (found == null) { r.Fail($"no game rule {w[0]}"); return; }
+            if (w.Length == 1)
+            {
+                string now = Hoi4.Rules.Hoi4GameRules.OptionOf(found.Key);
+                var sb = new System.Text.StringBuilder($"{found.Key}: {found.Name} ({string.Join(", ", found.Groups)}), asked {found.Uses} times\n");
+                if (!string.IsNullOrEmpty(found.Desc) && found.Desc != found.Key) sb.Append(found.Desc).Append('\n');
+                foreach (var o in found.Options)
+                    sb.Append($"{(o.Name == now ? ">" : " ")} {o.Name}{(o.Name == found.Default ? " (default)" : "")}: {o.Text}" +
+                              $"{(o.Owned ? "" : $" [needs {o.Dlc}]")} - {o.Desc}\n");
+                r.Reply(sb.ToString());
+                return;
+            }
+            string why = Hoi4.Rules.Hoi4GameRules.WhyNot(found.Key, w[1]);
+            if (why != null) { r.Fail(why); return; }
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            if (!gs.TryExecuteCommand(new Hoi4.Rules.SetGameRuleCommand { Rule = found.Key, Option = w[1] }, out string message)) { r.Fail($"refused: {message}"); return; }
+            r.Reply($"{found.Key} = {Hoi4.Rules.Hoi4GameRules.OptionOf(found.Key)}");
         }
 
         // ---- AI values ----------------------------------------------------------------------------------------------

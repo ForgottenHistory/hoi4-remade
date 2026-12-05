@@ -28,9 +28,9 @@ gathers them and builds settings on top.
 
 ## The three tiers
 
-1. **Game rules** (HOI4's, the player picks them). `common/hoi4_game_rules.json5` already has each rule's
-   default, and the converted scripts ask `has_game_rule` about 1,000 times (per-country AI behaviour such as
-   `GER_ai_behavior`, and the `allow_*` diplomacy rules). They are fixed at their defaults for now.
+1. **Game rules** (HOI4's, the player picks them): every rule of `common/game_rules`, plus HOI4's game setup
+   "historical focus" option as the rule `historical_focus`. Most are per-country AI behaviour (`GER_ai_behavior`),
+   which the AI strategy plans read; the `allow_*` diplomacy rules have nothing behind them yet.
 2. **AI settings** (ours, the player picks them):
    - *Skill*: a preset (e.g. Easy / Normal / Hard / Expert) that changes decision quality: how often each layer
      plans again and how fast it reacts, how far ahead it plans, how much noise is in its odds, whether it
@@ -87,8 +87,35 @@ gathers them and builds settings on top.
    - Checked in play: a global and a German override layered right (`ai @GER`, `ai @ITA`); saved, cleared and
      loaded back; an older save loaded with none; unknown keys and wrong types refused with the reason; the scope
      gave Germany's value inside and the global one after (`script eval`); four game years with no errors.
-3. [ ] **Game rules selectable.** Chosen at game start and saved; `has_game_rule` answers the chosen option, not the
-   default. Bridge: `rule [NAME [OPTION]]`.
+3. [x] **Game rules selectable, and the AI's strategy plans.**
+   - The converter writes every rule (`common/hoi4_game_rules.json5`): default, options in order with texts, their
+     DLC, groups, and `uses`, how often the converted scripts ask it (0: nothing behind it yet, such as the `allow_*`
+     rules, which need the diplomacy system to check them: Later). `historical_focus` (ON / OFF) is added there.
+   - `Hoi4GameRules` (`Assets/Game/Scripts/Rules/`) keeps the options chosen away from their default; a change is
+     `SetGameRuleCommand` (refused for an option whose DLC isn't owned), noted as `rules` / `set`; saved as the
+     section `game_rules`. `has_game_rule` and `is_historical_focus_on` answer it. Rules can change in play, but
+     what the scripts did with the old option stays done (on_startup's random picks happen once).
+   - The rules only mattered once the AI followed HOI4's **strategy plans** (`common/ai_strategy_plans`, 376 plans,
+     converted to `common/ai_strategy_plans.lua`): a country's historical course, or the alternative its behaviour
+     rule or on_startup's random pick (historical focus off, or RANDOM) chose. `Hoi4StrategyPlans`
+     (`Assets/Game/Scripts/AI/`): a plan is on while allowed (asked once a country) and enable hold and abort
+     doesn't; checked weekly on the country's focus day; several can be on. The focus AI takes the first listed
+     focus of an active plan that can start (a plan picked by weight when several offer one), else picks by
+     weight with the plans' `focus_factors` (0: never). The plans' war strategies add to the diplomacy AI's. Their
+     `research`, `ideas` and `traits` are read but not used yet. The plans on are saved (`strategy_plans`).
+   - Before this, `is_historical_focus_on` answered yes whatever it was asked, so `is_historical_focus_on = no`
+     also held and on_startup made the random alternative picks in every game (England and France communist,
+     Italy monarchist...), while no plan steered the focus AI: Poland never went historical.
+   - Bridge: `rule [all | NAME [OPTION]]`, `plans [@TAG | all]`. The rules and AI values in force are noted when
+     the recording starts (choices made paused at the start come before it).
+   - Checked in play (fresh sessions, 180 days): with the defaults Poland takes its historical list in order
+     (April Constitution, Four Year Plan, Central Region...) and Germany `German_historical`; 200 of 328 picks
+     came from plans. With `historical_focus OFF` and `GER_ai_behavior DEMOCRATIC`, Germany follows
+     `German_alternate_democratic_ww` (Oppose Hitler, Denazification) and Poland drew `POL_NSB_communist_plan`.
+     A save brings back the chosen rules and every country's plans. The focus AI costs ~0.55 ms a day after the
+     first week (0.36 before), as allowed is asked once and constant weights are numbers.
+   - Our reading of HOI4 where the files don't say: several plans on at once and their focus offers picked by
+     weight; a listed focus that can't start yet is passed over, not waited for.
 4. [ ] **First knobs.** A skill preset and aggression, each a set of overrides on tier-3 values. Measure each
    against the default in AI-only recordings (`report.py`): fronts, offensives, encirclements, wars' length.
 5. [ ] **Settings screen.** Prototype first (`Tools/prototypes/`, after HOI4's game rules screen), then UI Toolkit.
