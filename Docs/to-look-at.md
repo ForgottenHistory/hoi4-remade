@@ -46,7 +46,14 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   weighs them in ai_strategy); the convoy line while the pool is under its use plus a fifth; a ship's manpower taken
   when it is done. The AI designer matches the real AI's module categories 55% of the time
   (naval_production.py); a spec's priority triggers it can't read (has_war_with) count as false.
-- **Perf column `ai_tanks`** now also holds the AI's ship designs (Hoi4Simulation slot 22): rename it to designs
+- **Naval AI readings that are ours** (Hoi4NavalAI.cs, naval_ai.py): the region weights not in NAI's defines
+  (the enemy term 1000 / (1 + regions away), own and enemy naval base levels, half the routes for patrol), the fight
+  area of three, a third of the screens escorting, half the ships training at peace, the strike force's ladder by
+  strength (always / high / hold in port past 2.5), DISTANCE_BASE read as km from the main ships. The UK's raids
+  and escorts match the real AI's 14% and 11% only: HOI4's follow trade, which we don't have.
+- **Canals**: Suez, Kiel and Panama are open to everyone (map/adjacencies.csv "canal"); HOI4 lets only the canal
+  province's controller and those it allows through.
+- - **Perf column `ai_tanks`** now also holds the AI's ship designs (Hoi4Simulation slot 22): rename it to designs
   when the report's columns are next touched.
 - - **Invasions**: the AI's tactical break-off (Hoi4EnemyAI) also breaks off landings; HOI4 lets an invasion's battle
   be called off only after 720 hours at 3.5 to 1 (CANCEL_INVASION_COMBAT_*). Patrols and strike forces catch

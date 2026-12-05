@@ -157,7 +157,7 @@ All images are converted from DDS/TGA to PNG. The engine caches decoded map imag
 
 ### CSV
 
-`map/definition.csv` (province id to colour, the engine's format), `adjacencies.csv` (straits and special links), `hoi4_province_centres.csv`, `hoi4_impassable_borders.csv`. Use CSV only for wide flat tables with one row per province; anything nested is JSON5.
+`map/definition.csv` (province id to colour, the engine's format), `adjacencies.csv` (straits, impassable borders and the canals: special links), `hoi4_province_centres.csv`, `hoi4_impassable_borders.csv`. Use CSV only for wide flat tables with one row per province; anything nested is JSON5.
 
 ### Recordings (TSV)
 

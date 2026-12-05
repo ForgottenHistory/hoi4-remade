@@ -15,7 +15,9 @@ namespace Hoi4.Navy
     /// the country controls, or an ally's or a country's that gives it military access (HOI4: docking rights come with
     /// alliance and access). The cost of a step is the distance between the two points (a water province's centre, a
     /// base's spot), so paths are the shortest by distance; the heuristic, the straight distance, never overestimates.
-    /// Canals and straits over land (HOI4 adjacencies.csv) are not in the province adjacency yet.
+    /// The canals (Suez, Kiel, Panama: HOI4 adjacencies.csv, map/adjacencies.csv type "canal") are links of the
+    /// province adjacency; who may sail through them (HOI4: the canal province's controller and who it lets) is not
+    /// ruled yet.
     ///
     /// Range (HOI4: a ship's naval_range is how far it can go from the nearest friendly naval base): in map px, the
     /// stat x NAVAL_RANGE_TO_INGAME_DISTANCE 0.12 (our reading: HOI4's in-game distance is the map pixel, so 1,000 km of

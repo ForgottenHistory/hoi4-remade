@@ -5716,11 +5716,14 @@ def write_impassable_borders(out: Path, land_ids, impassable):
 def convert_adjacencies(hmap: Path, out: Path, provinces):
     """HOI4 map/adjacencies.csv -> Archon map/adjacencies.csv (the engine's adjacency overrides,
     From;To;Type;Through;Comment): the land crossings over water ("sea" between two land provinces, through the
-    sea province, e.g. the Danish straits) and the impassable borders. Sea-to-sea rules (canals and straits for
-    ships, which have rules and no type) are left out: there is no navy."""
+    sea province, e.g. the Danish straits), the impassable borders, and the canals: "sea" between two sea provinces
+    through a land one (Suez, Kiel, Panama), written as type "canal" (ships sail through; who may is not ruled yet).
+    The other sea-to-sea rows (Gibraltar, the Danish belts, the Bosphorus...: no type) are passage rules on seas that
+    already touch, left out."""
     land = {pid for pid, _, _, _, ptype, _ in provinces if ptype == "land"}
+    water = {pid for pid, _, _, _, ptype, _ in provinces if ptype in ("sea", "lake")}
     rows = ["From;To;Type;Through;Comment"]
-    kept = {"sea": 0, "impassable": 0}
+    kept = {"sea": 0, "impassable": 0, "canal": 0}
     for line in read_text(hmap / "adjacencies.csv").splitlines()[1:]:
         f = line.split(";")
         if len(f) < 4:
@@ -5730,13 +5733,15 @@ def convert_adjacencies(hmap: Path, out: Path, provinces):
         except ValueError:
             continue
         kind = f[2].strip()
-        if kind not in kept or a not in land or b not in land:
+        if kind == "sea" and a in water and b in water and through in land:
+            kind = "canal"
+        elif kind not in kept or a not in land or b not in land:
             continue
         comment = f[9].strip() if len(f) > 9 else ""
         rows.append(f"{a};{b};{kind};{through if through > 0 else -1};{comment}")
         kept[kind] += 1
     (out / "map" / "adjacencies.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
-    print(f"Adjacencies: {kept['sea']} crossings, {kept['impassable']} impassable borders")
+    print(f"Adjacencies: {kept['sea']} crossings, {kept['impassable']} impassable borders, {kept['canal']} canals")
 
 
 def convert_state_view(hoi4: Path, out: Path, state_centers=None, tag_ideology=None):

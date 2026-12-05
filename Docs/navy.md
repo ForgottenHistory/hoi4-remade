@@ -97,8 +97,8 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       recordings log a task force's place only with other changes. Range: the shortest-ranged ship's naval_range x
       NAVAL_RANGE_TO_INGAME_DISTANCE 0.12 map px, against the way by sea from the destination to the nearest
       friendly base; an order beyond it is refused (Germany's cruisers: 239 px, Scapa Flow 208 px in, Malta 1226 px
-      out). Not yet: canals and straits over land (HOI4 adjacencies.csv), fuel (no fuel system), out-of-range
-      penalties on missions (phase 4).
+      out). The canals (Suez, Kiel, Panama) came in with phase 9 (map/adjacencies.csv "canal" links). Not yet: who
+      may pass a canal (its controller's say), fuel (no fuel system), out-of-range penalties on missions (phase 4).
 - [x] **Organisation** hourly: moving costs ORG_COST_WHILE_MOVING 0.3 a ship an hour down to 10%; a manual order
       cuts it to 66% (MAX_ORG_ON_MANUAL_MOVE); still, a ship regains SHIP_MORALE_TO_ORG_REGAIN_BASE 0.2 an hour.
 - [x] **Repair** daily: in a friendly base, not moving, NAVALBASE_REPAIR_MULT 0.05 x level of the most HP a day
@@ -268,9 +268,35 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       saving naval lines (production isn't saved yet: Docs/save-load.md), a designer screen (UI).
 
 ### 9. Naval AI
-- [ ] Per country: which task forces go on which missions where (escort its convoys, raid the enemy's, strike
-      forces where the enemy fleet is, support invasions), keep damaged ships home. After HOI4's naval AI defines
-      (`NAI.*NAVAL*`).
+- [x] Prototype (`Tools/prototypes/navy/naval_ai.py`, 2026-12-05) against HOI4's own AI in a recorded vanilla game
+      (the reference workspace's naval.tsv: every task force's ships, mission and regions as they changed). The
+      real AI: peace, training then hold, new ships in a reserve fleet; war, submarines raid (99% of the raiders),
+      destroyers and light cruisers patrol (do not engage, about three regions), the heavy ships with many screens
+      make a strike force (median 45 ships, engage always), destroyers escort, about eleven ships support
+      invasions (high); regions belong to a fleet, one fleet a sea area with missions mixed in it; task forces
+      regrouped by kind (submarines and screens in twelves). Our region scores (NAI's NAVAL_MISSION_* defines and
+      weights of ours) cover, of the real choices: the UK against Germany and Italy patrol 64%, strike 44%; Italy
+      against Ethiopia 100% and 100%; Japan against China 70% and 100%, raid and escort 100%. The UK's raids and
+      escorts follow trade (not modelled): 14% and 11%.
+- [x] Organising (`Hoi4Navy.Organise.cs`): split, merge, a task force into another or a new fleet
+      (`SplitTaskForceCommand`, `MergeTaskForcesCommand`, `AssignTaskForceCommand`; notes naval / split, merge, assign).
+- [x] The AI (`Hoi4NavalAI.cs`, each AI country weekly; perf column `ai_navy`): regrouping by port; at peace
+      green task forces train (up to half the ships), the rest hold; at war the "Battle Fleet" over the fight area
+      (strike force and patrols), the "Raider Fleet" where enemy convoys sail, the "Escort Fleet" over its own routes
+      an enemy can reach, invasion support for its invasions' landings. The strike force engages always while the
+      enemies' ships in reach are no stronger, high up to ENEMY_NAVY_STRENGTH_DONT_BOTHER 2.5 times; beyond, the
+      heavy ships hold in port (Germany against Britain in 1936 first lost 34 ships in two months; with the rule, 4
+      in three). Repairing and fighting task forces keep their orders. Bridge `navalai`. Notes naval_ai / regroup,
+      missions.
+      With it the canals came in (Suez, Kiel, Panama: map/adjacencies.csv "canal" links): without Suez, Italy's
+      fleet sailed round Africa for the Red Sea. Distances are measured from where the country's main ships are
+      (DISTANCE_BASE 3500 km halves a score), reach from the nearest friendly base.
+      Checked in Play (UK and Germany at war from 1936, Italy against Ethiopia, Japan against China with an
+      invasion): areas, fleets and missions as the prototype's; 28 reassignments and 29 mission orders for the UK
+      and Germany in nine weeks (no churn); 1.6 ms a day (median 0.8; 24 ms on the first day: geography and the
+      first sea searches).
+      Not yet: the AI's own invasions (below, with the war AI), a pre-war home patrol
+      (NAVAL_COAST_DEFENSE_TENSION_THRESHOLD), trade convoys to raid and escort, fuel, refits, who may pass a canal.
 
 ### Later
 - Naval air (naval strike, port strike, carrier air wings) once there is an air system.
@@ -290,3 +316,4 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 | 2026-12-05 | Phase 6: convoys (pool, sea supply routes, transfers, raids, escorts; prototype, then C#). |
 | 2026-12-05 | Phase 7: naval dominance and naval invasions (prototype, then C#); the AI's invasions wait for phase 9. |
 | 2026-12-05 | Phase 8: building ships (designs, naval production, the AI's designs and dockyards; prototype, then C#). |
+| 2026-12-05 | Phase 9: the naval AI (regrouping, peace and war missions, fleets by area, invasion support; prototype, then C#) and the canals. |

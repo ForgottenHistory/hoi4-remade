@@ -139,6 +139,16 @@ namespace Hoi4.Supply
             return dist[b];
         }
 
+        /// <summary>Whole map px over water between two sea provinces (-1: no way). Cached by FROM: pass the one that
+        /// varies less first.</summary>
+        public static long SailingDistanceBetween(GameState gameState, ushort fromSea, ushort toSea)
+        {
+            if (!EnsureWater(gameState)) return -1;
+            if (fromSea >= body.Length || toSea >= body.Length || body[fromSea] == 0 || body[fromSea] != body[toSea]) return -1;
+            if (!seaDistance.TryGetValue(fromSea, out int[] dist)) seaDistance[fromSea] = dist = SeaDistances(fromSea);
+            return dist[toSea];
+        }
+
         /// <summary>The sea provinces ships sail through between two ports, the first port's sea province first and the
         /// second's last (one when they share it), into PATH; false when there is no way. From each province the neighbour
         /// nearest the end by SailingDistance's measure, the lowest id on a tie.
@@ -174,6 +184,24 @@ namespace Hoi4.Supply
         static readonly List<(int d, ushort p)> seaHeap = new List<(int, ushort)>();
 
         /// <summary>Dijkstra over the water provinces from one, by the whole px between their centres.</summary>
+        /// <summary>Whole map px over water from the nearest of the ports to every province (-1: no way), one search
+        /// for them all (not cached). Integers only.</summary>
+        public static int[] SailingDistancesFromPorts(GameState gameState, IEnumerable<ushort> ports)
+        {
+            if (!EnsureWater(gameState)) return System.Array.Empty<int>();
+            var dist = new int[wOff.Length - 1];
+            for (int i = 0; i < dist.Length; i++) dist[i] = -1;
+            seaHeap.Clear();
+            foreach (ushort port in ports)
+            {
+                ushort s = Sea(port);
+                if (s == 0 || s >= dist.Length || dist[s] == 0) continue;
+                dist[s] = 0;
+                HeapPush(0, s);
+            }
+            return Spread(dist);
+        }
+
         static int[] SeaDistances(ushort from)
         {
             var dist = new int[wOff.Length - 1];
@@ -181,6 +209,11 @@ namespace Hoi4.Supply
             dist[from] = 0;
             seaHeap.Clear();
             HeapPush(0, from);
+            return Spread(dist);
+        }
+
+        static int[] Spread(int[] dist)
+        {
             while (seaHeap.Count > 0)
             {
                 var (d, u) = HeapPop();

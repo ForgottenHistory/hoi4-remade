@@ -287,4 +287,113 @@ namespace Hoi4.Navy
             if (Role.Length == 0) Role = null;
         }
     }
+
+    /// <summary>GAME: ships of a task force into a new task force where it is (Hoi4Navy.SplitTaskForce).</summary>
+    public sealed class SplitTaskForceCommand : BaseCommand
+    {
+        public ushort CountryId, TaskForce;
+        public System.Collections.Generic.List<int> Ships;
+        public string Name;
+
+        public string Refusal { get; private set; }
+        /// <summary>The task force made (Execute).</summary>
+        public ushort NewTaskForce { get; private set; }
+
+        public override bool Validate(GameState gameState)
+        {
+            var navy = Hoi4Navy.Instance;
+            Refusal = navy?.Units == null ? "no navy" : navy.CheckSplit(CountryId, TaskForce, Ships);
+            return Refusal == null;
+        }
+
+        public override void Execute(GameState gameState) =>
+            NewTaskForce = Hoi4Navy.Instance.SplitTaskForce(CountryId, TaskForce, Ships, Name);
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId); w.Write(TaskForce); w.Write(Name ?? "");
+            w.Write(Ships?.Count ?? 0);
+            if (Ships != null) foreach (int s in Ships) w.Write(s);
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); TaskForce = r.ReadUInt16(); Name = r.ReadString();
+            if (Name.Length == 0) Name = null;
+            int n = r.ReadInt32();
+            Ships = new System.Collections.Generic.List<int>(n);
+            for (int i = 0; i < n; i++) Ships.Add(r.ReadInt32());
+        }
+    }
+
+    /// <summary>GAME: task forces in the same place into one (Hoi4Navy.MergeTaskForces).</summary>
+    public sealed class MergeTaskForcesCommand : BaseCommand
+    {
+        public ushort CountryId, Into;
+        public System.Collections.Generic.List<ushort> From;
+
+        public string Refusal { get; private set; }
+
+        public override bool Validate(GameState gameState)
+        {
+            var navy = Hoi4Navy.Instance;
+            Refusal = navy?.Units == null ? "no navy" : navy.CheckMerge(CountryId, Into, From);
+            return Refusal == null;
+        }
+
+        public override void Execute(GameState gameState) => Hoi4Navy.Instance.MergeTaskForces(CountryId, Into, From);
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId); w.Write(Into);
+            Hoi4.Units.Hoi4CommandIo.WriteIds(w, From);
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); Into = r.ReadUInt16();
+            From = Hoi4.Units.Hoi4CommandIo.ReadIds(r);
+        }
+    }
+
+    /// <summary>GAME: a task force into another fleet of its country, or (Fleet 0) a new fleet named Name based at
+    /// HomeBase (Hoi4Navy.AssignTaskForce).</summary>
+    public sealed class AssignTaskForceCommand : BaseCommand
+    {
+        public ushort CountryId, TaskForce, HomeBase;
+        public int Fleet;
+        public string Name;
+
+        public string Refusal { get; private set; }
+        /// <summary>The fleet it is in now (Execute).</summary>
+        public int FleetId { get; private set; }
+
+        public override bool Validate(GameState gameState)
+        {
+            var navy = Hoi4Navy.Instance;
+            Refusal = navy?.Units == null ? "no navy" : navy.CheckAssign(CountryId, TaskForce, Fleet, HomeBase);
+            return Refusal == null;
+        }
+
+        public override void Execute(GameState gameState) =>
+            FleetId = Hoi4Navy.Instance.AssignTaskForce(CountryId, TaskForce, Fleet, Name, HomeBase);
+
+        public override void Undo(GameState gameState) { }
+
+        public override void Serialize(BinaryWriter w)
+        {
+            w.Write(CountryId); w.Write(TaskForce); w.Write(HomeBase); w.Write(Fleet); w.Write(Name ?? "");
+        }
+
+        public override void Deserialize(BinaryReader r)
+        {
+            CountryId = r.ReadUInt16(); TaskForce = r.ReadUInt16(); HomeBase = r.ReadUInt16(); Fleet = r.ReadInt32();
+            Name = r.ReadString();
+            if (Name.Length == 0) Name = null;
+        }
+    }
 }

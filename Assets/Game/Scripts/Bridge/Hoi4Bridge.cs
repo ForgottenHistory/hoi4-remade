@@ -107,6 +107,7 @@ namespace Hoi4.Bridge
             DebugBridge.Register("navymission", "[@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]: set task forces' mission (hold, patrol, strike_force, convoy_raiding, convoy_escort, training, reserve_fleet) and rules (NavalMissionCommand)", NavyMission);
             DebugBridge.Register("navyregions", "[@TAG] FLEET REGION[,REGION...]|none: the strategic sea regions a fleet's missions cover (SetFleetRegionsCommand)", NavyRegions);
             DebugBridge.Register("navybattles", ": every naval battle, its sides, their task forces and ships", NavyBattles);
+            DebugBridge.Register("navalai", "[@TAG] [TAG,TAG...]: the naval AI's sea region scores (patrol, strike, raid, escort) and fight area against the country's enemies, or the ones named", NavalAI);
             DebugBridge.Register("naval", "[@TAG] [add DESIGN DOCKYARDS [AMOUNT] | set LINE DOCKYARDS | remove LINE]: naval production (dockyards, lines, the AI's design per role), or change it (AddNavalLineCommand, SetNavalLineCommand); DESIGN with _ for spaces, or convoy", Naval);
             DebugBridge.Register("shipdesign", "[@TAG] [DESIGN | hulls | make NAME HULL [slot=module,...]]: the country's ship designs, one design's modules and stats, the hulls and modules it has researched, or a new design (CreateShipDesignCommand)", ShipDesign);
             DebugBridge.Register("dominance","[REGION | @TAG]: naval dominance: a region's countries (current, target) and who controls it; with @TAG the regions where TAG has dominance", Dominance);
@@ -786,6 +787,23 @@ namespace Hoi4.Bridge
                 sb.AppendLine($"{d.Id}: {d.Hull}, {d.ShipType}, {d.Cost.ToFloat():0} IC" + (d.Role != null ? $", AI {d.Role}" : "") +
                               (d.Obsolete ? ", outdated" : "") + (d.MadeInPlay ? ", made in play" : ""));
             r.Reply(sb.Length > 0 ? sb.ToString().TrimEnd() : $"{tag}: no ship designs");
+        }
+
+        // navalai [@TAG] [TAG,TAG...]: the naval AI's region scores and fight area against its enemies (or the given ones)
+        static void NavalAI(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out var rest);
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            var enemies = new List<ushort>();
+            if (rest.Length > 0)
+                foreach (string t in rest[0].Split(','))
+                {
+                    ushort id = gs.Countries.GetCountryIdFromTag(t);
+                    if (id != 0) enemies.Add(id);
+                }
+            else if (gs.Diplomacy != null) enemies.AddRange(gs.Diplomacy.GetEnemies(c));
+            if (enemies.Count == 0) { r.Reply("not at war: name the enemies (navalai @TAG TAG,TAG)"); return; }
+            r.Reply(Hoi4.Navy.Hoi4NavalAI.Explain(c, enemies));
         }
 
         static void Invasion(DebugBridge.Request r)
