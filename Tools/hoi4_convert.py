@@ -5425,6 +5425,8 @@ def convert_focus_gfx(hoi4: Path, out: Path, loc):
     texts = {k: loc[k] for k in HOI4_TEXT_KEYS if k in loc}
     # the trigger texts (Hoi4TriggerText words a shown trigger with them: TRIGGER_HAS_COMPLETED_FOCUS...)
     texts.update({k: v for k, v in loc.items() if k.startswith("TRIGGER_")})
+    # strategic regions' names (STRATEGICREGION_<id>): the navy's sea regions (Hoi4Navy)
+    texts.update({k: v for k, v in loc.items() if k.startswith("STRATEGICREGION_")})
     for k in ("STABILITY_TRIGGER", "WAR_SUPPORT_TRIGGER", "EQUALS", "LESS_THAN", "GREATER_THAN", "WORLD_TENSION_NAME"):
         if k in loc:
             texts[k] = loc[k]

@@ -60,10 +60,11 @@ namespace Hoi4.Navy
     /// Start: each country's 1936 fleets from common/hoi4_navy.json5 (Tools/hoi4_ships.py: the naval OOB its history
     /// runs with our DLC). A ship's HP is its design's max_strength, its organisation its ship type's
     /// max_organisation (full at the start), its experience the OOB's start_experience_factor.
-    /// Not yet: movement and missions, modifiers on ship stats (doctrines, techs, admirals), repair, combat.
+    /// At sea (Hoi4Navy.Sea.cs): moves, organisation, repair. Not yet: missions, modifiers on ship stats (doctrines,
+    /// techs, admirals), combat.
     /// Saved as the section "navy" (the engine saves the layer's units itself). Civil wars: SplitCountry.
     /// </summary>
-    public sealed class Hoi4Navy : MonoBehaviour
+    public sealed partial class Hoi4Navy : MonoBehaviour
     {
         public static Hoi4Navy Instance { get; private set; }
         public const string Layer = "fleets";
@@ -129,6 +130,7 @@ namespace Hoi4.Navy
             var gs = Engine.ArchonEngine.Instance != null ? Engine.ArchonEngine.Instance.GameState : null;
             if (gs == null) yield break;
             Units = gs.CreateUnitLayer(Layer, 4000);
+            SetUpSea(gs);
             Hoi4.SaveLoad.Hoi4Saves.Register("navy", 1, Save, Load);
             if (Units.GetUnitCount() == 0) Spawn1936(gs);
             IsLoaded = true;

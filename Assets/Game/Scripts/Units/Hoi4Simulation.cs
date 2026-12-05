@@ -28,9 +28,9 @@ namespace Hoi4.Units
 
         // Timing, per day: [0] combat hourly, [1] plans hourly, [2] AI hourly (break-offs and that hour's
         // countries' attacks), [3] recorder, [4] combat daily, [5] equipment, [6] manpower, [7] plans daily,
-        // [8] war, [9] AI wars, [10] production, [11] AI production, [12] construction, [13] AI construction, [14] deployment, [15] AI deployment, [16] AI army, [17] railways, [18] supply, [19] weather, [20] research, [21] AI research, [22] AI tank designs, [23] focuses, political power, party popularity and world tension, [24] AI focus picks; then the worst single hour of [0], [1], [2], and the plans' daily line refresh
+        // [8] war, [9] AI wars, [10] production, [11] AI production, [12] construction, [13] AI construction, [14] deployment, [15] AI deployment, [16] AI army, [17] railways, [18] supply, [19] weather, [20] research, [21] AI research, [22] AI tank designs, [23] focuses, political power, party popularity and world tension, [24] AI focus picks, ... [31] navy (hourly organisation, daily repair); then the worst single hour of [0], [1], [2], and the plans' daily line refresh
         static readonly string[] PerfNames =
-            { "combat_h", "plans_h", "ai_h", "recorder", "combat_d", "equipment", "manpower", "plans_d", "war", "ai_wars", "production", "ai_production", "construction", "ai_construction", "deployment", "ai_deployment", "ai_army", "railways", "supply", "weather", "research", "ai_research", "ai_tanks", "focus", "ai_focus", "events", "decisions", "ai_decisions", "on_actions", "ai_diplomacy", "ai_politics" };
+            { "combat_h", "plans_h", "ai_h", "recorder", "combat_d", "equipment", "manpower", "plans_d", "war", "ai_wars", "production", "ai_production", "construction", "ai_construction", "deployment", "ai_deployment", "ai_army", "railways", "supply", "weather", "research", "ai_research", "ai_tanks", "focus", "ai_focus", "events", "decisions", "ai_decisions", "on_actions", "ai_diplomacy", "ai_politics", "navy" };
         static readonly string[] MaxNames = { "combat_h_max", "plans_h_max", "ai_h_max", "plans_refresh", "plans_distribute", "plans_ai" };
         readonly double[] perf = new double[PerfNames.Length];
         // managed memory each step allocated that day, bytes (alloc.tsv): what feeds the garbage collector
@@ -193,6 +193,7 @@ namespace Hoi4.Units
             Measure(0, () => Hoi4Combat.Instance?.SimulateHour());
             Measure(1, () => Hoi4BattlePlans.Instance?.SimulateHour());
             Hoi4Redeployment.SimulateHour(Engine.ArchonEngine.Instance.GameState); // trains: on, off before contested land, arrived (cheap: flagged divisions only)
+            Measure(31, () => Hoi4.Navy.Hoi4Navy.Instance?.SimulateHour()); // ships' organisation: lost moving, regained still
             Measure(28, () => Hoi4.Events.Hoi4OnActions.FlushQueued()); // on_actions the last hour's happenings queued (wars, control, peace...)
             Measure(25, () => Hoi4.Events.Hoi4Events.Instance?.SimulateHour()); // due events happen: immediate, then the AI's answer or the player's window
             if (RunsAI) Measure(2, () =>
@@ -285,6 +286,7 @@ namespace Hoi4.Units
             Measure(14, () => Hoi4.Deployment.Hoi4Deployment.Instance?.SimulateDay()); // training lines: men, the equipment the field left, training, deploying
             Measure(6, () => Hoi4Manpower.Instance?.SimulateDay()); // manpower growth, men delivered, strength follows
             Measure(7, () => Hoi4BattlePlans.Instance?.SimulateDay());
+            Measure(31, () => Hoi4.Navy.Hoi4Navy.Instance?.SimulateDay()); // ships repair in port; damaged task forces sail home
             Measure(8, () => Hoi4.War.Hoi4War.Instance?.SimulateDay()); // surrender progress and capitulation (may open the peace conference)
             if (RunsAI) Measure(9, () => Hoi4.War.Hoi4AiWars.Instance?.SimulateDay()); // AI war declarations (stress test, F8)
             WritePerf();

@@ -102,7 +102,9 @@ namespace Hoi4.Bridge
                 foreach (var w in Hoi4.Diplomacy.Hoi4Diplomacy.WarsOf(c)) sb.Append($" [{string.Join(" ", w.Attackers.ConvertAll(Tag))} vs {string.Join(" ", w.Defenders.ConvertAll(Tag))}]");
                 r.Reply(sb.ToString());
             });
-            DebugBridge.Register("navy", "[@TAG] [ships]: fleets (home base), task forces (unit, province, mission, ships by type, HP, organisation); with ships, each ship's design and stats", Navy);
+            DebugBridge.Register("navy", "[@TAG] [ships]: fleets (home base), task forces (unit, province and sea region, mission, ships by type, HP, organisation, speed, range, distance to a friendly base, where it sails, ships repairing); with ships, each ship's design and stats", Navy);
+            DebugBridge.Register("navymove", "[@TAG] TASKFORCE PROVINCE|stop: sail a task force (MoveTaskForceCommand: a way by sea, in range)", NavyMove);
+            DebugBridge.Register("navydamage", "[@TAG] TASKFORCE SHARE: test aid, each ship's HP and organisation to SHARE (0..1) of its most", NavyDamage);
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
             DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category, shared slots, dynamic modifiers", State);
             DebugBridge.Register("supply", "PROVINCE: its controller's hub supply (each source, its flow, hub province and owner), state supply, the divisions there and their ratio", Supply);
@@ -562,9 +564,24 @@ namespace Hoi4.Bridge
                         hp += s.Strength; maxHp += s.MaxStrength; org += s.Organisation; maxOrg += s.MaxOrganisation;
                     }
                     total += tf.Ships.Count;
-                    sb.Append($"  task force {u} {tf.Name} @ {unit.provinceID} {tf.Mission}: ");
+                    sb.Append($"  task force {u} {tf.Name} @ {unit.provinceID} ({SeaRegion(unit.provinceID)}) {tf.Mission}: ");
                     sb.Append(string.Join(", ", System.Linq.Enumerable.Select(kinds, k => $"{k.Value} {k.Key}")));
-                    sb.Append($"; HP {hp.ToFloat().ToString("0", inv)}/{maxHp.ToFloat().ToString("0", inv)}, org {org.ToFloat().ToString("0", inv)}/{maxOrg.ToFloat().ToString("0", inv)}\n");
+                    sb.Append($"; HP {hp.ToFloat().ToString("0", inv)}/{maxHp.ToFloat().ToString("0", inv)}, org {org.ToFloat().ToString("0", inv)}/{maxOrg.ToFloat().ToString("0", inv)}");
+                    long toBase = navy.Sea.DistanceToBase(c, unit.provinceID, out ushort nearBase);
+                    sb.Append($"; speed {navy.SpeedKmh(tf).ToInt()} km/h, range {navy.RangePixels(tf).ToInt()} px");
+                    sb.Append(navy.InPort(u) ? ", in port" : toBase >= 0 ? $", {toBase} px from base {nearBase}" : ", no friendly base on these waters");
+                    var q = navy.Units.MovementQueue;
+                    if (q.IsUnitMoving(u))
+                    {
+                        var rem = q.GetRemainingPath(u);
+                        int left = q.TryGetMovementState(u, out var ms) ? ms.ticksRemaining : 0;
+                        if (rem != null) for (int i = 1; i < rem.Count; i++) left += navy.LegHours(u, rem[i - 1], rem[i]);
+                        sb.Append($"; sailing to {q.GetFinalDestination(u)}, ~{left} h");
+                    }
+                    int repairing = 0;
+                    foreach (var s in tf.Ships) if (navy.RepairingToday.Contains(s.Id)) repairing++;
+                    if (repairing > 0) sb.Append($"; {repairing} repairing");
+                    sb.Append('\n');
                     if (!ships) continue;
                     foreach (var s in tf.Ships)
                     {
@@ -582,6 +599,50 @@ namespace Hoi4.Bridge
                 }
             }
             r.Reply(total == 0 ? $"{Tag(c)} has no ships" : $"{Tag(c)}: {total} ships\n" + sb);
+        }
+
+        // a province's strategic region: its id and HOI4 name
+        static string SeaRegion(ushort province)
+        {
+            int region = Hoi4.Map.Hoi4Regions.Region(province);
+            if (region < 0) return "no region";
+            string key = "STRATEGICREGION_" + region;
+            return Hoi4.UI.Hoi4Text.Has(key) ? $"{Hoi4.UI.Hoi4Text.Get(key)}, region {region}" : $"region {region}";
+        }
+
+        // navymove [@TAG] TASKFORCE PROVINCE|stop: through MoveTaskForceCommand
+        static void NavyMove(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out var rest);
+            var navy = Hoi4.Navy.Hoi4Navy.Instance;
+            if (navy == null || !navy.IsLoaded) { r.Reply("navy not loaded"); return; }
+            if (rest.Length < 2 || !ushort.TryParse(rest[0], out ushort tf)) { r.Reply("usage: navymove [@TAG] TASKFORCE PROVINCE|stop"); return; }
+            ushort to = 0;
+            if (rest[1] != "stop" && !ushort.TryParse(rest[1], out to)) { r.Reply("usage: navymove [@TAG] TASKFORCE PROVINCE|stop"); return; }
+            var cmd = new Hoi4.Navy.MoveTaskForceCommand { CountryId = c, TaskForce = tf, Destination = to };
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            string plan = to != 0 ? navy.PlanSail(tf, to, out var path, out int hours) == null ? $"{path.Count - 1} legs, ~{hours} h" : null : "stop";
+            bool ok = gs.TryExecuteCommand(cmd, out _);
+            r.Reply(ok ? $"task force {tf}: {plan}" : $"refused: {cmd.Refusal ?? "?"}");
+        }
+
+        // navydamage [@TAG] TASKFORCE SHARE: a test aid until there are battles; each ship's HP and organisation set to SHARE of its most
+        static void NavyDamage(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out var rest);
+            var navy = Hoi4.Navy.Hoi4Navy.Instance;
+            if (navy == null || !navy.IsLoaded) { r.Reply("navy not loaded"); return; }
+            if (rest.Length < 2 || !ushort.TryParse(rest[0], out ushort u) || !double.TryParse(rest[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double share))
+            { r.Reply("usage: navydamage [@TAG] TASKFORCE SHARE (0..1)"); return; }
+            var tf = navy.TaskForce(u);
+            if (tf == null || navy.CountryOf(u) != c) { r.Reply("not this country's task force"); return; }
+            FP f = FP.Clamp(FP.FromDouble(share), FP.Zero, FP.One);
+            foreach (var s in tf.Ships)
+            {
+                s.Strength = FP.Max(FP.FromFraction(1, 100), s.MaxStrength * f);
+                s.Organisation = s.MaxOrganisation * f;
+            }
+            r.Reply($"task force {u}: {tf.Ships.Count} ships at {share:0.##} of their HP and organisation");
         }
 
         // the country a command acts for (@TAG first, else the player's) and the words after it

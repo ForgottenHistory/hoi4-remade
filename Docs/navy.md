@@ -89,10 +89,30 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       `has_navy_size`) when content needs them.
 
 ### 3. At sea
-- [ ] Movement over sea provinces at the task force's speed (slowest ship), home base, range from the nearest
-      friendly naval base (out of range: penalties), fuel use on missions.
-- [ ] Repair at naval bases (level, dockyards' share), organisation recovery in port, the base's capacity.
-- [ ] Strategic sea regions as mission areas (`map/strategicregions`, already read for weather).
+- [x] **Movement** (2026-12-05, `Hoi4Navy.Sea.cs`, `Hoi4SeaRules.cs`, `MoveTaskForceCommand`): the fleets layer's
+      queue steps hourly; a task force paths over water provinces and friendly naval bases (own, allies', military
+      access; in and out of a base only through its sea province), shortest by distance. A leg takes the distance at
+      the slowest ship's naval_speed x 2 km/h (NAVAL_SPEED_MODIFIER 0.1 against the land 0.05, divisions' speed being
+      our km/h: a 26 kn cruiser makes 52 km/h; Wilhelmshaven to Scapa Flow, 7 legs, 34 h). Not measured: HOI4's
+      recordings log a task force's place only with other changes. Range: the shortest-ranged ship's naval_range x
+      NAVAL_RANGE_TO_INGAME_DISTANCE 0.12 map px, against the way by sea from the destination to the nearest
+      friendly base; an order beyond it is refused (Germany's cruisers: 239 px, Scapa Flow 208 px in, Malta 1226 px
+      out). Not yet: canals and straits over land (HOI4 adjacencies.csv), fuel (no fuel system), out-of-range
+      penalties on missions (phase 4).
+- [x] **Organisation** hourly: moving costs ORG_COST_WHILE_MOVING 0.3 a ship an hour down to 10%; a manual order
+      cuts it to 66% (MAX_ORG_ON_MANUAL_MOVE); still, a ship regains SHIP_MORALE_TO_ORG_REGAIN_BASE 0.2 an hour.
+- [x] **Repair** daily: in a friendly base, not moving, NAVALBASE_REPAIR_MULT 0.05 x level of the most HP a day
+      (our reading of "repairs X strength"), as many ships at once as the base's level, each taking one of the
+      country's repair dockyards (25%, rounded up: Germany 3); most damaged first. A task force at sea below 90% HP
+      (REPAIR_AND_RETURN_PRIO_HIGH, the 1936 fleets' "high") sails to its home base, else the nearest friendly
+      one. Checked: Hochseeflotte at 50% off Scapa Flow sailed home and was whole a week later. Not yet: repair
+      dockyards taken from production (phase 8), supply's effect, per task force repair priority and splitting off
+      damaged ships (phase 4), modifiers.
+- [x] Strategic regions' names (`STRATEGICREGION_*` in `hoi4_texts.json5`), shown by the bridge. Regions as mission
+      areas come with missions (phase 4).
+- [x] Bridge: `navy` shows sea region, speed, range, distance to base, where it sails, ships repairing;
+      `navymove [@TAG] TASKFORCE PROVINCE|stop`, `navydamage [@TAG] TASKFORCE SHARE` (test aid until battles).
+      `navy.tsv` has a `dest` column; notes `naval`/`move`, `auto_move`; perf column `navy` (about 1 ms a game day).
 
 ### 4. Missions
 - [ ] Patrol, strike force, convoy raiding, convoy escort, naval invasion support, training (navy experience),
@@ -148,3 +168,4 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 | 2026-12-05 | Plan written. |
 | 2026-12-05 | Phase 1: ship designs and 1936 fleets in the converter. |
 | 2026-12-05 | Archon unit layers; phase 2: `Hoi4Navy` (fleets layer, 1936 fleets), bridge, recording, save, civil wars, transfer_navy. |
+| 2026-12-05 | Phase 3: moving at sea, range, organisation, repair in port, return for repair, region names. |

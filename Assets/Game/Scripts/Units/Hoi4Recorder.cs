@@ -25,7 +25,7 @@ namespace Hoi4.Units
     ///   battles.tsv      every battle every hour: who fights, who is within the width, the bar, organisation
     ///   hubs.tsv         supply hubs (Hoi4Railways): every hub at the start, then a row whenever one's controller,
     ///                    connection, rail level, distance (rail links from the capital) or capacity changes; ready_day = the day its own province's rail is converted (0: is)
-    ///   navy.tsv         task forces (Hoi4Navy): a row whenever one's country, province, mission or number of ships changes
+    ///   navy.tsv         task forces (Hoi4Navy): a row whenever one's country, province, destination, mission or number of ships changes
     ///                    ("change"), a full snapshot ("snap") at the start and every snapshotDays, "gone" when it goes
     /// Records after everything else in the hour (Hoi4Simulation) and only reads.
     /// </summary>
@@ -359,7 +359,7 @@ namespace Hoi4.Units
         sealed class NavySource : IRecordingSource
         {
             readonly int snapshotDays;
-            readonly Dictionary<ushort, (ushort country, ushort province, string mission, int ships)> last = new Dictionary<ushort, (ushort, ushort, string, int)>();
+            readonly Dictionary<ushort, (ushort country, ushort province, string mission, int ships, ushort dest)> last = new Dictionary<ushort, (ushort, ushort, string, int, ushort)>();
             readonly List<ushort> gone = new List<ushort>();
             RecordingTable table;
             long lastSnap = -1;
@@ -367,7 +367,7 @@ namespace Hoi4.Units
             public NavySource(int snapshotDays) => this.snapshotDays = System.Math.Max(1, snapshotDays);
 
             public void Begin(SessionRecorder r) =>
-                table = r.Table("navy", "why	unit	tag	fleet	name	province	mission	ships	types	hp	max_hp	org	max_org");
+                table = r.Table("navy", "why\tunit\ttag\tfleet\tname\tprovince\tdest\tmission\tships\ttypes\thp\tmax_hp\torg\tmax_org");
 
             public void Record(SessionRecorder r)
             {
@@ -376,6 +376,7 @@ namespace Hoi4.Units
                 long day = (long)(r.GameState.Time.CurrentTick / 24);
                 bool snap = lastSnap < 0 || day - lastSnap >= snapshotDays;
                 if (snap) lastSnap = day;
+                var queue = navy.Units.MovementQueue;
                 var seen = new HashSet<ushort>();
                 foreach (var f in navy.Fleets)
                     foreach (ushort u in f.TaskForces)
@@ -384,7 +385,8 @@ namespace Hoi4.Units
                         if (tf == null) continue;
                         seen.Add(u);
                         ushort province = navy.Units.GetUnit(u).provinceID;
-                        var now = (f.Country, province, tf.Mission, tf.Ships.Count);
+                        ushort dest = queue.IsUnitMoving(u) ? queue.GetFinalDestination(u) : (ushort)0;
+                        var now = (f.Country, province, tf.Mission, tf.Ships.Count, dest);
                         bool changed = !last.TryGetValue(u, out var was) || was != now;
                         last[u] = now;
                         if (!snap && !changed) continue;
@@ -396,15 +398,15 @@ namespace Hoi4.Units
                             hp += s.Strength; maxHp += s.MaxStrength; org += s.Organisation; maxOrg += s.MaxOrganisation;
                         }
                         string types = string.Join(",", System.Linq.Enumerable.Select(kinds, k => $"{k.Key}:{k.Value}"));
-                        table.Row($"{(snap ? "snap" : "change")}	{u}	{r.GameState.Countries.GetCountryTag(f.Country)}	{f.Id}	{tf.Name}	{province}"
-                                  + $"	{tf.Mission}	{tf.Ships.Count}	{types}	{hp.ToFloat():0}	{maxHp.ToFloat():0}	{org.ToFloat():0}	{maxOrg.ToFloat():0}");
+                        table.Row($"{(snap ? "snap" : "change")}\t{u}\t{r.GameState.Countries.GetCountryTag(f.Country)}\t{f.Id}\t{tf.Name}\t{province}"
+                                  + $"\t{(dest != 0 ? dest.ToString() : "")}\t{tf.Mission}\t{tf.Ships.Count}\t{types}\t{hp.ToFloat():0}\t{maxHp.ToFloat():0}\t{org.ToFloat():0}\t{maxOrg.ToFloat():0}");
                     }
                 gone.Clear();
                 foreach (ushort u in last.Keys) if (!seen.Contains(u)) gone.Add(u);
                 foreach (ushort u in gone)
                 {
                     last.Remove(u);
-                    table.Row($"gone	{u}						0					");
+                    table.Row($"gone\t{u}\t\t\t\t\t\t\t0\t\t\t\t\t");
                 }
             }
         }
