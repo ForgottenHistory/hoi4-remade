@@ -24,6 +24,7 @@ namespace Hoi4.Navy
             Refusal = null;
             if (navy?.Units == null || navy.Sea == null) Refusal = "no navy";
             else if (navy.TaskForce(TaskForce) == null || navy.CountryOf(TaskForce) != CountryId || CountryId == 0) Refusal = "not this country's task force";
+            else if (navy.InBattle(TaskForce)) Refusal = "in battle: set its engagement to never and it retreats";
             else if (Destination != 0) Refusal = navy.PlanSail(TaskForce, Destination, out _, out _);
             return Refusal == null;
         }

@@ -272,6 +272,31 @@ def main():
             print(f"  at {r0['to']} from {r0['from']}: {hours(e - s + 1)} from {r0['date']}, bar {r0['percent']}% -> {r1['percent']}%, "
                   f"{len(rec.ids(r1['attackers']))} vs {len(rec.ids(r1['defenders']))}")
 
+    # --- naval battles (Hoi4Navy.Battles: naval_battles.tsv every hour, notes naval/battle_end and sunk) -----
+    print("\n## Naval battles")
+    _, nb = rec.load(path, "naval_battles")
+    nb = [r for r in nb if r.get("tick", "").isdigit() and r.get("side") in ("0", "1")]
+    if not nb:
+        print("none")
+    else:
+        last = {}
+        for r in nb:
+            last[(r["battle"], r["side"])] = r
+        ends = {re.match(r"battle (\d+)", r["text"]).group(1): r["text"] for r in notes
+                if r["system"] == "naval" and r["kind"] == "battle_end" and re.match(r"battle (\d+)", r["text"])}
+        sunk = Counter((r["country"], r["text"].split(" (")[1].split(")")[0]) for r in notes
+                       if r["system"] == "naval" and r["kind"] == "sunk" and " (" in r["text"])
+        for b in sorted({k[0] for k in last}, key=int):
+            s0, s1 = last.get((b, "0")), last.get((b, "1"))
+            if not s0 or not s1:
+                continue
+            state = "over" if b in ends else "going on"
+            print(f"battle {b} at {s0['province']}: {s1['tag']} caught {s0['tag']}, {hours(int(s0['hour']) + 1)} ({state}); "
+                  f"sunk {s0['tag']} {s0['sunk']}, {s1['tag']} {s1['sunk']}; escaped {s0['escaped']} and {s1['escaped']}; "
+                  f"HP lost {s0['hp_lost']} and {s1['hp_lost']}")
+        if sunk:
+            print("ships sunk: " + ", ".join(f"{c} {n} {t}" for (c, t), n in sunk.most_common()))
+
     # --- territory and commands -----------------------------------------------------------------------------
     print("\n## Territory")
     gain, loss = Counter(), Counter()

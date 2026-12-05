@@ -20,7 +20,11 @@ namespace Hoi4.Units
     /// Checked against real games' daily country blocks (Tools/reference/hoi4_experience.py): training gain per
     /// exercising division over the army's size, and Germany's first days in Poland (about 55 divisions fighting:
     /// near 0.9 a day on top of a flat 0.3, the 1.2 cap on the first day).
-    /// Not yet: navy and air gains from combat and training (no navy or air force), lend-lease, volunteers.
+    /// - Navy combat: FIELD_EXPERIENCE_SCALE 0.075 (NNavy) for each day a ship of the country spends in a naval
+    ///   battle (Hoi4Navy.Battles, counted in hours), at most FIELD_EXPERIENCE_MAX_PER_DAY 50. Ours: per ship-hour,
+    ///   as the army's rule reads, a fortnight's battle of 16 ships gave 106 of the 500 most, so we take it per
+    ///   ship-day (about 1 a day for 16 ships). Training is added by Hoi4Navy directly.
+    /// Not yet: air gains, lend-lease, volunteers.
     /// Part of the simulation: Add is called from commands and the daily tick only; the hourly combat count and
     /// the exercise gains are collected by the simulation and settled in SimulateDay.
     /// </summary>
@@ -43,6 +47,9 @@ namespace Hoi4.Units
         static readonly Dictionary<(ushort, Kind), FP> stored = new Dictionary<(ushort, Kind), FP>();
         // collected during the day, settled in SimulateDay
         static readonly Dictionary<ushort, int> combatHours = new Dictionary<ushort, int>();
+        static readonly Dictionary<ushort, int> navalShipHours = new Dictionary<ushort, int>();
+        static readonly FP NavalFieldScale = FP.FromDouble(0.075);         // NNavy.FIELD_EXPERIENCE_SCALE
+        static readonly FP NavalFieldMax = FP.FromInt(50);                 // NNavy.FIELD_EXPERIENCE_MAX_PER_DAY
         static readonly Dictionary<ushort, FP> exercised = new Dictionary<ushort, FP>();
         // the army size the exercise gain divides by, per country
         static readonly Dictionary<ushort, FP> armySize = new Dictionary<ushort, FP>();
@@ -54,6 +61,7 @@ namespace Hoi4.Units
         {
             stored.Clear();
             combatHours.Clear();
+            navalShipHours.Clear();
             exercised.Clear();
             armySize.Clear();
             lastArmyGain.Clear();
@@ -72,6 +80,14 @@ namespace Hoi4.Units
             if (country == 0) return;
             combatHours.TryGetValue(country, out int h);
             combatHours[country] = h + 1;
+        }
+
+        /// <summary>From Hoi4Navy, every hour of a naval battle: the country's ships in it.</summary>
+        public static void NavalCombatHour(ushort country, int ships)
+        {
+            if (country == 0 || ships <= 0) return;
+            navalShipHours.TryGetValue(country, out int h);
+            navalShipHours[country] = h + ships;
         }
 
         /// <summary>From Hoi4Training, daily: experience one of the country's divisions gained on exercise.</summary>
@@ -98,7 +114,7 @@ namespace Hoi4.Units
         /// its day's experience; the day's combat hours and exercise gains are used up.</summary>
         public static void SimulateDay(IEnumerable<ushort> countries, Hoi4Divisions divisions)
         {
-            if (!Hoi4.Modifiers.Hoi4Modifiers.IsReady) { combatHours.Clear(); exercised.Clear(); return; }
+            if (!Hoi4.Modifiers.Hoi4Modifiers.IsReady) { combatHours.Clear(); navalShipHours.Clear(); exercised.Clear(); return; }
             // each country's division count (order-free: counting)
             var count = new Dictionary<ushort, int>();
             var units = Engine.ArchonEngine.Instance?.GameState?.Units;
@@ -130,12 +146,14 @@ namespace Hoi4.Units
                 FP army = flat + training + combat;
                 if (army > FP.Zero) Add(c, Kind.Army, army);
 
-                FP navy = FlatGain(c, Kind.Navy);
+                navalShipHours.TryGetValue(c, out int shipHours);
+                FP navy = FlatGain(c, Kind.Navy) + FP.Min(NavalFieldMax, NavalFieldScale * FP.FromInt(shipHours) / FP.FromInt(24)) * Factor(c, Kind.Navy);
                 if (navy > FP.Zero) Add(c, Kind.Navy, navy);
                 FP air = FlatGain(c, Kind.Air);
                 if (air > FP.Zero) Add(c, Kind.Air, air);
             }
             combatHours.Clear();
+            navalShipHours.Clear();
             exercised.Clear();
         }
     }

@@ -138,7 +138,7 @@ namespace Hoi4.Navy
             if (gs == null) yield break;
             Units = gs.CreateUnitLayer(Layer, 4000);
             SetUpSea(gs);
-            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 2, Save, Load);
+            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 3, Save, Load);
             if (Units.GetUnitCount() == 0) Spawn1936(gs);
             IsLoaded = true;
         }
@@ -232,6 +232,8 @@ namespace Hoi4.Navy
         public void Transfer(ushort unitId, ushort to)
         {
             if (!taskForces.TryGetValue(unitId, out var tf) || to == 0 || CountryOf(unitId) == to) return;
+            var battle = BattleOf(unitId);
+            if (battle != null) Leave(battle, unitId, false);
             var from = Fleet(tf.Fleet);
             from?.TaskForces.Remove(unitId);
             Hoi4Fleet into = null;
@@ -334,6 +336,7 @@ namespace Hoi4.Navy
                 }
             }
             SaveSpotting(w);
+            SaveBattles(w);
         }
 
         void Load(BinaryReader r, int version)
@@ -375,6 +378,8 @@ namespace Hoi4.Navy
             }
             if (version >= 2) LoadSpotting(r);
             else ClearSpotting();
+            if (version >= 3) LoadBattles(r);
+            else ClearBattles();
         }
     }
 }

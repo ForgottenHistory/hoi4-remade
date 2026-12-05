@@ -151,11 +151,13 @@ namespace Hoi4.Navy
         public void SimulateHour()
         {
             if (Units == null) return;
+            SimulateBattles();
             if (gameState.Diplomacy != null && gameState.Diplomacy.GetWarCount() > 0) SimulateSpotting();
             else if (spotting.Count > 0) EndSpotting();
             var queue = Units.MovementQueue;
             foreach (var tf in taskForces.Values)
             {
+                if (InBattle(tf.UnitId)) continue; // a battle takes organisation, nothing comes back
                 bool moving = queue.IsUnitMoving(tf.UnitId);
                 FP cost = moving ? MovingOrgCost(tf) : FP.Zero;
                 bool training = tf.Mission == Training && !tf.Repairing;
@@ -192,6 +194,7 @@ namespace Hoi4.Navy
             Repair();
             ReturnDamaged();
             MissionsDay();
+            PruneImmune();
         }
 
         void Repair()
@@ -253,7 +256,7 @@ namespace Hoi4.Navy
                 if (!taskForces.TryGetValue(u, out var tf)) continue;
                 FP share = HpShare(tf);
                 if (tf.Repairing && share >= FP.One) tf.Repairing = false; // whole again: back to its mission
-                if (queue.IsUnitMoving(u) || InPort(u)) continue;
+                if (queue.IsUnitMoving(u) || InPort(u) || InBattle(u)) continue;
                 FP below = ReturnForRepair[System.Math.Clamp(tf.RepairPriority, 0, ReturnForRepair.Length - 1)];
                 if (share >= below) continue;
                 var unit = Units.GetUnit(u);

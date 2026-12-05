@@ -97,12 +97,15 @@ namespace Hoi4.Navy
         /// 1.5; against submarines only depth charges count), by the ship's share of its HP, and by its armour over
         /// the enemy's mean piercing (AGGRESSION_ARMOR_EFFICIENCY_MULTIPLIER 1, kept within 0.5 and 1.5).
         /// </summary>
-        public static FP StrengthAgainst(Hoi4TaskForce tf, Hoi4TaskForce enemy)
+        public static FP StrengthAgainst(Hoi4TaskForce tf, Hoi4TaskForce enemy) => StrengthAgainst(tf.Ships, enemy.Ships);
+
+        /// <summary>StrengthAgainst over lists of ships (a battle's sides).</summary>
+        public static FP StrengthAgainst(List<Hoi4Ship> ships, List<Hoi4Ship> enemy)
         {
             FP heavyHp = FP.Zero, allHp = FP.Zero, pierce = FP.Zero;
             int n = 0;
-            bool subsOnly = enemy.Ships.Count > 0;
-            foreach (var e in enemy.Ships)
+            bool subsOnly = enemy.Count > 0;
+            foreach (var e in enemy)
             {
                 allHp += e.Strength;
                 if (IsHeavy(e)) heavyHp += e.Strength;
@@ -113,7 +116,7 @@ namespace Hoi4.Navy
             FP h = allHp > FP.Zero ? heavyHp / allHp : FP.Zero;
             FP meanPierce = n > 0 ? pierce / FP.FromInt(n) : FP.Zero;
             FP sum = FP.Zero;
-            foreach (var s in tf.Ships)
+            foreach (var s in ships)
             {
                 var d = s.DesignData;
                 if (d == null || s.MaxStrength <= FP.Zero) continue;
@@ -271,7 +274,7 @@ namespace Hoi4.Navy
         /// <summary>Sail to the mission's station when not there and not busy (moving, repairing, intercepting).</summary>
         void KeepStation(Hoi4TaskForce tf)
         {
-            if (tf.Repairing || tf.Target != 0 || !Units.HasUnit(tf.UnitId) || Units.MovementQueue.IsUnitMoving(tf.UnitId)) return;
+            if (tf.Repairing || tf.Target != 0 || !Units.HasUnit(tf.UnitId) || Units.MovementQueue.IsUnitMoving(tf.UnitId) || InBattle(tf.UnitId)) return;
             ushort at = Units.GetUnit(tf.UnitId).provinceID;
             ushort to = StationProvince(tf);
             if (to == 0 || to == at) return;

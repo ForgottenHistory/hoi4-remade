@@ -106,6 +106,7 @@ namespace Hoi4.Bridge
             DebugBridge.Register("navymove", "[@TAG] TASKFORCE PROVINCE|stop: sail a task force (MoveTaskForceCommand: a way by sea, in range)", NavyMove);
             DebugBridge.Register("navymission", "[@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]: set task forces' mission (hold, patrol, strike_force, convoy_raiding, convoy_escort, training, reserve_fleet) and rules (NavalMissionCommand)", NavyMission);
             DebugBridge.Register("navyregions", "[@TAG] FLEET REGION[,REGION...]|none: the strategic sea regions a fleet's missions cover (SetFleetRegionsCommand)", NavyRegions);
+            DebugBridge.Register("navybattles", ": every naval battle, its sides, their task forces and ships", NavyBattles);
             DebugBridge.Register("navydamage", "[@TAG] TASKFORCE SHARE: test aid, each ship's HP and organisation to SHARE (0..1) of its most", NavyDamage);
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
             DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category, shared slots, dynamic modifiers", State);
@@ -592,6 +593,8 @@ namespace Hoi4.Bridge
                     var (spotTarget, spotProgress) = navy.SpottingOf(u);
                     if (spotTarget != 0) sb.Append($"; spotting {spotTarget} ({Tag(navy.CountryOf(spotTarget))}) {spotProgress.ToFloat().ToString("0.#", inv)}%");
                     if (tf.Target != 0) sb.Append($"; intercepting {tf.Target} ({Tag(navy.CountryOf(tf.Target))})");
+                    var battle = navy.BattleOf(u);
+                    if (battle != null) sb.Append($"; in battle {battle.Id}, hour {battle.Hours}" + (battle.Retreating.Contains(u) ? ", retreating" : ""));
                     sb.Append('\n');
                     if (!ships) continue;
                     foreach (var s in tf.Ships)
@@ -623,6 +626,34 @@ namespace Hoi4.Bridge
 
         static string RegionName(int region) =>
             Hoi4.UI.Hoi4Text.Has("STRATEGICREGION_" + region) ? Hoi4.UI.Hoi4Text.Get("STRATEGICREGION_" + region) : "";
+
+        // navybattles: every naval battle, its sides and their ships
+        static void NavyBattles(DebugBridge.Request r)
+        {
+            var navy = Hoi4.Navy.Hoi4Navy.Instance;
+            if (navy == null) { r.Reply("no navy"); return; }
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder();
+            foreach (var b in navy.Battles)
+            {
+                sb.Append($"battle {b.Id} @ {b.Province} ({SeaRegion(b.Province)}), hour {b.Hours}\n");
+                for (int side = 0; side < 2; side++)
+                {
+                    sb.Append($"  side {side} {Tag(b.Country[side])}: sunk {b.Sunk[side]}, escaped {b.Escaped[side]}, HP lost {b.HpLost[side].ToFloat().ToString("0", inv)}\n");
+                    foreach (ushort u in b.Sides[side])
+                    {
+                        var tf = navy.TaskForce(u);
+                        if (tf == null) continue;
+                        sb.Append($"    task force {u} {tf.Name}{(b.Retreating.Contains(u) ? " (retreating)" : "")}: ");
+                        sb.Append(string.Join(", ", System.Linq.Enumerable.Select(tf.Ships, s =>
+                            $"{s.Name} {s.Type} {s.Strength.ToFloat().ToString("0", inv)}/{s.MaxStrength.ToFloat().ToString("0", inv)} org {s.Organisation.ToFloat().ToString("0", inv)}"
+                            + (navy.IsEscaping(s.Id) ? " escaping" : ""))));
+                        sb.Append('\n');
+                    }
+                }
+            }
+            r.Reply(sb.Length > 0 ? sb.ToString() : "no naval battles");
+        }
 
         // navymission [@TAG] TF[,TF...] MISSION|- [engage=0..4] [repair=0..3] [max|regular]: through NavalMissionCommand
         static void NavyMission(DebugBridge.Request r)

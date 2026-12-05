@@ -143,13 +143,32 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       fleet regions, spotting). About 3 ms a game day at war.
 
 ### 5. Naval battles
-- [ ] Prototype first (`Tools/prototypes/navy/naval_battle.py`): positioning, screening efficiency, battle lines
-      (screens, capitals, carriers, submarines), weapon cooldowns, target selection, hit chance (speed,
-      visibility, positioning, organisation), armour and piercing, damage, critical hits, submarines hiding and
-      revealing, retreat and disengagement. Checked against the wiki's formulas and the reference recordings'
-      `naval.tsv`.
-- [ ] Port to C# (`Hoi4NavalCombat`), hourly like land battles; sunk ships, damage to port, experience;
-      recording `naval_battles.tsv`, notes; `Tools/recorder/` report section.
+- [x] Prototype (`Tools/prototypes/navy/naval_battle.py`, 2026-12-05): positioning, screening efficiency, battle
+      lines, weapon cooldowns, target selection, hit chance (profiles, organisation, screening), armour and
+      piercing, damage to HP and organisation, critical hits, submarines hiding and revealing, retreat and escape.
+      Every rule and its source is in its docstring. Checked against the wiki's worked examples (hit profile 41.7 and
+      87.9% for a 1936 light cruiser, the 30/0, 30/15, 30/30, 30/45 damage sequence, -2.5% to +47.5% randomness);
+      the reference recordings have no naval battles (land combats only; naval.tsv's ship counts drop with the AI's
+      reorganising), so nothing against a real game. Two readings were settled by the match-ups: the base hit chance
+      is the defines' 10% (the wiki's example leaves it out; at 100% fleets die in a day) and escape speeds are daily
+      (per hour, battles end in a day with little harm). Read so, a 1936 battle lasts 3 to 10 days: the Home Fleet
+      sinks 3 of the Hochseeflotte's 12 and loses none; 8 British destroyers caught by the Ostseeflotte lose most.
+- [x] Port to C# (`Hoi4Navy.Battles.cs`), hourly. A battle starts when a task force sailing on a spotted enemy
+      reaches it; task forces at war with one side in the province join. Sunk ships are gone (an empty task force
+      too); a task force that got away can't be caught for a day and sails home. Ships gain experience (0.4 points
+      an hour, carriers 0.8); the country navy experience (FIELD_EXPERIENCE_SCALE 0.075 a ship-day, ours: per
+      ship-hour gave 106 in a fortnight). Manual moves are refused in battle (set the engagement to never to
+      retreat). Saved (section "navy" version 3: battles, ships' state in them, escapes). Recording
+      `naval_battles.tsv` (every battle every hour, a row a side), notes `naval` battle, join, sunk, retreat,
+      escaped, battle_end; `report.py` has a Naval battles section; bridge `navybattles`, and `navy` shows a task
+      force's battle. Checked in Play: the same results in two runs advanced in different chunks and after a save and
+      load in mid-battle; about 5 ms a game day with 50 ships fighting.
+      Not yet: planes and carriers' air wings, admirals, doctrines, weather and night, damaged parts, manpower, war
+      score for ships sunk, a positioning penalty for ships joining late.
+- [x] Found on the way (engine): unit movement stepped from the per-frame event queue, so results depended on how
+      many hours a frame ran; country ids changed every session (parallel loading). Both fixed in the engine
+      (Log/2026/12/05/2-determinism-tick-order-and-load-order.md). Still open: the land arrival handlers
+      (`Hoi4Combat`, `Hoi4Occupation`) react to `UnitMovementCompletedEvent` from the same queue.
 
 ### 6. Convoys
 - [ ] Convoy equipment (built at dockyards), the country's pool, how many each use takes: trade (resources
@@ -191,3 +210,4 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 | 2026-12-05 | Archon unit layers; phase 2: `Hoi4Navy` (fleets layer, 1936 fleets), bridge, recording, save, civil wars, transfer_navy. |
 | 2026-12-05 | Phase 3: moving at sea, range, organisation, repair in port, return for repair, region names. |
 | 2026-12-05 | Phase 4: missions (hold, patrol, strike force, raiding, escort, training, reserve), engagement rules, spotting, interception. |
+| 2026-12-05 | Phase 5: naval battles (prototype, then C#); engine determinism fixes (movement order, country ids). |

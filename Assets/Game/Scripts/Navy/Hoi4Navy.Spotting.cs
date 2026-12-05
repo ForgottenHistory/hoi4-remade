@@ -28,7 +28,7 @@ namespace Hoi4.Navy
     /// and so do strike forces whose fleet covers the region, in port or idle, repaired enough to join, with the
     /// target's place in range (checked when it is spotted, then every 6 hours). A task force sailing on a target
     /// follows it while it stays spotted, and keeps
-    /// station again once it is lost. Meeting it in the same province is contact: naval battles are phase 5.
+    /// station again once it is lost. Meeting it in the same province is contact: a naval battle (Hoi4Navy.Battles.cs).
     /// Spotting needs a war: at peace nothing is done. Not yet: radar, planes, decryption.
     /// </summary>
     public sealed partial class Hoi4Navy
@@ -254,6 +254,7 @@ namespace Hoi4.Navy
 
         void Intercept(Hoi4TaskForce tf, ushort target, ushort at, string why)
         {
+            if (InBattle(tf.UnitId) || Immune(target)) return;
             if (PlanSail(tf.UnitId, at, out var path, out int hours) != null) return; // no way or out of range
             tf.Target = target;
             if (path.Count >= 2) Sail(tf.UnitId, path, false, $"intercept {target} ({Tag(CountryOf(target))}), {hours} h: {why}");
@@ -266,7 +267,7 @@ namespace Hoi4.Navy
             foreach (var kv in taskForces)
             {
                 var tf = kv.Value;
-                if (tf.Target == 0) continue;
+                if (tf.Target == 0 || InBattle(kv.Key)) continue;
                 ushort u = kv.Key, t = tf.Target;
                 ushort country = Units.GetUnit(u).countryID;
                 if (!taskForces.ContainsKey(t) || !Units.HasUnit(t) || !IsSpotted(country, t))
@@ -278,12 +279,17 @@ namespace Hoi4.Navy
                     continue;
                 }
                 ushort here = Units.GetUnit(u).provinceID, there = Units.GetUnit(t).provinceID;
+                if (Immune(t))
+                {
+                    tf.Target = 0; // it got away: not to be caught again at once
+                    continue;
+                }
                 if (here == there)
                 {
                     if (Units.MovementQueue.IsUnitMoving(u)) Units.MovementQueue.CancelMovement(u);
                     if (contacts.Add((u, t)))
-                        Core.Recording.SessionRecorder.Note("naval", "contact", country, u, here, t,
-                            $"meets task force {t} ({Tag(CountryOf(t))}): battle comes with phase 5");
+                        Core.Recording.SessionRecorder.Note("naval", "contact", country, u, here, t, $"meets task force {t} ({Tag(CountryOf(t))})");
+                    StartBattle(u, t, here);
                     continue;
                 }
                 contacts.Remove((u, t));

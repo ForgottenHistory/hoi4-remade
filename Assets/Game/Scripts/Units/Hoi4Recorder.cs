@@ -134,6 +134,7 @@ namespace Hoi4.Units
             session.Add(new SupplySource());
             session.Add(new WeatherSource());
             session.Add(new NavySource(snapshotDays));
+            session.Add(new NavalBattlesSource());
             session.Add(new ProvinceControlSource(p => !Hoi4Regions.IsWater(p)));
             session.Flush();
         }
@@ -356,6 +357,40 @@ namespace Hoi4.Units
         }
 
         /// <summary>navy.tsv: task forces (see the class summary).</summary>
+        /// <summary>naval_battles.tsv: every naval battle every hour, a row a side.</summary>
+        sealed class NavalBattlesSource : IRecordingSource
+        {
+            RecordingTable table;
+
+            public void Begin(SessionRecorder r) =>
+                table = r.Table("naval_battles", "battle\tprovince\thour\tside\ttag\ttask_forces\tships\tescaping\thp\tmax_hp\torg\tmax_org\tsunk\tescaped\thp_lost");
+
+            public void Record(SessionRecorder r)
+            {
+                var navy = Hoi4.Navy.Hoi4Navy.Instance;
+                if (navy == null || !navy.IsLoaded || r.GameState == null) return;
+                foreach (var b in navy.Battles)
+                    for (int side = 0; side < 2; side++)
+                    {
+                        int ships = 0, escaping = 0;
+                        FP hp = FP.Zero, maxHp = FP.Zero, org = FP.Zero, maxOrg = FP.Zero;
+                        foreach (ushort u in b.Sides[side])
+                        {
+                            var tf = navy.TaskForce(u);
+                            if (tf == null) continue;
+                            foreach (var s in tf.Ships)
+                            {
+                                ships++;
+                                if (navy.IsEscaping(s.Id)) escaping++;
+                                hp += s.Strength; maxHp += s.MaxStrength; org += s.Organisation; maxOrg += s.MaxOrganisation;
+                            }
+                        }
+                        table.Row($"{b.Id}\t{b.Province}\t{b.Hours}\t{side}\t{r.GameState.Countries.GetCountryTag(b.Country[side])}\t{b.Sides[side].Count}\t{ships}\t{escaping}" +
+                                  $"\t{hp.ToFloat():0}\t{maxHp.ToFloat():0}\t{org.ToFloat():0}\t{maxOrg.ToFloat():0}\t{b.Sunk[side]}\t{b.Escaped[side]}\t{b.HpLost[side].ToFloat():0}");
+                    }
+            }
+        }
+
         sealed class NavySource : IRecordingSource
         {
             readonly int snapshotDays;
