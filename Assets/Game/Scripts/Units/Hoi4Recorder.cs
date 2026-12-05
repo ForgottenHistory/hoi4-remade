@@ -7,6 +7,7 @@ using Core;
 using Core.Recording;
 using Hoi4.Map;
 using UnityEngine;
+using FP = Core.Data.FixedPoint64;
 
 namespace Hoi4.Units
 {
@@ -24,6 +25,8 @@ namespace Hoi4.Units
     ///   battles.tsv      every battle every hour: who fights, who is within the width, the bar, organisation
     ///   hubs.tsv         supply hubs (Hoi4Railways): every hub at the start, then a row whenever one's controller,
     ///                    connection, rail level, distance (rail links from the capital) or capacity changes; ready_day = the day its own province's rail is converted (0: is)
+    ///   navy.tsv         task forces (Hoi4Navy): a row whenever one's country, province, mission or number of ships changes
+    ///                    ("change"), a full snapshot ("snap") at the start and every snapshotDays, "gone" when it goes
     /// Records after everything else in the hour (Hoi4Simulation) and only reads.
     /// </summary>
     public sealed class Hoi4Recorder : MonoBehaviour
@@ -130,6 +133,7 @@ namespace Hoi4.Units
             session.Add(new HubsSource());
             session.Add(new SupplySource());
             session.Add(new WeatherSource());
+            session.Add(new NavySource(snapshotDays));
             session.Add(new ProvinceControlSource(p => !Hoi4Regions.IsWater(p)));
             session.Flush();
         }
@@ -347,6 +351,60 @@ namespace Hoi4.Units
                     ushort p = u.provinceID;
                     divisions.Row($"{id}	{r.Tag(u.countryID)}	{p}	{ratio.ToString("0.00", inv)}	{Hoi4.Supply.Hoi4Supply.TargetRatio(id).ToDouble().ToString("0.00", inv)}	{Hoi4.Supply.Hoi4Supply.Lack(id).ToDouble().ToString("0.00", inv)}	"
                                   + $"{Hoi4.Supply.Hoi4Supply.HubSupply(p).ToDouble().ToString("0.00", inv)}	{Hoi4.Supply.Hoi4Supply.StateSupply(r.GameState, p).ToDouble().ToString("0.0", inv)}");
+                }
+            }
+        }
+
+        /// <summary>navy.tsv: task forces (see the class summary).</summary>
+        sealed class NavySource : IRecordingSource
+        {
+            readonly int snapshotDays;
+            readonly Dictionary<ushort, (ushort country, ushort province, string mission, int ships)> last = new Dictionary<ushort, (ushort, ushort, string, int)>();
+            readonly List<ushort> gone = new List<ushort>();
+            RecordingTable table;
+            long lastSnap = -1;
+
+            public NavySource(int snapshotDays) => this.snapshotDays = System.Math.Max(1, snapshotDays);
+
+            public void Begin(SessionRecorder r) =>
+                table = r.Table("navy", "why	unit	tag	fleet	name	province	mission	ships	types	hp	max_hp	org	max_org");
+
+            public void Record(SessionRecorder r)
+            {
+                var navy = Hoi4.Navy.Hoi4Navy.Instance;
+                if (navy == null || !navy.IsLoaded || r.GameState == null) return;
+                long day = (long)(r.GameState.Time.CurrentTick / 24);
+                bool snap = lastSnap < 0 || day - lastSnap >= snapshotDays;
+                if (snap) lastSnap = day;
+                var seen = new HashSet<ushort>();
+                foreach (var f in navy.Fleets)
+                    foreach (ushort u in f.TaskForces)
+                    {
+                        var tf = navy.TaskForce(u);
+                        if (tf == null) continue;
+                        seen.Add(u);
+                        ushort province = navy.Units.GetUnit(u).provinceID;
+                        var now = (f.Country, province, tf.Mission, tf.Ships.Count);
+                        bool changed = !last.TryGetValue(u, out var was) || was != now;
+                        last[u] = now;
+                        if (!snap && !changed) continue;
+                        var kinds = new SortedDictionary<string, int>();
+                        FP hp = FP.Zero, maxHp = FP.Zero, org = FP.Zero, maxOrg = FP.Zero;
+                        foreach (var s in tf.Ships)
+                        {
+                            kinds[s.Type ?? "?"] = kinds.TryGetValue(s.Type ?? "?", out int n) ? n + 1 : 1;
+                            hp += s.Strength; maxHp += s.MaxStrength; org += s.Organisation; maxOrg += s.MaxOrganisation;
+                        }
+                        string types = string.Join(",", System.Linq.Enumerable.Select(kinds, k => $"{k.Key}:{k.Value}"));
+                        table.Row($"{(snap ? "snap" : "change")}	{u}	{r.GameState.Countries.GetCountryTag(f.Country)}	{f.Id}	{tf.Name}	{province}"
+                                  + $"	{tf.Mission}	{tf.Ships.Count}	{types}	{hp.ToFloat():0}	{maxHp.ToFloat():0}	{org.ToFloat():0}	{maxOrg.ToFloat():0}");
+                    }
+                gone.Clear();
+                foreach (ushort u in last.Keys) if (!seen.Contains(u)) gone.Add(u);
+                foreach (ushort u in gone)
+                {
+                    last.Remove(u);
+                    table.Row($"gone	{u}						0					");
                 }
             }
         }

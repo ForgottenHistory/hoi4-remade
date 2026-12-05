@@ -65,19 +65,28 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 - Ship hulls in `Hoi4EquipmentCatalog` moved to phase 8 (production is what needs them).
 
 ### 2. The navy in the game
-- [ ] **`Hoi4Navy`** (`Assets/Game/Scripts/Navy/`): fleets, task forces, ships (design, HP, organisation,
-      experience, damaged / repairing), loaded at start from `hoi4_navy.json5`. Ship stats from the design plus
-      modifiers (naval doctrines, techs, spirits, admiral) — the same summing as `Hoi4UnitBonuses` for land.
+- [x] **`Hoi4Navy`** (2026-12-05, `Assets/Game/Scripts/Navy/`): fleets (country, name, home base), task forces
+      (an engine unit of the "fleets" layer each, its unit count = its ships), ships (design, ship type, HP,
+      organisation, experience, pride of the fleet), loaded at start from `hoi4_navy.json5`: 1356 ships in 151 task
+      forces, 63 fleets. `Hoi4ShipDesigns` loads the designs and ship types. HP = the design's max_strength,
+      organisation = the ship type's max_organisation, experience = start_experience_factor.
+      Not yet: modifiers on ship stats (doctrines, techs, spirits, admirals), the summing `Hoi4UnitBonuses` does for land.
 - [x] **Decided (2026-12-05): task forces are engine units in a unit layer of their own.** Archon now has unit
       layers (`GameState.CreateUnitLayer`, engine log `Docs/Log/2026/12/05/1-unit-layers.md`): a separate
       `UnitSystem` with its own IDs, mappings, movement queue and save section, whose events carry `Layer`. The
       navy's layer ("fleets") holds one engine unit per task force; the ships are game data inside it. Land code
       over `GameState.Units` never sees a ship, and every existing unit-event handler (engine and game) now follows
       layer 0 only. Ships path with their own `IMovementCostCalculator` (water) through `PathOptions`.
-- [ ] Bridge `navy [@TAG]` (fleets, task forces, ships, stats); recording: weekly task force snapshot
-      (`navy.tsv`), ship sunk / damaged notes. Save and load section; civil war split (`SplitCountry`).
-- [ ] Script methods: `navy_size_ratio`, `has_navy_size`, `num_of_naval_factories` (exists), `create_ship`,
-      `add_equipment_to_stockpile` for ships, `has_built`… whatever the Germany audit lists.
+- [x] Bridge `navy [@TAG] [ships]` (fleets, task forces with ships by type, HP, organisation; each ship's design
+      stats). Recording `navy.tsv` (snapshot weekly, a row when a task force's country, province, mission or ships
+      change, "gone"). Save section "navy" (the engine saves the fleets layer as `UnitSystem:fleets`; checked: save,
+      load, same fleets). Civil wars (checked: ENG at 0.4 gives 96 of 239 ships): `Hoi4Navy.SplitCountry` moves whole
+      task forces, largest first; the winner takes the loser's ships; a revolter taking over its original loses the
+      original's (`RemoveCountry`).
+- [x] Script methods: `transfer_navy`, `transfer_units_fraction`'s `navy_ratio`. Germany's content also calls
+      `create_ship` (the merchant raider decision, a design made by `create_equipment_variant`): it needs a design's
+      stats worked out in C# from hulls and modules, so it is in phase 8. Ship count triggers (`navy_size_ratio`,
+      `has_navy_size`) when content needs them.
 
 ### 3. At sea
 - [ ] Movement over sea provinces at the task force's speed (slowest ship), home base, range from the nearest
@@ -115,6 +124,8 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
       the AI's use. Ties into the war AI's offensive layer (`Docs/ai-layers.md`).
 
 ### 8. Building ships
+- [ ] `create_ship` and `create_equipment_variant` for ships: a design made in play, its stats in C# from the
+      hulls and modules in `hoi4_ship_designs.json5` (the rules of `Tools/hoi4_ships.py`).
 - [ ] Naval production lines in `Hoi4Production`: dockyards (15 per line), ship cost, a ship produced is one whole
       ship placed in a fleet at a naval base; convoys produced into the pool.
 - [ ] Naval techs unlock hulls and modules; the AI's designs (`common/ai_equipment/*naval*`); refit later.
@@ -136,3 +147,4 @@ Each phase ends usable by the next and is checked in play. Python prototypes go 
 |---|---|
 | 2026-12-05 | Plan written. |
 | 2026-12-05 | Phase 1: ship designs and 1936 fleets in the converter. |
+| 2026-12-05 | Archon unit layers; phase 2: `Hoi4Navy` (fleets layer, 1936 fleets), bridge, recording, save, civil wars, transfer_navy. |

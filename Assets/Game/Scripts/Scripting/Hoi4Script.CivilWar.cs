@@ -8,7 +8,8 @@ namespace Hoi4.Scripts
     /// <summary>
     /// GAME: HOI4's civil wars in scripts (Hoi4CivilWars): start_civil_war (the converter writes it as a table, its
     /// states_filter a function of a state and its trailing effects a function of the new country), has_civil_war,
-    /// civilwar_target, add_civil_war_target and is_original_tag (a revolter's original tag is its original's).
+    /// civilwar_target, add_civil_war_target and is_original_tag (a revolter's original tag is its original's);
+    /// transfer_units_fraction (its navy_ratio too) and transfer_navy hand units over (Hoi4Navy.SplitCountry for ships).
     /// </summary>
     public static partial class Hoi4Script
     {
@@ -64,7 +65,19 @@ namespace Hoi4.Scripts
                 FP size = t["size"].IsNil ? FP.Zero : Value(self, t["size"]);
                 FP army = t["army_ratio"].IsNil ? size : Value(self, t["army_ratio"]);
                 FP stock = t["stockpile_ratio"].IsNil ? size : Value(self, t["stockpile_ratio"]);
+                FP navy = t["navy_ratio"].IsNil ? size : Value(self, t["navy_ratio"]);
                 Hoi4CivilWars.TransferUnits(self.Id, target, army, stock);
+                Hoi4.Navy.Hoi4Navy.Instance?.SplitCountry(self.Id, target, navy);
+            });
+            // transfer_navy { target = SWE }: every ship goes to the target
+            country.SetMethod("transfer_navy", (ref ScriptCall call) =>
+            {
+                var self = call.Self<CountryScope>();
+                var t = call.Table(1);
+                if (!t.IsValid) return;
+                ushort target = TableCountry(t, "target").Id;
+                if (DescribedOnCountry(ref call, "transfer_navy", Country(target).Tag ?? "")) return;
+                if (target != 0) Hoi4.Navy.Hoi4Navy.Instance?.SplitCountry(self.Id, target, FP.One);
             });
             // set_popularities { democratic = 41, fascism = 37, ... } (numbers or variables)
             country.SetMethod("set_popularities", (ref ScriptCall call) =>

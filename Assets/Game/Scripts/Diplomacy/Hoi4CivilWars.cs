@@ -23,7 +23,9 @@ namespace Hoi4.Diplomacy
     ///   subjects and guarantors stay out);
     /// - a side that capitulates is annexed by the other, with no peace conference (on_civil_war_end_before_annexation,
     ///   on_civil_war_end: ROOT the winner, FROM the loser).
-    /// Navies and air forces aren't split (the game has neither yet).
+    /// - the navy: whole task forces by the revolt's size, the largest first (Hoi4Navy.SplitCountry); the winner takes
+    ///   the beaten side's ships, except when a revolter takes over its original (the original's ships are lost).
+    /// Air forces aren't split (the game has none yet).
     /// </summary>
     public static class Hoi4CivilWars
     {
@@ -127,6 +129,7 @@ namespace Hoi4.Diplomacy
             Hoi4.Characters.Hoi4Characters.CivilWarLeader(original, rebel, ideology);
             Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(original, rebel, size);
             Hoi4.Units.Hoi4Manpower.Instance?.SplitCountry(original, rebel, size);
+            Hoi4.Navy.Hoi4Navy.Instance?.SplitCountry(original, rebel, size);
             int capital = r.Capital != 0 && states.Contains(r.Capital) ? r.Capital : BestState(states);
             Hoi4Capitals.SetState(gs, rebelTag, capital);
 
@@ -387,6 +390,7 @@ namespace Hoi4.Diplomacy
             }
             Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(loser, winner, FP.One);
             Hoi4.Units.Hoi4Manpower.Instance?.MergeCountry(loser, winner);
+            Hoi4.Navy.Hoi4Navy.Instance?.SplitCountry(loser, winner, FP.One);
             Hoi4Diplomacy.Annex(winner, loser);
             if (IsRevolter(loser))   // a beaten revolter is gone for good: its cores go with it
             {
@@ -417,6 +421,7 @@ namespace Hoi4.Diplomacy
                 divisions?.Remove(u);
                 gs.Units.DisbandUnit(u, Core.Units.DestructionReason.Event);
             }
+            Hoi4.Navy.Hoi4Navy.Instance?.RemoveCountry(original);
 
             // the country: the winner's
             Hoi4Politics.CloneCountry(winner, original, Hoi4Politics.Ruling(winner), FP.Zero);
@@ -448,6 +453,7 @@ namespace Hoi4.Diplomacy
             foreach (ushort u in units) divisions?.Transfer(gs, u, original);
             Hoi4.Units.Hoi4Equipment.Instance?.SplitCountry(winner, original, FP.One);
             Hoi4.Units.Hoi4Manpower.Instance?.MergeCountry(winner, original);
+            Hoi4.Navy.Hoi4Navy.Instance?.SplitCountry(winner, original, FP.One);
             Hoi4Diplomacy.Annex(original, winner);
             foreach (int s in Hoi4Regions.States) Hoi4.War.Hoi4Territory.RemoveCore(s, winnerTag);
             if (capital != 0 && Hoi4.Scripts.Hoi4Script.StateOwner(capital) == original) Hoi4Capitals.SetState(gs, tag, capital);

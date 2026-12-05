@@ -280,6 +280,8 @@ namespace Hoi4.UI
                         ("COUNTRY", CountryName((ushort)Num(a[0]))));
                 case "start_civil_war":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_START_CIVIL_WAR"), ("IDEOLOGY", Hoi4Characters.IdeologyName((string)a[0])));
+                case "transfer_navy":
+                    return Hoi4Text.Format(Hoi4Text.Get("EFFECT_TRANSFER_NAVY"), ("COUNTRY", CountryName(Hoi4Script.Country((string)a[0]).Id)));
                 case "transfer_units_fraction":
                     return Hoi4Text.Format(Hoi4Text.Get("EFFECT_TRANSFER_UNITS"), ("RECIPIENT", CountryName(Hoi4Script.Country((string)a[0]).Id)));
                 case "retire_character":

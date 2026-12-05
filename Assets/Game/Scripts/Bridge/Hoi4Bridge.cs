@@ -102,6 +102,7 @@ namespace Hoi4.Bridge
                 foreach (var w in Hoi4.Diplomacy.Hoi4Diplomacy.WarsOf(c)) sb.Append($" [{string.Join(" ", w.Attackers.ConvertAll(Tag))} vs {string.Join(" ", w.Defenders.ConvertAll(Tag))}]");
                 r.Reply(sb.ToString());
             });
+            DebugBridge.Register("navy", "[@TAG] [ships]: fleets (home base), task forces (unit, province, mission, ships by type, HP, organisation); with ships, each ship's design and stats", Navy);
             DebugBridge.Register("country", "[TAG]: ruling party, political power, ideas, focus, flags, variables, dynamic modifiers", Country);
             DebugBridge.Register("state", "ID: owner, controller, cores, claims, continent, category, shared slots, dynamic modifiers", State);
             DebugBridge.Register("supply", "PROVINCE: its controller's hub supply (each source, its flow, hub province and owner), state supply, the divisions there and their ratio", Supply);
@@ -534,6 +535,53 @@ namespace Hoi4.Bridge
                 var p = StarterKit.Initializer.Instance?.PlayerState;
                 return p != null && p.HasPlayerCountry ? p.PlayerCountryId : (ushort)0;
             }
+        }
+
+        static void Navy(DebugBridge.Request r)
+        {
+            ushort c = Who(r, out var rest);
+            var navy = Hoi4.Navy.Hoi4Navy.Instance;
+            if (navy == null || !navy.IsLoaded) { r.Reply("navy not loaded"); return; }
+            bool ships = rest.Length > 0 && rest[0] == "ships";
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder();
+            int total = 0;
+            foreach (var f in navy.FleetsOf(c))
+            {
+                sb.Append($"fleet {f.Id} {f.Name} (home {f.HomeBase})\n");
+                foreach (ushort u in f.TaskForces)
+                {
+                    var tf = navy.TaskForce(u);
+                    if (tf == null) continue;
+                    var unit = navy.Units.GetUnit(u);
+                    var kinds = new SortedDictionary<string, int>();
+                    FP hp = FP.Zero, maxHp = FP.Zero, org = FP.Zero, maxOrg = FP.Zero;
+                    foreach (var s in tf.Ships)
+                    {
+                        kinds[s.Type ?? "?"] = kinds.TryGetValue(s.Type ?? "?", out int n) ? n + 1 : 1;
+                        hp += s.Strength; maxHp += s.MaxStrength; org += s.Organisation; maxOrg += s.MaxOrganisation;
+                    }
+                    total += tf.Ships.Count;
+                    sb.Append($"  task force {u} {tf.Name} @ {unit.provinceID} {tf.Mission}: ");
+                    sb.Append(string.Join(", ", System.Linq.Enumerable.Select(kinds, k => $"{k.Value} {k.Key}")));
+                    sb.Append($"; HP {hp.ToFloat().ToString("0", inv)}/{maxHp.ToFloat().ToString("0", inv)}, org {org.ToFloat().ToString("0", inv)}/{maxOrg.ToFloat().ToString("0", inv)}\n");
+                    if (!ships) continue;
+                    foreach (var s in tf.Ships)
+                    {
+                        var d = s.DesignData;
+                        sb.Append($"    {s.Id} {s.Name} ({s.Type}, {s.Design}{(s.Pride ? ", pride of the fleet" : "")}) HP {s.Strength.ToFloat().ToString("0.#", inv)}"
+                                  + $" org {s.Organisation.ToFloat().ToString("0.#", inv)} xp {s.Experience.ToFloat().ToString("0.##", inv)}");
+                        if (d != null)
+                            sb.Append($" | speed {d.Stat("naval_speed").ToFloat().ToString("0.#", inv)} range {d.Stat("naval_range").ToFloat().ToString("0", inv)}"
+                                      + $" armour {d.Stat("armor_value").ToFloat().ToString("0.#", inv)} light {d.Stat("lg_attack").ToFloat().ToString("0.#", inv)}/{d.Stat("lg_armor_piercing").ToFloat().ToString("0.#", inv)}"
+                                      + $" heavy {d.Stat("hg_attack").ToFloat().ToString("0.#", inv)}/{d.Stat("hg_armor_piercing").ToFloat().ToString("0.#", inv)}"
+                                      + $" torpedo {d.Stat("torpedo_attack").ToFloat().ToString("0.#", inv)} dc {d.Stat("sub_attack").ToFloat().ToString("0.#", inv)}"
+                                      + $" aa {d.Stat("anti_air_attack").ToFloat().ToString("0.#", inv)}");
+                        sb.Append('\n');
+                    }
+                }
+            }
+            r.Reply(total == 0 ? $"{Tag(c)} has no ships" : $"{Tag(c)}: {total} ships\n" + sb);
         }
 
         // the country a command acts for (@TAG first, else the player's) and the words after it
