@@ -97,6 +97,8 @@ For tricky map algorithms (border tracing and smoothing, river tracing, label pl
 
 ## Work in progress
 
+- Loose ends found along the way (determinism leads, calibration guesses, doc fixes) go in `Docs/to-look-at.md`: add a line when you find one, remove it when it's dealt with.
+
 - Diplomacy (wars with sides, war goals, factions, subjects, pacts, opinion) lives in `Assets/Game/Scripts/Diplomacy/` (`Hoi4Diplomacy`), on top of the engine's war and treaty pairs, with its data from `Tools/hoi4_diplomacy.py`. The rules, their sources and what's left are in `Docs/diplomacy.md`. The UI comes later. Civil wars (`start_civil_war`) are `Hoi4CivilWars`: the revolt becomes a dynamic tag (`D01`...) with the original as its original tag; each system that keeps per-country state copies or splits it for the new side (`CloneCountry` / `SplitCountry` in research, focus, production, doctrines, politics, equipment, manpower, navy, templates, script flags and variables), so a new per-country system needs one too.
 
 - Germany fully playable (its focus tree first, then the events and decisions it leads into): the plan, the progress table and the checkboxes are in `Docs/germany-playable.md`; `python Tools/focus_audit.py` measures the tree, `python Tools/content_audit.py` the events and decisions it uses. Update both as work lands.

@@ -1,0 +1,38 @@
+# Things to look at eventually
+
+Loose ends found while working on something else: worth a look, not urgent. Add a line when you find one, with where
+it showed and what is known; remove it when it's dealt with (say so in the commit).
+
+## Determinism
+
+- **Division strength differs between two runs with the same commands.** Two Italian divisions in Ethiopia read
+  72% against 71% strength by hour 65 of two runs from the 1936 start (GER at war with POL, nothing else ordered).
+  It isn't frame chunking (it shows inside the first chunk of both runs) and it isn't manpower (both runs reinforce
+  the same men to the man). So it's equipment-driven strength: `Hoi4Divisions.FullStrength` = max strength x
+  min(equipment, manpower level). `Hoi4Equipment`'s delivery is sorted, so look upstream (production output,
+  stockpile) or at whatever else touches `Have`. Found 2026-12-05 (Docs/navy.md, phase 5).
+- **`Hoi4BattlePlans` iterates `HashSet<Hoi4BattlePlan>`** (`dirtyPlans`, `pendingMarch`, `touched`). The order follows
+  object identity hashes, which can change between sessions; if the order decides which plan acts first, the
+  results can too. A candidate for the item above, not confirmed.
+- **`Hoi4Armies` drops divisions on the queued `UnitDestroyedEvent` / `UnitOwnerChangedEvent`.** These are delivered
+  once per frame, so for some hours an army can still list a gone division. Harmless if every reader checks
+  `HasUnit`; otherwise move it to a synchronous hook as was done for arrivals (engine
+  Log/2026/12/05/2-determinism-tick-order-and-load-order.md).
+- **Saves from before 2026-12-05 store session-dependent country ids** (parallel loading, fixed then). An old save
+  loaded today may give provinces and units to the wrong countries. Probably simplest to treat them as incompatible.
+
+## Navy calibration (our readings where the sources are silent)
+
+- **Escape speeds read per day** (BASE_ESCAPE_SPEED and the rest): battles last 3 to 10 days, and a weak force that
+  retreats late is picked apart while escaping. Read per hour, battles end in about a day with little harm. Check
+  against a real HOI4 battle's length if one gets recorded.
+- **Base hit chance 10%** (the defines) where the wiki's worked example leaves it out.
+- **Navy experience from battle per ship-day** (FIELD_EXPERIENCE_SCALE 0.075): about 1 a day for 16 ships.
+- **Spotting's scaling of detection and visibility into percent an hour** is ours (phase 4).
+- The reference recorder reads land combats only: a naval battle recorder there would let all of the above be
+  checked against the real game.
+
+## Docs
+
+- The engine log `Docs/Log/2026/12/05/2-determinism-tick-order-and-load-order.md` has its `Started` / `Arrived`
+  section after the Changes block's closing rule: move it into Changes.
