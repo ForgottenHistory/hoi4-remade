@@ -13,7 +13,14 @@ step by step) is in the git history of `Docs/ai-layers.md`. Every value named he
 | Tactical | attack, break-off, breakout and exploit orders | `Hoi4EnemyAI.cs` | hourly, each country at its hour of the day |
 
 Peacetime garrisons are `Hoi4BattlePlans.AIPeace.cs`; armies are `Hoi4Armies` (an owner each; the player's UI
-lists only the player's).
+lists only the player's). At peace, border posts stand on our side's provinces next to a likely enemy (allied land
+included, see **Our side**); a landmass whose posts want more divisions than it has gets them by sea from landmasses
+with spare (`ShipPeace`, weekly: East Prussia against Poland).
+
+**Our side:** an AI country's fronts, its peacetime border posts and its tactical targets run over the land it
+controls and over allied land it may stand in on its own landmasses (`AISide`, an hour's cache), so it holds an
+ally's border as its own (Germany in Slovakia and the Bohemian protectorate against Poland). Allied land it can't
+walk to (an ally's colonies across the sea) stays the ally's. The player's lines run over the player's land only.
 
 ## Country layer
 

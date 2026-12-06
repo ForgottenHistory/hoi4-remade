@@ -177,6 +177,41 @@ namespace Hoi4.Units
             Hoi4Occupation.Snapshot(gameState, landNeighbours.Length, out hourCtrl, out hourOwner); // shared: read only
         }
         readonly Dictionary<ushort, int[]> walkLabels = new Dictionary<ushort, int[]>();                // per country, this hour
+        readonly Dictionary<ushort, bool[]> aiSides = new Dictionary<ushort, bool[]>();                 // per AI country, this hour (AISide)
+
+        /// <summary>
+        /// An AI country's side of the front, this hour: the land it controls, and the land of allies it may stand in
+        /// (Hoi4MovementRules.HasAccess) on its own landmasses (Landmasses: walkable from its own land). Its fronts
+        /// run over both, so it stacks on an ally's border too (Germany left Slovakia's and Bohemia's borders with
+        /// Poland to them); an ally's land its divisions can't walk to (Libya, Japan's China) stays the ally's. A hop
+        /// limit (4) left eastern Slovakia out. The player's lines are drawn by the player: Ctrl(p) == owner for them.
+        /// </summary>
+        bool[] AISide(ushort country)
+        {
+            if (aiSides.TryGetValue(country, out var side)) return side;
+            SnapshotHour();
+            movementRules ??= new Hoi4MovementRules(gameState);
+            side = new bool[landNeighbours.Length];
+            var diplomacy = gameState.Diplomacy;
+            int[] lab = Landmasses(country);
+            var allied = new Dictionary<ushort, bool>();
+            foreach (ushort p in landProvinces)
+            {
+                if (Hoi4Regions.IsImpassable(p)) continue;
+                ushort c = hourCtrl[p];
+                if (c == country) { side[p] = true; continue; }
+                if (c == 0 || p >= lab.Length || lab[p] < 0) continue;
+                if (!allied.TryGetValue(c, out bool ok))
+                    allied[c] = ok = diplomacy.AreAllied(country, c) && !diplomacy.IsAtWar(country, c) && movementRules.HasAccess(country, c);
+                side[p] = ok;
+            }
+            aiSides[country] = side;
+            return side;
+        }
+
+        /// <summary>Whether the province is on the AI country's side of the front (AISide).</summary>
+        public bool OnAISide(ushort country, ushort province) =>
+            simReady && province < landNeighbours.Length && AISide(country)[province];
         // Path search results between two walkable pieces (or a lone province, -1 - id), per country, this hour:
         // the same for every province in them, so a failing search (the costliest kind) runs once, not per plan,
         // division and front every time a line moves
@@ -845,6 +880,7 @@ namespace Hoi4.Units
             foreach (var list in landByController.Values) list.Clear();
             landByControllerBuilt = false;
             walkLabels.Clear();
+            aiSides.Clear();
             landmasses.Clear();
             pieceReach.Clear();
             hourOwner = hourCtrl = null;
@@ -1311,7 +1347,19 @@ namespace Hoi4.Units
             if (owner == 0 || country == 0 || owner == country) return result;
             EnsureRefreshCaches();
             List<ushort> front;
-            if (borderOf != null)
+            bool[] side = owner != Player ? AISide(owner) : null; // an AI's fronts run over allied land too
+            bool Side(ushort p) => side != null ? side[p] : Ctrl(p) == owner;
+            if (side != null)
+            {
+                front = new List<ushort>();
+                foreach (ushort p in landProvinces)
+                {
+                    if (!side[p] || Hoi4Regions.IsImpassable(p)) continue;
+                    foreach (ushort q in Neighbours(p))
+                        if (Ctrl(q) == country) { front.Add(p); break; }
+                }
+            }
+            else if (borderOf != null)
                 front = borderOf.TryGetValue((owner, country), out var cached) ? new List<ushort>(cached) : new List<ushort>();
             else
             {
@@ -1347,7 +1395,7 @@ namespace Hoi4.Units
                 own[p] = id;
                 for (int k = 0; k < queue.Count; k++)
                     foreach (ushort r in Neighbours(queue[k]))
-                        if (!own.ContainsKey(r) && Ctrl(r) == owner && !Hoi4Regions.IsImpassable(r)) { own[r] = id; queue.Add(r); }
+                        if (!own.ContainsKey(r) && Side(r) && !Hoi4Regions.IsImpassable(r)) { own[r] = id; queue.Add(r); }
             }
 
             // Links (within one enemy piece): own neighbours, and own provinces facing the same enemy province

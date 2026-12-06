@@ -14,7 +14,7 @@ namespace Hoi4.Units
     ///     or a justification either way 3; a war strategy on either side (Hoi4DiplomacyAI.WarIntents: conquer,
     ///     antagonize, declare_war above 0) 2; a neighbour at war with someone else 1 (a war next door).
     ///   - Borders: a share of the divisions by the worst threat on the landmass (3: 75%, 2: 60%, 1: 35%) goes to
-    ///     our provinces next to threats, spread by the province's threat (D'Hondt), at most BorderMax a province
+    ///     our side's provinces next to threats (AISide: our land and allied land near it), spread by the province's threat (D'Hondt), at most BorderMax a province
     ///     and what its hub supply feeds (at least one).
     ///   - Garrisons: the rest over the capital (CapitalWeight + its victory points), the other victory points and
     ///     the ports (PortWeight), the same way.
@@ -98,9 +98,13 @@ namespace Hoi4.Units
             ushort capital = Hoi4.Map.Hoi4Capitals.Of(Tag(country));
             var ports = new HashSet<ushort>();
             if (Hoi4.Supply.Hoi4Ports.Available) foreach (ushort p in Hoi4.Supply.Hoi4Ports.Ports) ports.Add(p);
+            // our side (AISide): our land and allied land near it, so the border posts stand on an ally's border too
+            // (Germany lined up against Poland only on its own border, not in Slovakia or Bohemia); garrisons only
+            // on our own land
+            var side = AISide(country);
             foreach (ushort p in landProvinces)
             {
-                if (hourCtrl[p] != country || Hoi4Regions.IsImpassable(p)) continue;
+                if (!side[p] || Hoi4Regions.IsImpassable(p)) continue;
                 int l = Label(p);
                 if (l < 0) continue;
                 int worst = 0;
@@ -108,7 +112,7 @@ namespace Hoi4.Units
                 foreach (ushort n in Neighbours(p))
                 {
                     ushort c = hourCtrl[n];
-                    if (c == 0 || c == country || Hoi4Regions.IsImpassable(n) || Hoi4Regions.IsWater(n)) continue;
+                    if (c == 0 || c == country || side[n] || Hoi4Regions.IsImpassable(n) || Hoi4Regions.IsWater(n)) continue;
                     int w = Threat(c);
                     if (w > worst || (w == worst && w > 0 && c < by)) { worst = w; by = c; }
                 }
@@ -119,6 +123,7 @@ namespace Hoi4.Units
                     if (!threatsOn.TryGetValue(l, out var tl)) threatsOn[l] = tl = new SortedDictionary<ushort, int>();
                     tl[by] = (tl.TryGetValue(by, out int k) ? k : 0) + 1;
                 }
+                if (hourCtrl[p] != country) continue;
                 int g = (war != null ? war.VictoryPoints(p) : 0) + (p == capital ? CapitalWeight : 0) + (ports.Contains(p) ? PortWeight : 0);
                 if (g > 0)
                 {
@@ -150,6 +155,8 @@ namespace Hoi4.Units
             int Feeds(ushort p) =>
                 avgUse > FP.Zero ? Math.Max(1, (Hoi4.Supply.Hoi4Supply.HubSupply(p) / avgUse).ToInt()) : BorderMax;
 
+            ShipPeace(country, pool, border, Label, Feeds);
+
             ps.Target.Clear();
             var summary = new List<string>();
             foreach (var kv in pool)
@@ -170,6 +177,85 @@ namespace Hoi4.Units
             }
             if (summary.Count > 0)
                 Core.Recording.SessionRecorder.Note("ai_peace", "plan", country, 0, 0, 0, string.Join(" | ", summary));
+        }
+
+        /// <summary>
+        /// Landmasses short of border posts get divisions by sea (the peacetime ShipReserves): the country's border
+        /// share (ThreatShare of its worst threat anywhere) is spread over every border province like Spread, each
+        /// landmass's part is its target, and a landmass with fewer divisions than that gets the difference from
+        /// landmasses with more than their own target, the ones nearest its port first, through the port nearest its
+        /// border's middle. At most max(2, a twentieth of the free divisions) a week. Shipped divisions leave the
+        /// pools (they take their place at the next plan, once landed). East Prussia faced Poland's northern border
+        /// with the 4 divisions it started with.
+        /// </summary>
+        void ShipPeace(ushort country, SortedDictionary<int, List<ushort>> pool, Dictionary<int, SortedDictionary<ushort, int>> border,
+                       Func<ushort, int> label, Func<ushort, int> feeds)
+        {
+            var units = gameState.Units;
+            shipping.RemoveWhere(u => !units.HasUnit(u) || !units.MovementQueue.IsUnitMoving(u)); // landed, stopped or gone
+            if (!Hoi4.Supply.Hoi4Ports.Available || border.Count == 0) return;
+            var all = new SortedDictionary<ushort, int>();
+            int worst = 0, total = 0;
+            foreach (var kv in border) foreach (var x in kv.Value) { all[x.Key] = x.Value; worst = Math.Max(worst, x.Value); }
+            foreach (var kv in pool) total += kv.Value.Count;
+            var want = new SortedDictionary<ushort, int>();
+            Spread(all, (total * ThreatShare(worst) + 50) / 100, want, p => Math.Min(BorderMax, feeds(p)));
+            var target = new SortedDictionary<int, int>();
+            var middle = new Dictionary<int, ushort>();
+            foreach (var kv in border)
+            {
+                int t = 0;
+                var ps = new List<ushort>(kv.Value.Keys);
+                foreach (ushort p in ps) t += want.TryGetValue(p, out int w) ? w : 0;
+                target[kv.Key] = t;
+                middle[kv.Key] = ps[ps.Count / 2];
+            }
+            int Have(int l) => pool.TryGetValue(l, out var list) ? list.Count : 0;
+            int Target(int l) => target.TryGetValue(l, out int t) ? t : 0;
+            var shortBy = new List<(int gap, int l)>();
+            foreach (var kv in target) if (kv.Value > Have(kv.Key)) shortBy.Add((kv.Value - Have(kv.Key), kv.Key));
+            if (shortBy.Count == 0) return;
+            shortBy.Sort((a, b) => a.gap != b.gap ? b.gap.CompareTo(a.gap) : a.l.CompareTo(b.l));
+            movementRules ??= new Hoi4MovementRules(gameState);
+            int left = Math.Max(2, total / 20);
+            foreach (var (gapStart, l) in shortBy)
+            {
+                if (left <= 0) break;
+                ushort toward = middle[l], port = 0;
+                long bestKm = long.MaxValue;
+                foreach (ushort p in Hoi4.Supply.Hoi4Ports.Ports) // sorted
+                {
+                    if (label(p) != l || !movementRules.CanUsePort(country, p)) continue;
+                    long km = Hoi4Movement.TryDistanceKm(p, toward, out FP d) ? d.RawValue : long.MaxValue - 1;
+                    if (km < bestKm) { bestKm = km; port = p; }
+                }
+                if (port == 0) continue; // no port of ours there: nothing can land
+                var donors = new List<(long km, ushort u, int from)>();
+                foreach (var kv in pool)
+                {
+                    if (kv.Key == l || Have(kv.Key) <= Target(kv.Key)) continue;
+                    foreach (ushort u in kv.Value)
+                        if (!units.MovementQueue.IsUnitMoving(u))
+                            donors.Add((Hoi4Movement.TryDistanceKm(units.GetUnit(u).provinceID, port, out FP d) ? d.RawValue : long.MaxValue, u, kv.Key));
+                }
+                donors.Sort((a, b) => a.km != b.km ? a.km.CompareTo(b.km) : a.u.CompareTo(b.u));
+                var shipped = new List<ushort>();
+                int gap = gapStart, failed = 0;
+                foreach (var (_, u, from) in donors)
+                {
+                    if (gap <= 0 || left <= 0 || failed >= ShipTries) break;
+                    if (Have(from) <= Target(from)) continue; // its landmass has no more to spare
+                    if (!OrderMove(u, units.GetUnit(u), port, log: false)) { failed++; continue; }
+                    pool[from].Remove(u);
+                    shipping.Add(u);
+                    shipped.Add(u);
+                    gap--;
+                    left--;
+                }
+                if (shipped.Count > 0)
+                    Core.Recording.SessionRecorder.Note("ai_peace", "ship", country, 0, port, toward,
+                        $"{shipped.Count} divisions by sea to the port in {port} (its border wants {Target(l)}, has {Have(l)}): {string.Join(" ", shipped)}");
+            }
         }
 
         /// <summary>Hand out COUNT places over the provinces by weight (D'Hondt: the next goes to the highest weight /

@@ -324,9 +324,10 @@ namespace Hoi4.Units
             var diplomacy = gameState.Diplomacy;
             var front = new List<ushort>();
             enemies = new SortedSet<ushort>();
+            var side = AISide(country);
             foreach (ushort p in landProvinces)
             {
-                if (hourCtrl[p] != country || Hoi4Regions.IsImpassable(p)) continue;
+                if (!side[p] || Hoi4Regions.IsImpassable(p)) continue;
                 bool isFront = false;
                 foreach (ushort n in Neighbours(p))
                 {
@@ -689,9 +690,10 @@ namespace Hoi4.Units
 
             // --- Theatres -------------------------------------------------------------------------------
             var front = new List<ushort>();
+            var side = AISide(country); // our land and allied land near it (fronts on an ally's border are ours too)
             foreach (ushort p in landProvinces)
             {
-                if (C(p) != country || !Land(p)) continue;
+                if (!side[p] || !Land(p)) continue;
                 foreach (ushort n in Neighbours(p))
                     if (Land(n) && IsEnemy(C(n))) { front.Add(p); break; }
             }

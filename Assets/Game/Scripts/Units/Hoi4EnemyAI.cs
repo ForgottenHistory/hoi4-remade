@@ -229,15 +229,18 @@ namespace Hoi4.Units
             var enemies = new HashSet<ushort>(gameState.Diplomacy.GetEnemies(country));
             if (enemies.Count == 0) return;
 
-            // Border provinces per enemy: land the enemy controls next to land we control
+            // Border provinces per enemy: land the enemy controls next to our side (land we control, and allied land
+            // our fronts run over: Hoi4BattlePlans.OnAISide)
             var fronts = new Dictionary<ushort, List<ushort>>();
+            var sidePlans = Hoi4BattlePlans.Instance;
+            bool Ours(ushort n) => ctrl[n] == country || sidePlans != null && sidePlans.OnAISide(country, n);
             foreach (ushort p in landProvinces)
             {
                 ushort holder = ctrl[p];
                 if (holder == 0 || holder == country || !enemies.Contains(holder)) continue;
                 bool border = false;
                 foreach (ushort n in landNeighbours[p])
-                    if (ctrl[n] == country && !Hoi4Combat.IsAttackedFromInto(p, n)) { border = true; break; } // a side it can attack from
+                    if (Ours(n) && !Hoi4Combat.IsAttackedFromInto(p, n)) { border = true; break; } // a side it can attack from
                 if (!border) continue;
                 if (!fronts.TryGetValue(holder, out var list)) fronts[holder] = list = new List<ushort>();
                 list.Add(p);
