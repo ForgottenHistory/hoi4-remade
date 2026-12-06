@@ -138,6 +138,8 @@ namespace Hoi4.AI
             public int ReserveDepth = 3;                             // an attack short of good odds gathers up to this many times the width
             public int ExploitHops = 3;
             public int ExploitGroup = 2;
+            public FP PocketOdds = FP.FromFraction(6, 10);            // enemy divisions with nowhere to retreat: attacked at these odds on any front
+            public int PocketProvinces = 8;                          // an enemy-held area this small, ringed by our side, is a pocket
         }
 
         /// <summary>Army plans (Hoi4ArmyAI): role mix, templates, factory split.</summary>

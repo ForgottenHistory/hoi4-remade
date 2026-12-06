@@ -94,9 +94,17 @@ A country badly outmatched on a landmass stops holding the border and holds a ch
 `Hoi4EnemyAI`, each country at its own hour (`Core.AI.AICadence`):
 
 - **Attackers come only from the line** (`Reach` 1: divisions next to the target), and leave it rested
-  (`MinOrganisation`) and not battered (`MinStrength`). No more go at a province than its combat width holds; a
-  group short of good odds gathers up to `ReserveDepth` times the width.
-- **Targets:** an active offensive's path and its neighbours first, nearest the target first, the only place
+  (`MinOrganisation`) and not battered (`MinStrength`), one from each neighbouring province in turn, those without a
+  river to cross first, so a group comes from every side. The width is the battle's (`Hoi4Combat.AttackWidth`: the
+  terrain's plus its support width per direction beyond the first), in the odds too; a group short of good odds
+  gathers up to `ReserveDepth` times it.
+- **Enemy pockets** (`EnemyPockets`): enemy-held land of at most `PocketProvinces` (8) whose other neighbours are
+  held by nobody allied to its holder (the coast doesn't count): its defenders have nowhere to retreat, so they are
+  destroyed when they break. Their provinces are attacked right after breakouts, smallest pocket first, on any
+  front (holding or not, offensive stale or not), at `PocketOdds` (0.6) without the bold roll (note
+  `ai/attack_pocket`). Before this, a ringed Dutch capital with 8 divisions and Gdynia with 14 sat unattacked for
+  months: the odds used one side's width and no front was attacking there.
+- **Targets:** after breakouts and enemy pockets, an active offensive's path and its neighbours first, nearest the target first, the only place
   uneven fights (`BoldOdds`, `BoldChance`) are taken; good odds (`GoodOdds`) on the rest of that theatre's front;
   holding fronts take bulges at `StrongOdds` and walk into undefended provinces.
 - **Break-off**, hourly: attackers worn to `BreakOffOrganisation` / `BreakOffStrength`, or a side below

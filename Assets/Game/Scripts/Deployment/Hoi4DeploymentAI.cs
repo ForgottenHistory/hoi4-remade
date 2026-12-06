@@ -13,7 +13,8 @@ namespace Hoi4.Deployment
     /// template needs, after what the field and the lines in training still lack. So recruitment follows industry
     /// and population, and the production AI (which stocks up to a quarter of the army's use) feeds it.
     /// Which template: once Hoi4ArmyAI has planned the country, its role templates by the plan's shares of the army
-    /// (field and training; the role furthest under its share first, the next one when that can't be afforded;
+    /// (field and training; the role furthest under its share first, the next one still under its share when that
+    /// can't be afforded, none over it: a role over its share waits instead of taking what the others save up for;
     /// divisions of other templates count by kind: tanks as breakthrough, mobile as mobile, the rest as defence),
     /// before that its most common template. Each AI line trains one division (amount 1), so every new division is
     /// chosen again. Deploys to the capital; at most MaxNewPerWeek new lines a week. Orders go through the same
@@ -147,8 +148,14 @@ namespace Hoi4.Deployment
                             int c = (plan.Shares[y] * tot - count[y]).CompareTo(plan.Shares[x] * tot - count[x]);
                             return c != 0 ? c : x.CompareTo(y);
                         });
+                        // only roles still under their share: one at or over it waits rather than take what the
+                        // one under it is saving up for (Poland bought a cheap cavalry brigade every week its
+                        // infantry division couldn't be afforded yet: 95 brigades to 16 divisions, planned 8% to 92%)
                         foreach (int r in order)
+                        {
+                            if (plan.Shares[r] * tot - count[r] <= 0) break;
                             if (Affordable(plan.Templates[r])) { pick = plan.Templates[r]; role = r; break; }
+                        }
                     }
                     if (pick == null) break;
                     var st = Cost(pick);

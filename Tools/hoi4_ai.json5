@@ -101,6 +101,8 @@
     ReserveDepth: 3,  // an attack short of good odds gathers up to this many times the width
     ExploitHops: 3,
     ExploitGroup: 2,
+    PocketOdds: 0.6,  // enemy divisions with nowhere to retreat: attacked at these odds on any front
+    PocketProvinces: 8,  // an enemy-held area this small, ringed by our side, is a pocket
   },
   // Army plans (Hoi4ArmyAI): role mix, templates, factory split.
   Army: {

@@ -80,6 +80,13 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 - **Plans' first week costs 5-10 ms a day** (allowed asked once a country); after that ~0.55 ms. Spread the first
   asks if it shows.
 
+- **Supply caps the front's budget and the rest idles in reserve** (2026-12-06, observer run): in the Polish war
+  Germany's main theatre got 54-83 of ~165 divisions (`DivisionsPerSupplyPoint` over the front's supply), needed
+  72-107, so it held more than it attacked; 70-80 divisions sat in reserve. Poland lasted 28 July 1939 to 22 June
+  1940 and capitulated with 101 divisions in the field. HOI4 overstacks past supply and pays in attrition.
+- **Germany at war with Italy by mid-1940** in the same run (`wars @GER`: `[GER SLO vs ITA]`): find out who
+  declared and why.
+
 ## Province graph
 
 - **`AdjacencySystem.GetCompactGraph`'s offsets stop at the largest province id that has a neighbour**, while

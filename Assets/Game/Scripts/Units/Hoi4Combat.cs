@@ -491,8 +491,7 @@ namespace Hoi4.Units
             }
 
             // Width: the target's terrain, plus its support width for each direction beyond the first (flanking)
-            FP width = Hoi4CombatTerrain.Width(gameState, target)
-                       + Hoi4CombatTerrain.SupportWidth(gameState, target) * (origins.Count - 1);
+            FP width = AttackWidth(gameState, target, origins.Count);
             var aFront = LineUp(attackers, d => d.SoftAttack * Frac(d), width);
             var dFront = LineUp(defending, d => d.Defense * Frac(d), width);
 
@@ -670,10 +669,12 @@ namespace Hoi4.Units
             foreach (var d in defenders) if (d.Organisation > FP.Zero) dOrg += d.Organisation;
             var gs = Instance != null ? Instance.gameState : null;
             // Only what fits the combat width fights (the rest waits in reserve), so more divisions than the
-            // width holds don't raise the odds. Base width: where the attackers will come from isn't known yet.
+            // width holds don't raise the odds. The width is the battle's: the terrain's, plus its support width
+            // for each direction beyond the first (the attackers' provinces). With the base width only, a ring of
+            // attackers was judged as one side's and a surrounded stack never looked worth attacking.
             if (gs != null)
             {
-                FP width = Hoi4CombatTerrain.Width(gs, target);
+                FP width = AttackWidth(gs, target, Directions(gs, attackers, target));
                 attackers = LineUp(attackers, d => d.SoftAttack * Frac(d), width);
                 defenders = LineUp(defenders, d => d.Defense * Frac(d), width);
                 if (defenders.Count == 0) return FP.MaxValue; // all broken
@@ -693,6 +694,30 @@ namespace Hoi4.Units
             FP aRate = Hits(aSoft + aHard, dDef) / FP.Max(dOrg, FP.One);  // share of the defenders' org lost per hour
             FP dRate = Hits(dSoft + dHard, aBrk) / FP.Max(aOrg, FP.One);  // share of the attackers' org lost per hour
             return aRate / FP.Max(dRate, MinRate);
+        }
+
+        /// <summary>The battle's width when attacked from this many directions (Hoi4Combat's battles: the terrain's
+        /// width plus its support width per direction beyond the first).</summary>
+        public static FP AttackWidth(GameState gs, ushort target, int directions) =>
+            Hoi4CombatTerrain.Width(gs, target) + Hoi4CombatTerrain.SupportWidth(gs, target) * System.Math.Max(0, directions - 1);
+
+        /// <summary>The provinces the attackers stand in (other than the target): the battle's directions.</summary>
+        static int Directions(GameState gs, List<Hoi4Division> attackers, ushort target)
+        {
+            int n = 0;
+            System.Span<ushort> seen = stackalloc ushort[16];
+            foreach (var d in attackers)
+            {
+                if (!gs.Units.HasUnit(d.UnitId)) continue;
+                ushort at = gs.Units.GetUnit(d.UnitId).provinceID;
+                if (at == target) continue;
+                bool known = false;
+                for (int i = 0; i < n; i++) if (seen[i] == at) { known = true; break; }
+                if (known) continue;
+                if (n == seen.Length) return n;
+                seen[n++] = at;
+            }
+            return System.Math.Max(n, 1);
         }
 
         static List<ushort> Sorted(List<ushort> ids)

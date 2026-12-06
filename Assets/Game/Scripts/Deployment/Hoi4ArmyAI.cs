@@ -477,6 +477,25 @@ namespace Hoi4.Deployment
             public Sums Sums;
         }
 
+        /// <summary>The template most of the country's divisions use that no other role has (ties: ordinal name),
+        /// or null.</summary>
+        static string StandIn(string tag, RoleDesign[] designs, int role)
+        {
+            var count = new Dictionary<string, int>();
+            foreach (var d in Hoi4Divisions.Instance.All.Values)
+                if (d.Tag == tag) count[d.Template] = (count.TryGetValue(d.Template, out int c) ? c : 0) + 1;
+            string best = null;
+            int most = 0;
+            foreach (var kv in count)
+            {
+                bool other = false;
+                for (int r = 0; r < designs.Length; r++) if (r != role && designs[r]?.Template == kv.Key) other = true;
+                if (other || !Hoi4Divisions.Instance.HasTemplate(tag, kv.Key)) continue;
+                if (kv.Value > most || kv.Value == most && string.CompareOrdinal(kv.Key, best) < 0) { best = kv.Key; most = kv.Value; }
+            }
+            return best;
+        }
+
         static void Review(GameState gameState, ushort country, string tag)
         {
             var divisions = Hoi4Divisions.Instance;
@@ -534,8 +553,14 @@ namespace Hoi4.Deployment
                             $"{RoleNames[r]} {name}: {Text(d.Layout)} (score {d.CurrentScore:0.00} -> {d.Score:0.00})");
                     else if (d.Template == null)
                     {
-                        Core.Recording.SessionRecorder.Note("army", "design_failed", country, 0, 0, 0, $"{RoleNames[r]} {name}: {why}");
-                        plan.Shares[Defence] += plan.Shares[r];
+                        // the army's bulk can't wait for its design: meanwhile it trains the country's most common
+                        // template (Switzerland, mountain templates only, had no defence role and trained nothing
+                        // but light brigades). Another role's share goes to defence.
+                        string standIn = r == Defence ? StandIn(tag, designs, r) : null;
+                        Core.Recording.SessionRecorder.Note("army", "design_failed", country, 0, 0, 0,
+                            $"{RoleNames[r]} {name}: {why}" + (standIn != null ? $"; trains {standIn} meanwhile" : ""));
+                        if (standIn != null) { plan.Templates[r] = standIn; continue; }
+                        if (r != Defence) plan.Shares[Defence] += plan.Shares[r];
                         plan.Shares[r] = 0;
                         continue;
                     }

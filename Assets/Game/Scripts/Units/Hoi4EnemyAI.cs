@@ -53,6 +53,10 @@ namespace Hoi4.Units
         // on the line drive into the empty enemy provinces ahead, up to ExploitHops deep in one march
         static int ExploitHops => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.ExploitHops;
         static int ExploitGroup => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.ExploitGroup;
+        // Enemy pockets (EnemyPockets): defenders with nowhere to retreat are destroyed when they break, and nobody
+        // relieves them; attacked first, from every side, on any front, at PocketOdds
+        static FP PocketOdds => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.PocketOdds;
+        static int PocketProvinces => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.PocketProvinces;
 
         public static Hoi4EnemyAI Instance { get; private set; }
 
@@ -324,6 +328,7 @@ namespace Hoi4.Units
                     }
                     defendersOf[b] = defenders;
                 }
+            var enemyPocket = EnemyPockets(ctrl, enemies, targets);
             var launched = new HashSet<ushort>();
             Exploit(country, ctrl, enemies, freeAt, launched, unitTypes);
 
@@ -355,6 +360,9 @@ namespace Hoi4.Units
             {
                 bool ba = breakouts.Contains(a), bb = breakouts.Contains(b);
                 if (ba != bb) return ba ? -1 : 1; // breakouts first
+                int pa = enemyPocket.TryGetValue(a, out int sa) && defendersOf[a].Count > 0 ? sa : int.MaxValue;
+                int pb = enemyPocket.TryGetValue(b, out int sb) && defendersOf[b].Count > 0 ? sb : int.MaxValue;
+                if (pa != pb) return pa.CompareTo(pb); // then enemy pockets, the smallest first
                 if (zoneRank[a] != zoneRank[b]) return zoneRank[a].CompareTo(zoneRank[b]); // then offensive paths
 
                 bool ma = ctrl[a] == main, mb = ctrl[b] == main;
@@ -364,7 +372,7 @@ namespace Hoi4.Units
                     : defendersOf[a].Count != defendersOf[b].Count ? defendersOf[a].Count.CompareTo(defendersOf[b].Count)
                     : a.CompareTo(b);
             });
-            int oddsChecks = 0, turnedDown = 0, fullTargets = 0, noPath = 0, attacks = 0;
+            int oddsChecks = 0, turnedDown = 0, fullTargets = 0, noPath = 0, attacks = 0, pocketTargets = 0;
             FP bestRejected = FP.Zero;
             foreach (ushort t in order)
             {
@@ -375,11 +383,18 @@ namespace Hoi4.Units
                               || off == AIOffensiveFront.None && plansAI != null && plansAI.IsAttackFront(country, t);
                 bool mayBeBold = off == AIOffensiveFront.Zone || off == AIOffensiveFront.None;
                 bool breakout = breakouts.Contains(t);
+                bool pocket = !breakout && defendersOf[t].Count > 0 && enemyPocket.ContainsKey(t);
                 var candidates = Nearby(t, ctrl, enemies, breakout ? pocketFreeAt : freeAt, launched, Reach);
                 if (candidates.Count == 0) continue;
-                FP width = Hoi4.Map.Hoi4CombatTerrain.Width(gameState, t);
+                if (pocket) pocketTargets++;
+                // the battle's width grows with each direction attacked from (Hoi4Combat.AttackWidth)
+                var origins = new HashSet<ushort>();
                 FP committed = FP.Zero;
-                foreach (var a in attackersOf[t]) committed += a.CombatWidth;
+                foreach (var a in attackersOf[t])
+                {
+                    committed += a.CombatWidth;
+                    if (gameState.Units.HasUnit(a.UnitId)) origins.Add(gameState.Units.GetUnit(a.UnitId).provinceID);
+                }
                 // The battle there is already as wide as the ground allows: more would only wait in reserve
                 var side = new List<Hoi4Division>(attackersOf[t]);
                 var group = new List<(ushort id, Hoi4Division d, List<ushort> path)>();
@@ -390,9 +405,12 @@ namespace Hoi4.Units
                     var d = Hoi4Divisions.Instance.Get(id);
                     // the front line, then reserves behind it while the odds aren't good yet (they step in as
                     // the front breaks: a narrow front is ground down rather than never attacked)
-                    if (side.Count > 0 && committed + d.CombatWidth > width * ReserveDepth) { full = true; continue; }
                     var unit = gameState.Units.GetUnit(id);
+                    int directions = origins.Count + (origins.Contains(unit.provinceID) ? 0 : 1);
+                    FP width = Hoi4Combat.AttackWidth(gameState, t, directions);
+                    if (side.Count > 0 && committed + d.CombatWidth > width * ReserveDepth) { full = true; continue; }
                     if (hops != 1) { noPath++; continue; }
+                    origins.Add(unit.provinceID);
                     var path = new List<ushort> { unit.provinceID, t }; // straight across the line
                     side.Add(d);
                     committed += d.CombatWidth;
@@ -420,7 +438,18 @@ namespace Hoi4.Units
                     if (odds > bestRejected) bestRejected = odds;
                     continue;
                 }
-                if (!defends && !onMain && !breakout && !undefended && (odds < StrongOdds || OwnNeighbours(t, ctrl, country) < 2))
+                // An enemy pocket is attacked on any front at PocketOdds: a win destroys its divisions, and waiting
+                // only lets them dig in (Dutch divisions sat in their ringed capital for months, unattacked)
+                if (pocket && !defends)
+                {
+                    if (odds < PocketOdds)
+                    {
+                        turnedDown++;
+                        if (odds > bestRejected) bestRejected = odds;
+                        continue;
+                    }
+                }
+                else if (!defends && !onMain && !breakout && !undefended && (odds < StrongOdds || OwnNeighbours(t, ctrl, country) < 2))
                 {
                     turnedDown++;
                     if (odds > bestRejected) bestRejected = odds;
@@ -428,7 +457,7 @@ namespace Hoi4.Units
                 }
                 // Uneven fights only on the main effort. A breakout takes any fight that isn't hopeless: holding a
                 // pocket only waits for its end
-                if (bold && (breakout ? odds < BoldOdds
+                if (bold && !pocket && (breakout ? odds < BoldOdds
                                       : !onMain && main != 0 || !mayBeBold || odds < BoldOdds || Roll(country, t, today) >= BoldChance))
                 {
                     turnedDown++;
@@ -439,7 +468,7 @@ namespace Hoi4.Units
                 {
                     var (id, d, path) = group[i];
                     var unit = gameState.Units.GetUnit(id);
-                    Core.Recording.SessionRecorder.Note("ai", breakout ? "breakout" : bold ? "attack_bold" : "attack", country, id, unit.provinceID, t,
+                    Core.Recording.SessionRecorder.Note("ai", breakout ? "breakout" : pocket ? "attack_pocket" : bold ? "attack_bold" : "attack", country, id, unit.provinceID, t,
                         $"odds {OddsText(odds)} with {attackersOf[t].Count} already going, {defendersOf[t].Count} defending, " +
                         $"path {path.Count - 1} hops, group of {group.Count}");
                     var type = unitTypes?.GetUnitType(unit.unitTypeID);
@@ -465,7 +494,8 @@ namespace Hoi4.Units
             if (holds > 0) // one note per country (one per division made the recording heavy in big wars)
                 Core.Recording.SessionRecorder.Note("ai", "hold", country, 0, 0, target,
                     $"{holds} of {idle.Count} free divisions hold: {turnedDown} targets turned down on odds (best {OddsText(bestRejected)}), " +
-                    $"{fullTargets} at full width, {pocketOf.Count} provinces encircled, {breakouts.Count} breakout targets; " +
+                    $"{fullTargets} at full width, {pocketOf.Count} provinces encircled, {breakouts.Count} breakout targets, " +
+                    $"{pocketTargets} enemy pocket targets; " +
                     $"{oddsChecks} odds checks for {targets.Count} targets");
         }
 
@@ -649,6 +679,48 @@ namespace Hoi4.Units
         }
 
         /// <summary>
+        /// Enemy pockets: the targets whose defenders would have nowhere to retreat (Hoi4Combat retreats only into
+        /// the holder's or an ally's land). From each target, the connected land enemies control, up to
+        /// PocketProvinces; a piece no bigger whose other neighbours are held by nobody allied to its holder is a
+        /// pocket (the coast doesn't help: nobody retreats into the sea). Returns each pocket target's piece size.
+        /// Bounded floods from the targets only, so a big enemy country costs PocketProvinces steps per target.
+        /// </summary>
+        Dictionary<ushort, int> EnemyPockets(ushort[] ctrl, HashSet<ushort> enemies, List<ushort> targets)
+        {
+            var result = new Dictionary<ushort, int>();
+            var notPocket = new HashSet<ushort>();
+            var diplomacy = gameState.Diplomacy;
+            var piece = new List<ushort>();
+            var inPiece = new HashSet<ushort>();
+            foreach (ushort t in targets)
+            {
+                if (result.ContainsKey(t) || notPocket.Contains(t)) continue;
+                piece.Clear(); inPiece.Clear();
+                piece.Add(t); inPiece.Add(t);
+                bool open = false;
+                for (int i = 0; i < piece.Count && !open; i++)
+                {
+                    ushort p = piece[i];
+                    ushort holder = ctrl[p];
+                    foreach (ushort n in landNeighbours[p])
+                    {
+                        if (Hoi4Regions.IsImpassable(n) || inPiece.Contains(n)) continue;
+                        ushort c = n < ctrl.Length ? ctrl[n] : (ushort)0;
+                        if (c != 0 && enemies.Contains(c))
+                        {
+                            if (piece.Count >= PocketProvinces) { open = true; break; }
+                            piece.Add(n); inPiece.Add(n);
+                        }
+                        else if (c == 0 || c == holder || diplomacy.AreAllied(holder, c)) { open = true; break; }
+                    }
+                }
+                foreach (ushort p in piece)
+                    if (open) notPocket.Add(p); else result[p] = piece.Count;
+            }
+            return result;
+        }
+
+        /// <summary>
         /// Free (not yet launched) divisions within reach (land hops) of a target, nearest first (hops, then
         /// province id, then division id). The search goes through land no enemy holds (own, allied, neutral
         /// with access is left to the path search), so it gathers the divisions behind our side of the border.
@@ -672,10 +744,36 @@ namespace Hoi4.Units
                     }
                 }
                 next.Sort();
-                foreach (ushort p in next)
-                    if (freeAt.TryGetValue(p, out var ids))
-                        foreach (ushort id in ids)
-                            if (!launched.Contains(id)) result.Add((id, hop));
+                if (hop == 1)
+                {
+                    // Next to the target: one division from each province in turn, the provinces without a river
+                    // to cross first, so a group comes from every side (a wider battle, Hoi4Combat.AttackWidth)
+                    // rather than filling up from the lowest province id
+                    var sides = new List<ushort>(next);
+                    sides.Sort((a, b) =>
+                    {
+                        int ra = Hoi4.Map.Hoi4CombatTerrain.River(gameState, a, target), rb = Hoi4.Map.Hoi4CombatTerrain.River(gameState, b, target);
+                        return ra != rb ? ra.CompareTo(rb) : a.CompareTo(b);
+                    });
+                    var at = new int[sides.Count];
+                    for (bool any = true; any;)
+                    {
+                        any = false;
+                        for (int i = 0; i < sides.Count; i++)
+                        {
+                            if (!freeAt.TryGetValue(sides[i], out var ids)) continue;
+                            while (at[i] < ids.Count && launched.Contains(ids[at[i]])) at[i]++;
+                            if (at[i] >= ids.Count) continue;
+                            result.Add((ids[at[i]++], hop));
+                            any = true;
+                        }
+                    }
+                }
+                else
+                    foreach (ushort p in next)
+                        if (freeAt.TryGetValue(p, out var ids))
+                            foreach (ushort id in ids)
+                                if (!launched.Contains(id)) result.Add((id, hop));
                 ring = next;
             }
             return result;
