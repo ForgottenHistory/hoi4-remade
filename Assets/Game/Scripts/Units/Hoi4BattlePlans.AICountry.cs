@@ -18,8 +18,9 @@ namespace Hoi4.Units
     ///   (0.25 + surrender progress) x 10 / (1 + cost); no route: 0, the theatre only holds). The main effort is
     ///   the best score, kept CommitDays unless another scores ScoreToSwitch times better (it follows its armies).
     /// - Budget: each theatre its need, the spare shared in proportion to the needs; short of divisions, each the
-    ///   same fraction of its need. Capped by supply (SupplyCap: what the theatre's front provinces can feed, as
-    ///   HOI4's AI_FRONT_DIVISIONS_PER_SUPPLY_POINT, at least one per province); what a capped theatre can't take
+    ///   same fraction of its need. Capped by supply (SupplyCap: SupplyOverstack times what the theatre's front
+    ///   provinces can feed, as HOI4's AI_FRONT_DIVISIONS_PER_SUPPLY_POINT, at least one per province and
+    ///   EnemyCountFactor times the enemy facing it); what a capped theatre can't take
     ///   goes to the others on the landmass with room, the rest is reserve.
     /// - Reserve: daily, reserve divisions starving where they stand walk to the nearest of our provinces whose hub
     ///   supply has room for them, off the front (RestReserves).
@@ -90,6 +91,8 @@ namespace Hoi4.Units
         // AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS 1), counting each division's own need
         static FP DivisionsPerSupplyPoint => Hoi4.AI.Hoi4AIDefines.Acting.Country.DivisionsPerSupplyPoint;
         static int MinPerProvinceForSupply => Hoi4.AI.Hoi4AIDefines.Acting.Country.MinPerProvinceForSupply;
+        static FP SupplyOverstack => Hoi4.AI.Hoi4AIDefines.Acting.Country.SupplyOverstack;
+        static FP EnemyCountFactor => Hoi4.AI.Hoi4AIDefines.Acting.Country.EnemyCountFactor;
         static FP RestBelow => Hoi4.AI.Hoi4AIDefines.Acting.Country.RestBelow; // a reserve division getting less than this of its need moves
         static int RestHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.RestHops;                              // ... to a fed province this close (own land)
         static int ShipTries => Hoi4.AI.Hoi4AIDefines.Acting.Country.ShipTries;                              // ShipReserves: divisions with no way to a port before it gives that port up for the day
@@ -840,7 +843,13 @@ namespace Hoi4.Units
                     t.Supply += Hoi4.Supply.Hoi4Supply.HubSupply(p);
                     if (poolStates.Add(Hoi4Regions.State(p))) t.Supply += Hoi4.Supply.Hoi4Supply.StateSupply(gameState, p);
                 }
-                t.SupplyCap = Math.Max(g.Count * MinPerProvinceForSupply, (t.Supply * DivisionsPerSupplyPoint / avgNeed).ToInt());
+                // Overstacked past its supply a front still gains: at half supply each division keeps ~0.88 of its
+                // attack and its organisation (the cap starts below half), so twice the divisions hit ~1.75 times as
+                // hard (SupplyOverstack). And never under EnemyCountFactor times the enemy facing it (HOI4's floor):
+                // capped at what supply fed alone, Germany held Poland's front for months with 80 divisions in reserve
+                t.SupplyCap = Math.Max(g.Count * MinPerProvinceForSupply,
+                              Math.Max((t.Supply * DivisionsPerSupplyPoint * SupplyOverstack / avgNeed).ToInt(),
+                                       FP.Ceiling(FP.FromInt(t.Facing) * EnemyCountFactor).ToInt()));
                 theatres.Add(t);
             }
 

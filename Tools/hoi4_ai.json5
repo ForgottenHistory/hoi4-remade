@@ -32,6 +32,8 @@
     PressureWeight: 1,
     DivisionsPerSupplyPoint: 1,  // HOI4 AI_FRONT_DIVISIONS_PER_SUPPLY_POINT
     MinPerProvinceForSupply: 1,  // HOI4 AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS
+    SupplyOverstack: 2,  // a front takes this many times what its supply feeds (ratio 0.5: where the org cap starts)
+    EnemyCountFactor: 1.2,  // HOI4 AI_FRONT_MAX_UNITS_ENEMY_COUNT_FACTOR: the cap is never under this times the enemy facing
     RestBelow: 0.6,  // a reserve division getting less than this of its need moves ...
     RestHops: 30,  // ... to a fed province this close
     ShipTries: 3,  // divisions with no way to a port before the port is given up for the day

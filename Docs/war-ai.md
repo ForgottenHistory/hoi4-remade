@@ -38,8 +38,12 @@ lists only the player's).
 - **Feedback:** momentum, (`MomentumBase` + offensives reached) / (`MomentumBase` + given up) in the last
   `MomentumDays`, between 1/2 and 2, scales the score (a stalling main effort gives way). Pressure, the front
   provinces lost in the last `PressureDays` that the enemy still holds, as a share of the front, raises the need.
-- **Budget:** needs first, capped by what the front's supply feeds (`DivisionsPerSupplyPoint`); the surplus to the
-  main effort, then the next scores; the rest is reserve. When short, each theatre gets the same share of its need.
+- **Budget:** needs first, capped by supply: `SupplyOverstack` (2) times what the front's supply feeds
+  (`DivisionsPerSupplyPoint`), never under `EnemyCountFactor` (1.2, HOI4's AI_FRONT_MAX_UNITS_ENEMY_COUNT_FACTOR)
+  times the enemy facing it. At half supply a division keeps ~0.88 of its attack and its organisation (the cap
+  starts below half), so twice the divisions hit ~1.75 times as hard; capped at 1x, Germany held Poland's front for
+  months with 70-80 divisions in reserve. The surplus to the main effort, then the next scores; the rest is
+  reserve. When short, each theatre gets the same share of its need.
 - **Armies:** ⌈budget / `ArmySize` (24)⌉ per theatre, each holding a contiguous section of its front. Sections are
   carried to the new front by nearness (`CarryHops`), so army ids hold; a theatre needing fewer armies merges the
   smallest away, needing more splits the longest. Each army keeps one connected stretch. Armies left without a

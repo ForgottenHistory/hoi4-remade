@@ -61,6 +61,8 @@ namespace Hoi4.AI
             public FP PressureWeight = FP.One;
             public FP DivisionsPerSupplyPoint = FP.One;    // HOI4 AI_FRONT_DIVISIONS_PER_SUPPLY_POINT
             public int MinPerProvinceForSupply = 1;        // HOI4 AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS
+            public FP SupplyOverstack = FP.FromInt(2);     // a front takes this many times what its supply feeds (ratio 0.5: where the org cap starts)
+            public FP EnemyCountFactor = FP.FromFraction(6, 5); // HOI4 AI_FRONT_MAX_UNITS_ENEMY_COUNT_FACTOR: the cap is never under this times the enemy facing
             public FP RestBelow = FP.FromFraction(6, 10);  // a reserve division getting less than this of its need moves ...
             public int RestHops = 30;                      // ... to a fed province this close
             public int ShipTries = 3;                      // divisions with no way to a port before the port is given up for the day
