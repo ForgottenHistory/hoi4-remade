@@ -19,6 +19,10 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   and leader traits; technologies aren't checked.
 - **Saves from before 2026-12-05 store session-dependent country ids** (parallel loading, fixed then). An old save
   loaded today may give provinces and units to the wrong countries. Probably simplest to treat them as incompatible.
+- **`savecheck` once found `ModifierSystem` different** (2026-12-06, an observer game run straight from 1936 to
+  21 April 1938, first byte 136280): the game as run against its reload. Every `savecheck` after it (same session,
+  +1, +30, +90 days) was clean. Not reproduced yet: run a long game and `savecheck` before any load, then compare
+  `_savecheck_a` / `_savecheck_b` at that byte.
 
 ## Navy calibration (our readings where the sources are silent)
 

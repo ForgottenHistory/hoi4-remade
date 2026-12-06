@@ -127,7 +127,7 @@ namespace Hoi4.Scripts
         public static void CloneCountry(ushort from, ushort to)
         {
             if (from == to || to == 0) return;
-            if (flags.TryGetValue(from, out var f)) flags[to] = new HashSet<string>(f);
+            if (flags.TryGetValue(from, out var f)) flags[to] = new FlagSet(f);
             if (variables.TryGetValue((1L << 32) | from, out var v)) variables[(1L << 32) | to] = new Dictionary<string, FP>(v);
             foreach (string m in new List<string>(DynamicModifiers(from))) AddDynamicModifier(to, m);
         }

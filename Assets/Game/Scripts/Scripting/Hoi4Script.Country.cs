@@ -119,8 +119,9 @@ namespace Hoi4.Scripts
             t.SetMethod("has_tech", (ref ScriptCall call) => call.Return(HasTech(call.Self<CountryScope>().Id, call.String(1))));
             t.SetMethod("has_flag", (ref ScriptCall call) =>
             {
-                // has_country_flag = name, or { flag = name ... } (the block's day counts are not kept)
-                call.Return(HasFlag(call.Self<CountryScope>().Id, call.String(1) ?? call.Table(1).String("flag")));
+                // has_country_flag = name, or { flag = name, value, days } (Hoi4Script.Flags.cs)
+                flags.TryGetValue(call.Self<CountryScope>().Id, out var set);
+                call.Return(HasFlag(set, ref call, 1));
             });
             t.SetMethod("has_political_power", (ref ScriptCall call) =>
                 call.Return(Compare(ref call, 1, Hoi4PoliticalPower.Of(call.Self<CountryScope>().Id).ToDouble())));
@@ -342,8 +343,7 @@ namespace Hoi4.Scripts
             {
                 if (Silent) return;
                 ushort id = call.Self<CountryScope>().Id;
-                string flag = call.String(1) ?? call.Table(1).String("flag");
-                if (id != 0 && flag != null) Flags(id).Add(flag);
+                if (id != 0) SetFlag(Flags(id), ref call, 1);
             });
             t.SetMethod("clear_flag", (ref ScriptCall call) =>
             {

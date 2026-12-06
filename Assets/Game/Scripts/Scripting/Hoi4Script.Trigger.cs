@@ -513,7 +513,7 @@ namespace Hoi4.Scripts
             switch (t)
             {
                 case "always": leaf = isBool ? new LeafNode(3, (in TriggerContext x, TriggerScope s, TriggerScope p) => YesNo(flag)) : null; break;
-                case "has_global_flag": leaf = text == null ? null : new LeafNode(3, (in TriggerContext x, TriggerScope s, TriggerScope p) => YesNo(globalFlags.Contains(text))); break;
+                case "has_global_flag": leaf = text == null ? null : new LeafNode(3, (in TriggerContext x, TriggerScope s, TriggerScope p) => YesNo(globalFlags.Live(text))); break;
                 case "has_dlc": leaf = text == null ? null : new LeafNode(3, (in TriggerContext x, TriggerScope s, TriggerScope p) => YesNo(Hoi4.Hoi4Dlc.Owned(text))); break;
                 case "country_exists":
                     leaf = r.Valid ? new LeafNode(3, (in TriggerContext x, TriggerScope s, TriggerScope p) =>
@@ -649,7 +649,7 @@ namespace Hoi4.Scripts
             return other != 0 && ruling != null && ruling == Hoi4Politics.Ruling(other);
         }
 
-        static bool HasStateFlag(int state, string flag) => flag != null && stateFlags.TryGetValue(state, out var set) && set.Contains(flag);
+        static bool HasStateFlag(int state, string flag) => flag != null && stateFlags.TryGetValue(state, out var set) && set.Live(flag);
 
         static bool HasTech(ushort country, string name)
         {

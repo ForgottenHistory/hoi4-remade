@@ -19,7 +19,7 @@ namespace Hoi4.Scripts
     /// </summary>
     public static partial class Hoi4Script
     {
-        const int SaveVersion = 1;
+        const int SaveVersion = 2;   // 2: flags keep value, set tick and expiry
 
         // the state controllers of a loaded save, as last seen before it was saved: the next full refresh compares
         // against them and queues on_state_control_changed for the states that changed hands since (null: none)
@@ -42,8 +42,8 @@ namespace Hoi4.Scripts
 
         static void Save(BinaryWriter w)
         {
-            w.WriteSet(globalFlags);
-            WriteNonEmpty(w, flags, set => set.Count, (bw, set) => bw.WriteSet(set));
+            WriteFlags(w, globalFlags);
+            WriteNonEmpty(w, flags, set => set.LiveNames().Count, WriteFlags);
 
             // variables, by scope key then name
             var keys = new List<long>();
@@ -85,7 +85,7 @@ namespace Hoi4.Scripts
                 else w.WriteStr(((CharacterScope)o).Name);
             }
 
-            WriteNonEmpty(w, stateFlags, set => set.Count, (bw, set) => bw.WriteSet(set));
+            WriteNonEmpty(w, stateFlags, set => set.LiveNames().Count, WriteFlags);
             Demilitarized(0);   // the start's zones read first (lazily otherwise)
             var zones = new List<int>(demilitarized);
             zones.Sort();
@@ -122,8 +122,8 @@ namespace Hoi4.Scripts
         {
             var defs = DynamicDefs();
             globalFlags.Clear();
-            r.ReadSet(globalFlags);
-            ReadInto(r, flags, br => { var set = new HashSet<string>(); br.ReadSet(set); return set; });
+            foreach (var kv in ReadFlags(r, version)) globalFlags[kv.Key] = kv.Value;
+            ReadInto(r, flags, br => ReadFlags(br, version));
 
             variables.Clear();
             int n = r.ReadInt32();
@@ -166,7 +166,7 @@ namespace Hoi4.Scripts
                 else ArchonLogger.LogWarning($"Hoi4Script: event target {name} names a scope the game no longer has: dropped", Channel);
             }
 
-            ReadInto(r, stateFlags, br => { var set = new HashSet<string>(); br.ReadSet(set); return set; });
+            ReadInto(r, stateFlags, br => ReadFlags(br, version));
             demilitarized.Clear();
             demilitarizedLoaded = true;
             n = r.ReadInt32();

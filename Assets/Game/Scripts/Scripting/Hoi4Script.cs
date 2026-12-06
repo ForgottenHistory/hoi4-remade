@@ -135,8 +135,8 @@ end
         static readonly Dictionary<ushort, CountryScope> countries = new Dictionary<ushort, CountryScope>();
         static readonly Dictionary<string, CountryScope> countriesByTag = new Dictionary<string, CountryScope>();
         static readonly Dictionary<int, StateScope> states = new Dictionary<int, StateScope>();
-        static readonly Dictionary<ushort, HashSet<string>> flags = new Dictionary<ushort, HashSet<string>>();
-        static readonly HashSet<string> globalFlags = new HashSet<string>();
+        static readonly Dictionary<ushort, FlagSet> flags = new Dictionary<ushort, FlagSet>();
+        static readonly FlagSet globalFlags = new FlagSet();
         const int StartDate = 19360101;
         static CountryScope noCountry;
         static StateScope noState;
@@ -264,14 +264,22 @@ end
                 call.Return(Hoi4.Rules.Hoi4GameRules.Has(call.String(0), call.String(1))));
             Engine.SetFunction("has_global_flag", (ref ScriptCall call) =>
             {
-                string flag = call.String(0) ?? call.Table(0).String("flag");
-                call.Return(flag != null && globalFlags.Contains(flag));
+                call.Return(HasFlag(globalFlags, ref call, 0));
             });
             Engine.SetFunction("set_global_flag", (ref ScriptCall call) =>
             {
+                if (!Silent) SetFlag(globalFlags, ref call, 0);
+            });
+            // modify_global_flag { flag, value }: adds to its value (sets it when it isn't)
+            Engine.SetFunction("modify_global_flag", (ref ScriptCall call) =>
+            {
                 if (Silent) return;
-                string flag = call.String(0) ?? call.Table(0).String("flag");
-                if (flag != null) globalFlags.Add(flag);
+                var t = call.Table(0);
+                string flag = t.String("flag");
+                if (flag == null) return;
+                int add = (int)t.Number("value");
+                if (globalFlags.TryLive(flag, out var f)) { f.Value += add; globalFlags[flag] = f; }
+                else globalFlags[flag] = new Flag { Value = add, Set = gameState.Time.CurrentTick };
             });
             Engine.SetFunction("clear_global_flag", (ref ScriptCall call) => { if (!Silent && call.String(0) != null) globalFlags.Remove(call.String(0)); });
             DescribeBindings();
@@ -320,7 +328,7 @@ end
 
         /// <summary>Whether the country has the flag (has_country_flag), for checks in C# (Hoi4ScriptGate).</summary>
         public static bool HasFlag(ushort country, string flag) =>
-            flag != null && flags.TryGetValue(country, out var set) && set.Contains(flag);
+            flag != null && flags.TryGetValue(country, out var set) && set.Live(flag);
 
         /// <summary>The state's object, null for an id that is no state.</summary>
         public static StateScope State(int id) => states.TryGetValue(id, out var s) ? s : null;
@@ -505,8 +513,7 @@ end
         public static string ScriptStateText(ushort country)
         {
             var sb = new System.Text.StringBuilder();
-            var flags = new List<string>(Flags(country));
-            flags.Sort(System.StringComparer.Ordinal);
+            var flags = Flags(country).LiveNames();
             sb.Append("flags: ").Append(flags.Count == 0 ? "-" : string.Join(", ", flags)).Append('\n');
             var dyn = dynamicModifiers.TryGetValue(country, out var set) ? new List<string>(set) : new List<string>();
             dyn.Sort(System.StringComparer.Ordinal);
@@ -522,9 +529,9 @@ end
             return sb.ToString();
         }
 
-        static HashSet<string> Flags(ushort country)
+        static FlagSet Flags(ushort country)
         {
-            if (!flags.TryGetValue(country, out var set)) flags[country] = set = new HashSet<string>();
+            if (!flags.TryGetValue(country, out var set)) flags[country] = set = new FlagSet();
             return set;
         }
 

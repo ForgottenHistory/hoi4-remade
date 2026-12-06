@@ -21,8 +21,8 @@ namespace Hoi4.Scripts
     /// </summary>
     public static partial class Hoi4Script
     {
-        static readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.HashSet<string>> stateFlags =
-            new System.Collections.Generic.Dictionary<int, System.Collections.Generic.HashSet<string>>();
+        static readonly System.Collections.Generic.Dictionary<int, FlagSet> stateFlags =
+            new System.Collections.Generic.Dictionary<int, FlagSet>();
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStateFlags() => stateFlags.Clear();
@@ -81,7 +81,8 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("has_flag", (ref ScriptCall call) =>
             {
-                call.Return(HasStateFlag(call.Self<StateScope>().Id, call.String(1) ?? call.Table(1).String("flag")));
+                stateFlags.TryGetValue(call.Self<StateScope>().Id, out var set);
+                call.Return(HasFlag(set, ref call, 1));
             });
 
             t.SetMethod("is_owned_and_controlled_by", (ref ScriptCall call) =>
@@ -178,10 +179,8 @@ namespace Hoi4.Scripts
             {
                 if (Silent) return;
                 int id = call.Self<StateScope>().Id;
-                string flag = call.String(1) ?? call.Table(1).String("flag");
-                if (flag == null) return;
-                if (!stateFlags.TryGetValue(id, out var set)) stateFlags[id] = set = new System.Collections.Generic.HashSet<string>();
-                set.Add(flag);
+                if (!stateFlags.TryGetValue(id, out var set)) stateFlags[id] = set = new FlagSet();
+                SetFlag(set, ref call, 1);
             });
             t.SetMethod("clear_flag", (ref ScriptCall call) =>
             {

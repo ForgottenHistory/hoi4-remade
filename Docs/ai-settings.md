@@ -1,6 +1,6 @@
 # AI settings: plan
 
-Status: **steps 1 and 2 done** (2026-12-05). Update the checkboxes and notes as work lands.
+Status: **steps 1 to 3 done** (2026-12-06). Update the checkboxes and notes as work lands.
 
 ## Why
 
@@ -116,6 +116,12 @@ gathers them and builds settings on top.
      first week (0.36 before), as allowed is asked once and constant weights are numbers.
    - Our reading of HOI4 where the files don't say: several plans on at once and their focus offers picked by
      weight; a listed focus that can't start yet is passed over, not waited for.
+   - Found after (2026-12-06): Germany hadn't annexed Austria by November 1939. `has_flag` ignored the block's
+     `days`, so HOI4's weekly AI fallback (`on_weekly_GER`: give up an inner-circle focus whose flag is older than 20
+     days) cancelled `GER_party_chancellor_bormann` three days after each start, 157 times, and the tree never moved
+     on. Flags now keep value, set tick and expiry (`Hoi4Script.Flags.cs`; `set_flag { days }` expires,
+     `modify_global_flag`; script save section version 2). Checked: Germany finishes Bormann on 12 August 1936 and
+     `GER_anschluss` on 12 January 1938, Austria annexed; no country uncompletes a focus in a loop.
 4. [ ] **First knobs.** A skill preset and aggression, each a set of overrides on tier-3 values. Measure each
    against the default in AI-only recordings (`report.py`): fronts, offensives, encirclements, wars' length.
 5. [ ] **Settings screen.** Prototype first (`Tools/prototypes/`, after HOI4's game rules screen), then UI Toolkit.
