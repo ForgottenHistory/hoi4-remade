@@ -93,7 +93,8 @@ namespace Hoi4.Decisions
     ///   weekly per country), or at the start when the country's history activates them (start_mission). While active: cancel_trigger cancels it (cancel_effect); available completes it
     ///   (complete_effect; a selectable_mission waits for the player to take it); at the timeout, timeout_effect.
     /// - Running decisions end early by cancel_trigger, remove_trigger, or cancel_if_not_visible.
-    /// - Script methods: has_decision, has_active_mission, activate_mission, remove_mission,
+    /// - Script methods: has_decision, has_active_mission, activate_mission, activate_decision,
+    ///   activate_targeted_decision, remove_mission,
     ///   add_days_mission_timeout, add_days_remove.
     /// Changes come through TakeDecisionCommand, the daily tick (Hoi4Simulation) and effects.
     /// Saved as the section "decisions": per country the allowed categories and decisions (worked out once), the
@@ -447,8 +448,9 @@ namespace Hoi4.Decisions
 
         // ---- changes -------------------------------------------------------------------------------------
 
-        /// <summary>TakeDecisionCommand: pay, run complete_effect, start its timer.</summary>
-        internal void Take(ushort country, int decision, ushort target)
+        /// <summary>TakeDecisionCommand: pay, run complete_effect, start its timer. Unpaid: activate_decision
+        /// (triggers and cost skipped; a mission starts instead).</summary>
+        internal void Take(ushort country, int decision, ushort target, bool pay = true)
         {
             var d = decisions[decision];
             var s = Of(country);
@@ -458,9 +460,9 @@ namespace Hoi4.Decisions
                 if (r != null) End(country, s, r, "completed", d.Complete);
                 return;
             }
-            double cost = d.CostOf(country);
+            double cost = pay ? d.CostOf(country) : 0;
             if (!d.CustomCostTrigger.IsValid && cost != 0) Hoi4PoliticalPower.Add(country, FP.FromDouble(-cost));
-            Core.Recording.SessionRecorder.Note("decision", "taken", country, 0, 0, target, d.Id);
+            Core.Recording.SessionRecorder.Note("decision", pay ? "taken" : "activated", country, 0, 0, target, d.Id);
             Hoi4Script.RunEffect(d.Complete, country, target, d.Index * 8 + 1);
             int daysRemove = d.DaysRemoveOf(country);
             if (daysRemove > 0)
@@ -589,6 +591,30 @@ namespace Hoi4.Decisions
             {
                 if (Hoi4Script.IsDescribing) return;
                 Activate(call.Self<CountryScope>().Id, Find(call.String(1)));
+            });
+            // activate_decision / activate_targeted_decision: the decision is taken as is, its triggers and cost
+            // skipped (germany.55 makes Bohemia-Moravia a protectorate this way: without it RKH stood alone, outside
+            // the Axis). A mission starts; one already running stays. Silent in tooltips (the content words it).
+            void ActivateDecision(ushort c, int d, ushort target)
+            {
+                if (c == 0 || d < 0) return;
+                if (decisions[d].IsMission) { Activate(c, d, target); return; }
+                if (RunningOf(c, d, target) != null) return;
+                Take(c, d, target, pay: false);
+            }
+            country.SetMethod("activate_decision", (ref ScriptCall call) =>
+            {
+                if (Hoi4Script.IsDescribing) return;
+                ActivateDecision(call.Self<CountryScope>().Id, Find(call.String(1)), 0);
+            });
+            country.SetMethod("activate_targeted_decision", (ref ScriptCall call) =>
+            {
+                if (Hoi4Script.IsDescribing) return;
+                var t = call.Table(1);
+                var v = t["target"];
+                ushort target = v.Kind == ScriptValueKind.Object ? v.Object<CountryScope>()?.Id ?? 0
+                    : Hoi4Script.Country(v.String).Id;
+                ActivateDecision(call.Self<CountryScope>().Id, Find(t.String("decision")), target);
             });
             country.SetMethod("remove_mission", (ref ScriptCall call) =>
             {
