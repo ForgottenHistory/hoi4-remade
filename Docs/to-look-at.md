@@ -88,11 +88,10 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 - **Germany at war with Italy by mid-1940** in the same run (`wars @GER`: `[GER SLO vs ITA]`): find out who
   declared and why.
 
-- **Events that happen on their own aren't modelled** (`Hoi4Events`: "Not modelled yet"): 411 converted events
-  have a trigger and aren't `triggered_only` (375 with `mean_time_to_happen`, 36 without, fired when their trigger
-  holds at HOI4's check every EVENT_PROCESS_OFFSET days). Aussa is never annexed because of this
-  (`BBA_italo_ethiopian_war_events.400`). Needs cheap triggers (gates or trees, as decisions have) to check
-  them all.
+- **Events that happen on their own cost ~0.9 ms a day** (`Hoi4Events.SimulateDay`, 2026-12-06). The costliest
+  trees loop over every country (`lar_spain.77`, `wtt_infiltration.1` / `.20`, `ww_BEL_event_war.5`); a trigger
+  that doesn't refer to ROOT could be answered once a check for all countries. Their mean_time_to_happen chance
+  (1 - e^(-20 / days) a check) is our reading.
 
 ## Province graph
 
@@ -110,8 +109,8 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   country 0 / state -1.
 - Variables (`check_variable`, `has_variable`), `army_manpower_in_state`, `is_on_continent`, `has_equipment`,
   `has_opinion` are the triggers `triggers` reports leaving most answers open.
-- Focus (`available`, `bypass`, `allow_branch`) and event (`trigger`) still run their functions only; the converter
-  can write their trees the same way.
+- Focus (`available`, `bypass`, `allow_branch`) and fired events' `trigger` still run their functions only; the
+  converter can write their trees the same way (events that happen on their own have `trigger_tree`).
 - `Hoi4ScriptGate` (the `_gate` fields) is now mostly covered by the trees; it could go.
 
 ## Tools

@@ -17,6 +17,8 @@ function(c, from), and HOI4's FROM is `from`.
       mean_time_to_happen = function(c, from) return days end,   -- with its trigger
       fire_only_once = true, hidden = true, major = true,         -- hidden: no window; major: news for everyone
       trigger = function(c, from) ... end,
+      trigger_tree = { "all", ... },    -- an event that may happen on its own: its trigger as data too, which C#
+                                        -- answers first (Hoi4Trigger) when it checks every country for it
       immediate = function(c, from) ... end,   -- effects when it happens, before any choice
       options = {
         { name = "germany.60.a", trigger = function(c, from) ... end, ai = function(c, from) return weight end,
@@ -96,6 +98,8 @@ def event_lines(kind, block, stats, keys, ind="  "):
             continue
         if k == "trigger" and v:
             out += hf.trigger_field("trigger", v, stats, ind, SENDER)
+            if get(block, "is_triggered_only") != "yes":
+                out += hf.data_tree_field("trigger", v, stats, ind, SENDER)
         elif k == "mean_time_to_happen":
             out += mtth_field(v, stats, ind)
         elif k == "immediate" and v:

@@ -63,9 +63,9 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("is_fully_controlled_by", (ref ScriptCall call) =>
             {
-                ushort who = CountryArg(ref call, 1).Id;
-                int id = call.Self<StateScope>().Id;
-                call.Return(who != 0 && StateOwner(id) == who && StateController(id) == who);
+                // every province controlled by it, whoever owns the state (it was owned and controlled: occupied land
+                // never counted, and Italy's call to Aussa, BBA_italo_ethiopian_war_events.400, never came)
+                call.Return(FullyControls(CountryArg(ref call, 1).Id, call.Self<StateScope>().Id));
             });
             t.SetMethod("is_core_of", (ref ScriptCall call) =>
             {

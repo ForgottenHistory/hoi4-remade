@@ -121,6 +121,8 @@ namespace Hoi4.Scripts
         internal abstract class TriggerNode
         {
             internal abstract int Eval(in TriggerContext x, TriggerScope self, TriggerScope prev);
+            /// <summary>How costly it is to answer: 0 plain checks, 1 a scripted trigger, 2 an iterator (or holding one).</summary>
+            internal virtual int Weight => 0;
         }
 
         /// <summary>While set, what left answers open, by name (a trigger, an iterator, a scope...): what to answer in
@@ -157,7 +159,19 @@ namespace Hoi4.Scripts
         {
             internal readonly char Kind;     // 'a'll, 'o'r (any), 'n'one
             internal readonly TriggerNode[] Children;
-            internal GroupNode(char kind, TriggerNode[] children) { Kind = kind; Children = children; }
+            readonly int weight;
+            internal GroupNode(char kind, TriggerNode[] children)
+            {
+                // cheap children first: a group's answer doesn't depend on their order (a no, or a yes, decides either
+                // way; open otherwise), and a cheap one often decides before an iterator over every country runs
+                // (events that happen on their own are checked for every country: MTG_naval_treaty.10's any_country)
+                Kind = kind;
+                Children = (TriggerNode[])children.Clone();
+                var keys = new int[Children.Length];
+                for (int i = 0; i < keys.Length; i++) { keys[i] = Children[i].Weight * 4096 + i; weight = System.Math.Max(weight, Children[i].Weight); }
+                System.Array.Sort(keys, Children);
+            }
+            internal override int Weight => weight;
 
             internal override int Eval(in TriggerContext x, TriggerScope self, TriggerScope prev)
             {
@@ -181,6 +195,7 @@ namespace Hoi4.Scripts
             readonly int need;
             internal readonly TriggerNode[] Children;
             internal CountNode(int need, TriggerNode[] children) { this.need = need; Children = children; }
+            internal override int Weight { get { int w = 0; foreach (var c in Children) w = System.Math.Max(w, c.Weight); return w; } }
 
             internal override int Eval(in TriggerContext x, TriggerScope self, TriggerScope prev)
             {
@@ -201,6 +216,7 @@ namespace Hoi4.Scripts
             readonly TriggerRef target;
             internal readonly GroupNode Body;
             internal ScopeNode(TriggerRef target, TriggerNode[] children) { this.target = target; Body = new GroupNode('a', children); }
+            internal override int Weight => Body.Weight;
 
             internal override int Eval(in TriggerContext x, TriggerScope self, TriggerScope prev)
             {
@@ -390,6 +406,7 @@ namespace Hoi4.Scripts
             readonly GlobalItems global;                                      // or every country or state
             internal readonly GroupNode Body;
             readonly bool canDecide;   // the body can give the answer that decides (any: a yes; all: a no)
+            internal override int Weight => 2;
             internal IterNode(bool all, System.Func<ushort, System.Collections.IList> ofCountry, GlobalItems global, TriggerNode[] children)
             {
                 this.all = all; this.ofCountry = ofCountry; this.global = global; Body = new GroupNode('a', children);
@@ -442,6 +459,7 @@ namespace Hoi4.Scripts
             readonly ScriptedTrigger trigger;
             readonly bool negate;
             internal ScriptedNode(ScriptedTrigger trigger, bool negate) { this.trigger = trigger; this.negate = negate; }
+            internal override int Weight => 1;
 
             internal override int Eval(in TriggerContext x, TriggerScope self, TriggerScope prev)
             {
@@ -525,6 +543,13 @@ namespace Hoi4.Scripts
                 // has_flag of the scope: a country's or a state's flags, by the scope's kind (the method is the scope's)
                 case "has_country_flag":
                 case "has_state_flag":
+                    if (text == null && v.Kind == ScriptValueKind.Table && v.Table.String("flag") is string flagName)
+                    {
+                        // { flag, days, value }: not set is a no; set, the function compares days and value
+                        leaf = new LeafNode(2, (in TriggerContext x, TriggerScope s, TriggerScope p) =>
+                            (s.IsState ? HasStateFlag(s.Id, flagName) : HasFlag((ushort)s.Id, flagName)) ? Open : No);
+                        break;
+                    }
                     leaf = text == null ? null : new LeafNode(2, (in TriggerContext x, TriggerScope s, TriggerScope p) =>
                         YesNo(s.IsState ? HasStateFlag(s.Id, text) : HasFlag((ushort)s.Id, text)));
                     break;
@@ -569,7 +594,7 @@ namespace Hoi4.Scripts
                 // a state's
                 case "is_owned_by": leaf = OnState((st, c) => StateOwner(st) == c); break;
                 case "is_controlled_by": leaf = OnState((st, c) => StateController(st) == c); break;
-                case "is_fully_controlled_by":
+                case "is_fully_controlled_by": leaf = OnState((st, c) => FullyControls(c, st)); break;
                 case "is_owned_and_controlled_by": leaf = OnState((st, c) => StateOwner(st) == c && StateController(st) == c); break;
                 case "is_core_of": leaf = OnState(IsCoreOf); break;
                 case "state": leaf = isNumber ? new LeafNode(1, (in TriggerContext x, TriggerScope s, TriggerScope p) => YesNo(s.Id == (int)number)) : null; break;

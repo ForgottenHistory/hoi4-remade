@@ -37,7 +37,11 @@ namespace Hoi4.Events
         public string Kind;                    // country, news, state, unit_leader, operative_leader
         public EventChoice[] Titles, Descs, Pictures;
         public bool TriggeredOnly, FireOnlyOnce, Hidden, Major;
-        public ScriptFunctionRef Trigger, Immediate, MeanTime;
+        public Hoi4Trigger Trigger;            // with its tree for an event that may happen on its own
+        public ScriptFunctionRef Immediate, MeanTime;
+        public double MeanTimeDays;            // mean_time_to_happen as a number (0: none, or MeanTime's function)
+        public string ForTag;                  // its trigger requires this tag (or original tag, ForOriginal) at the top
+        public bool ForOriginal;
         public EventOption[] Options = System.Array.Empty<EventOption>();
     }
 
@@ -64,8 +68,8 @@ namespace Hoi4.Events
     ///   offered is over after immediate.
     /// - The player's answer comes as ChooseEventOptionCommand. Unanswered after EVENT_TIMEOUT_DEFAULT (13) days,
     ///   the first option offered is taken.
-    /// - Not modelled yet: events that happen on their own (mean_time_to_happen, checked every
-    ///   EVENT_PROCESS_OFFSET days), on_actions, major news shown to every country, state / unit leader /
+    /// - Happening on their own: SimulateDay checks each country every EVENT_PROCESS_OFFSET days.
+    /// - Not modelled yet: on_actions, major news shown to every country, state / unit leader /
     ///   operative events (their scope is a state or a leader: they never fire), event targets.
     /// - The player is the local player (single player): an event for another country is the AI's.
     /// - Saved as the section "events": the queue, the player's open events, the fire_only_once events that happened
@@ -95,6 +99,9 @@ namespace Hoi4.Events
         readonly List<Pending> queue = new List<Pending>();          // by (Due, Id)
         readonly List<OpenEvent> open = new List<OpenEvent>();       // the player's, oldest first
         readonly HashSet<int> firedOnce = new HashSet<int>();        // fire_only_once events that happened
+        readonly List<int> selfFiring = new List<int>();             // events that may happen on their own, by index
+        Dictionary<string, List<int>> selfByTag;                     // those whose trigger names a tag, by it
+        List<int> selfAnyTag;                                        // the rest: checked for every country
         readonly HashSet<string> unknown = new HashSet<string>();
         long nextId = 1;
 
@@ -200,8 +207,23 @@ namespace Hoi4.Events
                 Pictures = Choices(t, "picture", "pictures", "picture"),
                 TriggeredOnly = t.Bool("triggered_only"), FireOnlyOnce = t.Bool("fire_only_once"),
                 Hidden = t.Bool("hidden"), Major = t.Bool("major"),
-                Trigger = t.Function("trigger"), Immediate = t.Function("immediate"), MeanTime = t.Function("mean_time_to_happen"),
+                Trigger = Hoi4Trigger.Read(t, "trigger"), Immediate = t.Function("immediate"), MeanTime = t.Function("mean_time_to_happen"),
+                MeanTimeDays = t.Number("mean_time_to_happen"),
             };
+            // happens on its own: a country event with a trigger, not only fired (HOI4 checks those)
+            if (!e.TriggeredOnly && e.Trigger.IsValid && e.Kind == "country")
+            {
+                selfFiring.Add(e.Index);
+                var tree = t.Table("trigger_tree");   // { "all", node, ... }: a top-level tag decides who is checked
+                if (tree.IsValid)
+                    for (int k = 2; k <= tree.Length && e.ForTag == null; k++)
+                    {
+                        var node = tree[k].Table;
+                        if (!node.IsValid) continue;
+                        string what = node.String("t"), tag = node.String("v");
+                        if (tag != null && (what == "tag" || what == "original_tag")) { e.ForTag = tag; e.ForOriginal = what == "original_tag"; }
+                    }
+            }
             var options = t.Table("options");
             if (options.IsValid && options.Length > 0)
             {
@@ -304,6 +326,71 @@ namespace Hoi4.Events
         }
 
         // ---- the simulation ------------------------------------------------------------------------------
+
+        const int ProcessOffsetDays = 20;   // NDefines.NGame.EVENT_PROCESS_OFFSET: how often a country checks them
+
+        /// <summary>
+        /// Events that happen on their own (not triggered_only, with a trigger: 411 of HOI4's), checked for each
+        /// country every EVENT_PROCESS_OFFSET days, the countries spread over the days. Whose trigger holds (the
+        /// tree in C# first, Lua only when it leaves the answer open) happens: at once without
+        /// mean_time_to_happen, else with the chance 1 - e^(-offset / mean days) a check (our reading: an
+        /// exponential wait with that mean). Queued for the next hour, where Happen checks the trigger again. A
+    /// trigger that names a tag at its top (257 of them) is checked only for that country (cost: ~2.5 ms a day
+    /// checking every event for every country).
+        /// Aussa was never annexed without this (BBA_italo_ethiopian_war_events.400).
+        /// </summary>
+        public void SimulateDay(int day)
+        {
+            if (!IsReady || selfFiring.Count == 0) return;
+            if (!Hoi4.Events.Hoi4OnActions.Startup()) return; // after the history's effects
+            if (selfByTag == null)
+            {
+                selfByTag = new Dictionary<string, List<int>>();
+                selfAnyTag = new List<int>();
+                foreach (int i in selfFiring)
+                {
+                    string tag = events[i].ForTag;
+                    if (tag == null) { selfAnyTag.Add(i); continue; }
+                    if (!selfByTag.TryGetValue(tag, out var l)) selfByTag[tag] = l = new List<int>();
+                    l.Add(i);
+                }
+            }
+            var candidates = new List<int>();
+            foreach (ushort c in Hoi4Script.ExistingCountries())
+            {
+                if ((day + c) % ProcessOffsetDays != 0) continue;
+                // only the events it can get: those naming no tag, its tag's and its original tag's, in index order
+                candidates.Clear();
+                candidates.AddRange(selfAnyTag);
+                string own = Hoi4Script.Country(c).Tag, original = Hoi4Script.Country(Hoi4.Diplomacy.Hoi4CivilWars.OriginalOf(c)).Tag;
+                if (own != null && selfByTag.TryGetValue(own, out var mine)) candidates.AddRange(mine);
+                if (original != null && original != own && selfByTag.TryGetValue(original, out var orig))
+                    foreach (int i in orig) if (events[i].ForOriginal) candidates.Add(i);
+                candidates.Sort();
+                foreach (int i in candidates)
+                {
+                    var e = events[i];
+                    if (e.FireOnlyOnce && firedOnce.Contains(i)) continue;
+                    if (Queued(i, c)) continue;
+                    if (!Hoi4Script.Test(e.Trigger, c, 0)) continue;
+                    double mean = e.MeanTime.IsValid ? Hoi4Script.Number(e.MeanTime, c) : e.MeanTimeDays;
+                    if (mean > 0)
+                    {
+                        double chance = 1 - System.Math.Exp(-ProcessOffsetDays / mean);
+                        uint seed = (uint)(day * 7919 + c * 104729 + i * 31 + 17);
+                        if (Hoi4Script.Random(seed, 1_000_000) >= (int)(chance * 1_000_000)) continue;
+                    }
+                    Fire(e.Id, c, 0, default);
+                }
+            }
+        }
+
+        bool Queued(int index, ushort country)
+        {
+            foreach (var p in queue) if (p.Event == index && p.Country == country) return true;
+            foreach (var o in open) if (o.Event == index && o.Country == country) return true;
+            return false;
+        }
 
         /// <summary>The hour's due events happen; the player's unanswered events time out.</summary>
         public void SimulateHour()

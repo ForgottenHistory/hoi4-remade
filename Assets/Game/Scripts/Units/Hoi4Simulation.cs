@@ -255,6 +255,7 @@ namespace Hoi4.Units
                 case 18: Measure(15, () => Hoi4.Deployment.Hoi4DeploymentAI.SimulateDay(day)); break; // training orders, each country weekly
                 case 21: Measure(24, () => Hoi4.Focus.Hoi4FocusAI.SimulateDay(day)); break; // national focus picks, each country weekly
                 case 20: Measure(32, () => Hoi4.Navy.Hoi4NavalAI.SimulateDay(day, PlayerCountry)); break; // task forces regrouped, fleets and missions, each country weekly
+                case 22: Measure(25, () => Hoi4.Events.Hoi4Events.Instance?.SimulateDay(day)); break; // events that happen on their own, each country every 20 days
             }
         }
 
