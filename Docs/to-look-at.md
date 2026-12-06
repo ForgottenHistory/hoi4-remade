@@ -21,8 +21,8 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   loaded today may give provinces and units to the wrong countries. Probably simplest to treat them as incompatible.
 - **`savecheck` once found `ModifierSystem` different** (2026-12-06, an observer game run straight from 1936 to
   21 April 1938, first byte 136280): the game as run against its reload. Every `savecheck` after it (same session,
-  +1, +30, +90 days) was clean. Not reproduced yet: run a long game and `savecheck` before any load, then compare
-  `_savecheck_a` / `_savecheck_b` at that byte.
+  +1, +30, +90 days) was clean. Seen again the same day in a fresh observer game at 3 October 1936 (first byte
+  93736), so it is not rare: compare `_savecheck_a` / `_savecheck_b` at that byte.
 
 ## Navy calibration (our readings where the sources are silent)
 
@@ -87,6 +87,12 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   war 12 weeks against 15. If the organisation cap starts to cost battles, try 1.5.
 - **Germany at war with Italy by mid-1940** in the same run (`wars @GER`: `[GER SLO vs ITA]`): find out who
   declared and why.
+
+- **Events that happen on their own aren't modelled** (`Hoi4Events`: "Not modelled yet"): 411 converted events
+  have a trigger and aren't `triggered_only` (375 with `mean_time_to_happen`, 36 without, fired when their trigger
+  holds at HOI4's check every EVENT_PROCESS_OFFSET days). Aussa is never annexed because of this
+  (`BBA_italo_ethiopian_war_events.400`). Needs cheap triggers (gates or trees, as decisions have) to check
+  them all.
 
 ## Province graph
 

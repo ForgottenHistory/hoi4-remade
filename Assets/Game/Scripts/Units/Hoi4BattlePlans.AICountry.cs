@@ -466,6 +466,9 @@ namespace Hoi4.Units
         /// fighting, walk to the nearest of our provinces (by land hops through our own land, within RestHops) that
         /// isn't on the front and whose hub supply has room for one more: hub supply minus the need of our divisions
         /// there or marching there. At most RestPerDay orders a day. Deterministic: units and rings in id order.
+        /// One with no such province, on a landmass other than the capital's that holds more divisions than its
+        /// theatres need, sails home (ShipHome): Italy's surplus starved in East Africa for a year, fighting
+        /// nobody, as no province there fed it (overstacked on the fronts instead, it sank to no organisation).
         /// </summary>
         void RestReserves(ushort country)
         {
@@ -503,6 +506,7 @@ namespace Hoi4.Units
             }
             int orders = 0;
             var moved = new List<string>();
+            var stranded = new List<ushort>();
             foreach (ushort u in hungry)
             {
                 if (orders >= RestPerDay) break;
@@ -525,7 +529,8 @@ namespace Hoi4.Units
                     }
                     ring = next;
                 }
-                if (dest == 0 || !OrderMove(u, unit, dest, log: false)) continue;
+                if (dest == 0) { stranded.Add(u); continue; }
+                if (!OrderMove(u, unit, dest, log: false)) continue;
                 load[start] = (load.TryGetValue(start, out FP ls) ? ls : FP.Zero) - need;
                 load[dest] = (load.TryGetValue(dest, out FP ld) ? ld : FP.Zero) + need;
                 orders++;
@@ -534,6 +539,66 @@ namespace Hoi4.Units
             if (moved.Count > 0)
                 Core.Recording.SessionRecorder.Note("ai_country", "rest", country, 0, 0, 0,
                     $"{moved.Count} reserve divisions short of supply to fed provinces: {string.Join(", ", moved)}");
+            if (stranded.Count > 0) ShipHome(country, stranded, RestPerDay - orders);
+        }
+
+        /// <summary>
+        /// Starving reserve divisions with nowhere fed to go (RestReserves) sail to the capital's landmass, to its
+        /// port nearest the capital, while their landmass holds more divisions than its theatres need (so
+        /// ShipReserves doesn't send them back). At most `left` orders.
+        /// </summary>
+        void ShipHome(ushort country, List<ushort> stranded, int left)
+        {
+            if (left <= 0 || !Hoi4.Supply.Hoi4Ports.Available) return;
+            var units = gameState.Units;
+            var queue = units.MovementQueue;
+            int[] labels = Landmasses(country);
+            int Label(ushort p) => p < labels.Length ? labels[p] : -1;
+            ushort capital = Hoi4.Map.Hoi4Capitals.Of(Tag(country));
+            int home = Label(capital);
+            if (home < 0) return;
+            movementRules ??= new Hoi4MovementRules(gameState);
+            ushort port = 0;
+            long bestKm = long.MaxValue;
+            foreach (ushort p in Hoi4.Supply.Hoi4Ports.Ports) // sorted
+            {
+                if (Label(p) != home || !movementRules.CanUsePort(country, p)) continue;
+                long km = Hoi4Movement.TryDistanceKm(p, capital, out FP d) ? d.RawValue : long.MaxValue - 1;
+                if (km < bestKm) { bestKm = km; port = p; }
+            }
+            if (port == 0) return;
+            var have = new Dictionary<int, int>();
+            foreach (ushort u in units.GetCountryUnits(country))
+            {
+                if (!units.HasUnit(u)) continue;
+                int l = Label(queue.IsUnitMoving(u) ? HeadingTo(u) : units.GetUnit(u).provinceID);
+                if (l >= 0) have[l] = (have.TryGetValue(l, out int n) ? n : 0) + 1;
+            }
+            var need = new Dictionary<int, int>();
+            if (aiStates.TryGetValue(country, out var st) && st.Theatres != null)
+                foreach (var th in st.Theatres)
+                {
+                    if (th.Order == null || th.Order.Count == 0) continue;
+                    int l = Label(th.Order[0]);
+                    if (l >= 0) need[l] = (need.TryGetValue(l, out int n) ? n : 0) + th.Need;
+                }
+            var sent = new List<ushort>();
+            int failed = 0;
+            foreach (ushort u in stranded)
+            {
+                if (sent.Count >= left || failed >= ShipTries) break;
+                var unit = units.GetUnit(u);
+                int l = Label(unit.provinceID);
+                if (l < 0 || l == home) continue;
+                if ((have.TryGetValue(l, out int h) ? h : 0) <= (need.TryGetValue(l, out int m) ? m : 0)) continue;
+                if (!OrderMove(u, unit, port, log: false)) { failed++; continue; }
+                have[l] = h - 1;
+                shipping.Add(u);
+                sent.Add(u);
+            }
+            if (sent.Count > 0)
+                Core.Recording.SessionRecorder.Note("ai_country", "ship_home", country, 0, port, 0,
+                    $"{sent.Count} starving reserve divisions with nowhere fed to go sail home to the port in {port}: {string.Join(" ", sent)}");
         }
 
         /// <summary>Each province within reach land hops of the last sections -> the army of the nearest

@@ -67,7 +67,8 @@ walk to (an ally's colonies across the sea) stays the ally's. The player's lines
   ones (`FastKmh` and up: motorised, mechanised, armour). Pockets (a theatre off the capital's landmass) keep the
   divisions already inside; nobody is sent in.
 - **Reserves:** starving reserve divisions walk to fed provinces (`RestReserves`, below `RestBelow` of their
-  need). A landmass short of divisions gets idle reserves from landmasses with more by naval transfer
+  need). With none in reach, on a landmass other than the capital's that holds more than its theatres need, they
+  sail home (`ShipHome`; Italy's surplus starved a year in East Africa fighting nobody). A landmass short of divisions gets idle reserves from landmasses with more by naval transfer
   (`ShipReserves`); divisions being shipped are out of the armies' reach until they land. Marches of 8 provinces or
   more go by rail (`Hoi4Redeployment`, HOI4's FRONT_MIN_PATH_TO_REDEPLOY), never with a sea leg.
 - **Notes:** `ai_country` (`theatres`, `main_effort`, `armies`, `transfer`, `reserve`, `ship`).

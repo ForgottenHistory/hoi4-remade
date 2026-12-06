@@ -265,15 +265,21 @@ namespace Hoi4.Events
                 Core.Recording.SessionRecorder.Note("history", "start_effects", 0, 0, 0, 0, $"{startEffectsRun - from} countries' history effects run");
         }
 
-        public static void SimulateDay(int day)
+        /// <summary>
+        /// The game's start: the history's effects, then on_startup, once (false until they can run). Called by
+        /// whatever reads what they set before the day's hooks: the focus AI picked at 21:00 on the first day,
+        /// before they ran at its end, so Italy's Ethiopian war logistics was bypassed as if there were no war
+        /// (second_italo_ethiopian_war_flag is a history effect's) and its ports in East Africa were never built.
+        /// </summary>
+        public static bool Startup()
         {
             if (hooks == null) Load();
-            if (hooks == null) return;
+            if (hooks == null) return false;
             // the hooks fire events and call decisions' and focuses' methods: they wait (a day or two at the start)
             // until those have loaded, or on_startup's events and the history's effects are lost
             if (Loading(Hoi4Events.Instance?.IsReady) || Loading(Hoi4.Decisions.Hoi4Decisions.Instance?.IsReady)
                 || Loading(Hoi4.Focus.Hoi4Focus.Instance?.IsReady))
-                return;
+                return false;
             if (!startupDone)
             {
                 startupDone = true;
@@ -281,6 +287,12 @@ namespace Hoi4.Events
                 Fire("on_startup", 0);
             }
             else if (startEffects.Count > startEffectsRun) RunStartEffects();
+            return true;
+        }
+
+        public static void SimulateDay(int day)
+        {
+            if (!Startup()) return;
             var time = Engine.ArchonEngine.Instance.GameState.Time.GetCurrentGameTime();
             foreach (ushort c in Hoi4Script.ExistingCountries())
             {

@@ -27,6 +27,7 @@ namespace Hoi4.Focus
         {
             var focus = Hoi4Focus.Instance;
             if (focus == null || !focus.IsReady) return;
+            if (!Hoi4.Events.Hoi4OnActions.Startup()) return; // the history's effects first: bypasses and triggers read them
             var gameState = Engine.ArchonEngine.Instance.GameState;
             var player = StarterKit.Initializer.Instance?.PlayerState;
             ushort human = player != null && player.HasPlayerCountry ? player.PlayerCountryId : (ushort)0;
