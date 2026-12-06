@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Hoi4.SaveLoad;
 using Core.Data;
 using Hoi4.Map;
 using FP = Core.Data.FixedPoint64;
@@ -667,8 +668,9 @@ namespace Hoi4.Navy
         {
             w.Write(nextBattle);
             w.Write(battles.Count);
-            foreach (var b in battles.Values)
+            foreach (var kvb in battles.InKeyOrder())
             {
+                var b = kvb.Value;
                 w.Write(b.Id); w.Write(b.Province); w.Write(b.StartTick); w.Write(b.Hours);
                 for (int side = 0; side < 2; side++)
                 {
@@ -690,7 +692,7 @@ namespace Hoi4.Navy
                 }
             }
             w.Write(immuneUntil.Count);
-            foreach (var kv in immuneUntil) { w.Write(kv.Key); w.Write(kv.Value); }
+            foreach (var kv in immuneUntil.InKeyOrder()) { w.Write(kv.Key); w.Write(kv.Value); }
         }
 
         void LoadBattles(BinaryReader r)

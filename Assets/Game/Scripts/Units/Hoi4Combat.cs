@@ -321,7 +321,7 @@ namespace Hoi4.Units
 
             // Attackers: every moving division whose next province holds an enemy (the attack starts with the move, and the gate holds it at the border if the march ends first), grouped by the province they attack
             foreach (var l in attackersOf.Values) l.Clear();
-            foreach (ushort id in new List<ushort>(units.MovementQueue.GetMovingUnits()))
+            foreach (ushort id in units.MovementQueue.GetMovingUnits()) // a copy, in id order
             {
                 if (divisions.Get(id) == null || retreating.Contains(id)) continue;
                 if (!units.MovementQueue.TryGetMovementState(id, out var st) || !EnemyHolds(id, st.destinationProvinceID)) continue;

@@ -140,7 +140,7 @@ namespace Hoi4.Navy
             Units = gs.CreateUnitLayer(Layer, 4000);
             SetUpSea(gs);
             SetUpConvoys(gs);
-            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 6, Save, Load);
+            Hoi4.SaveLoad.Hoi4Saves.Register("navy", 7, Save, Load);
             if (Units.GetUnitCount() == 0) Spawn1936(gs);
             IsLoaded = true;
         }
@@ -352,6 +352,7 @@ namespace Hoi4.Navy
             SaveDominance(w);
             SaveInvasions(w);
             Hoi4ShipDesigns.Save(w);
+            SaveRoutes(w);
         }
 
         void Load(BinaryReader r, int version)
@@ -401,6 +402,7 @@ namespace Hoi4.Navy
             else { ClearDominance(); ClearInvasions(); }
             if (version >= 6) Hoi4ShipDesigns.Load(r);
             else Hoi4ShipDesigns.ClearMadeInPlay();
+            if (version >= 7) LoadRoutes(r); // else none until the day's convoy step builds them
             Hoi4ShipDesigns.RebuildRoles(gameState);
         }
     }

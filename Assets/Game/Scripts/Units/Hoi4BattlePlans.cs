@@ -279,10 +279,15 @@ namespace Hoi4.Units
             var engine = Engine.ArchonEngine.Instance;
             gameState = engine.GameState;
             BuildLandGraph();
-            subscriptions = new[]
+            // synchronous: in order with the hour (the queued events come after however many hours a frame ran, so
+            // which hour refreshed the plans depended on the frames)
+            var provinces = gameState.Provinces;
+            System.Action<ushort, ushort, ushort> changed = (p, a, b) => MarkBorder(a, b);
+            provinces.ControllerChanged += changed;
+            provinces.OwnerChanged += changed;
+            subscriptions = new IDisposable[]
             {
-                gameState.EventBus.Subscribe<ProvinceControllerChangedEvent>(e => MarkBorder(e.OldController, e.NewController)),
-                gameState.EventBus.Subscribe<ProvinceOwnershipChangedEvent>(e => MarkBorder(e.OldOwner, e.NewOwner)),
+                new Hoi4Unhook(() => { provinces.ControllerChanged -= changed; provinces.OwnerChanged -= changed; }),
             };
             ClearRefreshCaches(); // a new game state: its versions start over
             borderDirty = true; // first hour: the AI draws its lines for the wars already going
@@ -830,13 +835,11 @@ namespace Hoi4.Units
         /// follow border changes from that hour (several provinces often flip at once), divisions that died
         /// or left the army drop off, new army divisions join, and idle divisions return to their spots.
         /// </summary>
-        public void SimulateHour()
+        /// <summary>The hour's caches start over (their memory is kept: a province-sized label array per country, an
+        /// enemy-land set per country and the land lists were allocated anew every hour, most of the plans' 16 MB of
+        /// garbage a game day in a world war).</summary>
+        void ClearHourCaches()
         {
-            if (!simReady) return;
-            PruneArmyless();
-            // The hour's caches start over, but their memory is kept: a province-sized label array per country, an
-            // enemy-land set per country and the land lists were allocated anew every hour (most of the plans'
-            // 16 MB of garbage a game day in a world war)
             foreach (var set in enemyLand.Values) { set.Clear(); spareSets.Push(set); }
             enemyLand.Clear();
             foreach (var list in landByController.Values) list.Clear();
@@ -846,6 +849,19 @@ namespace Hoi4.Units
             pieceReach.Clear();
             hourOwner = hourCtrl = null;
             arcPairs = null;
+        }
+
+        /// <summary>The hour is over (Hoi4Simulation, after every hourly system): its caches go. Battles run before
+        /// the plans' own hour and may move a front, so without this they read the last hour's caches, while a game
+        /// loaded between the hours starts with none: the two placed divisions differently. Saves fall between
+        /// hours, so a running game now holds what a loaded one does.</summary>
+        public void EndHour() => ClearHourCaches();
+
+        public void SimulateHour()
+        {
+            if (!simReady) return;
+            PruneArmyless();
+            ClearHourCaches(); // already empty after EndHour, unless something ran before the first hour
             ReportCost();
             bool refreshed = borderDirty;
             long mem = System.GC.GetTotalMemory(false);

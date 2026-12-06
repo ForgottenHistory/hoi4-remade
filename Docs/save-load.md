@@ -42,12 +42,24 @@ The clock is held (`TimeManager.AddHold`, `Hoi4Simulation.Loading`) until the co
 decisions writes the start's variables, missions and effects, so time started early (a key, the bridge) used to
 apply them on a later day, and a save made before then lacked them.
 
-**State (2026-12-06):** 62 sections. `savecheck` is clean. In peace, 30 days played on and the same 30 days after a
-load are byte for byte the same. In war they are not, and the difference is the war AI's: it walks hash sets and
-dictionaries (a plan's `Section`, `Units`, `Slot`...) in their own iteration order, which in a running game follows the
-history of removals and reused slots, while a loaded game's collections hold the same contents in another order.
-Sorting the save doesn't help (the running game still walks its own order); every walk whose order decides something
-has to be in a canonical order. That is the determinism item in Docs/to-look-at.md, and the last step here.
+**State (2026-12-06):** 63 sections. `savecheck` is clean. A war (GER on POL) played 45 days straight through and
+the same war loaded at day 5 and played the other 40 are byte for byte the same, and so are the windows a day after
+loads at days 3 to 18. What it took, beyond the sections:
+
+- **Walks in a canonical order.** A HashSet's or Dictionary's order follows its history of removals (freed slots
+  are reused), so a running game and the same game loaded hold equal contents in different orders. The engine's
+  lists from hash maps now come sorted: enemies, wars, allies, guarantees, opinion lists, a country's provinces,
+  units in a province or of a country, moving units, and the hour's arrivals (which decide who enters a province
+  first). Game walks sort what they read (the battle plans' slot and reach sets are written and walked in key order).
+- **Caches end where a save can fall.** Saves fall between hours, so caches built during an hour are cleared at the
+  hour's end (`Hoi4BattlePlans.EndHour`) or keyed by the tick (naval control), and a game loaded there holds what
+  the running game holds. A cache kept longer is either rebuilt the same from saved state or saved itself: the day's
+  encirclement reach (worked out on a country's first ask of the day, from that hour's control) and the day's sea
+  supply routes and shares (built daily from yesterday's draws) are saved.
+- **Synchronous hooks, not queued events.** EventBus events reach their handlers once a frame, a varying number of
+  hours later, so simulation follows `ProvinceSystem.OwnerChanged` / `ControllerChanged` and `UnitSystem.Destroyed`
+  / `OwnerChanged` (war score points, the battle plans' borders, armies dropping divisions, lakes following
+  control) and keeps the events for views.
 
 ## Progress
 
@@ -79,7 +91,7 @@ has to be in a canonical order. That is the determinism item in Docs/to-look-at.
 - [x] Equipment: stockpile version mixes (S)
 - [x] Armies and army groups, promotions (M)
 - [x] Battle plans and offensives; their AI states (L)
-- [ ] A loaded war plays out as the running one: the war AI's walks over hash collections in a canonical order (see State above)
+- [x] A loaded war plays out as the running one: walks in a canonical order, hour caches, saved day caches, synchronous hooks (see State above)
 - [x] Diplomacy: wars, factions, subjects, pacts, war goals, opinion, requests, rules; civil wars; diplomacy AI (L)
 - [x] War: war score points, war starts, pending conferences; world tension; claims; state cores, resources, victory
       points; moved capitals (M)

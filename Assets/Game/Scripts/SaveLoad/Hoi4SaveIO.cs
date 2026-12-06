@@ -95,6 +95,15 @@ namespace Hoi4.SaveLoad
             }
         }
 
+        /// <summary>A dictionary's entries in key order, for a writer that writes them its own way.</summary>
+        public static List<KeyValuePair<TKey, TValue>> InKeyOrder<TKey, TValue>(this IDictionary<TKey, TValue> map)
+        {
+            var list = new List<KeyValuePair<TKey, TValue>>(map);
+            var order = typeof(TKey) == typeof(string) ? (IComparer<TKey>)(object)StringComparer.Ordinal : Comparer<TKey>.Default;
+            list.Sort((a, b) => order.Compare(a.Key, b.Key));
+            return list;
+        }
+
         // Common key and value writers, for WriteMap / ReadMap.
         public static readonly Action<BinaryWriter, ushort> U16 = (w, v) => w.Write(v);
         public static readonly Func<BinaryReader, ushort> ReadU16 = r => r.ReadUInt16();

@@ -90,10 +90,10 @@ namespace Hoi4.War
                 if (info == null) continue;
                 foreach (var kv in info.VictoryPoints) victoryPoints[(ushort)kv.Key] = kv.Value;
             }
-            subscriptions = new[]
-            {
-                gameState.EventBus.Subscribe<ProvinceControllerChangedEvent>(e => OnControllerChanged(e.ProvinceId, e.OldController, e.NewController)),
-            };
+            // synchronous: in order with the hour (the queued event comes after however many hours a frame ran)
+            var provinces = gameState.Provinces;
+            provinces.ControllerChanged += OnControllerChanged;
+            subscriptions = new IDisposable[] { new Hoi4Unhook(() => provinces.ControllerChanged -= OnControllerChanged) };
             Hoi4.SaveLoad.Hoi4Saves.Register("war", 1, Save, Load, Missing);
             Hoi4.SaveLoad.Hoi4Saves.Loaded += AfterLoad;
         }

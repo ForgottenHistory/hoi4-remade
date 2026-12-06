@@ -10,24 +10,13 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   It isn't frame chunking (it shows inside the first chunk of both runs) and it isn't manpower (both runs reinforce
   the same men to the man). So it's equipment-driven strength: `Hoi4Divisions.FullStrength` = max strength x
   min(equipment, manpower level). `Hoi4Equipment`'s delivery is sorted, so look upstream (production output,
-  stockpile) or at whatever else touches `Have`. Found 2026-12-05 (Docs/navy.md, phase 5).
-- **The war AI's decisions follow hash collections' iteration order** (found by the save tests, 2026-12-06): a
-  plan's `Section`, `Units`, `Slot` and the like are walked in their own order, which in a running game depends on
-  the history of removals (a freed slot is reused by the next insert) and in a loaded game is the saved order. So a
-  loaded war plays out differently from the running one (Docs/save-load.md, State). Walks whose order decides
-  something need a canonical order (sorted, or a list beside the set). Probably the same cause as the strength
-  difference above.
+  stockpile) or at whatever else touches `Have`. Found 2026-12-05 (Docs/navy.md, phase 5). The save tests of
+  2026-12-06 put the engine's hash-map lists (units, moving units, arrivals, enemies) in id order, which may have been
+  the cause: run the two-runs test again before digging.
 - **Modifier sources keyed by data index** (save tests, 2026-12-06): the engine's ModifierSystem saves technology
   (tech index), idea and decision sources by their index in the data. A converter run that reorders the data
   between a save and its load attaches them to the wrong source. `Hoi4Modifiers`' after-load check repairs ideas
   and leader traits; technologies aren't checked.
-- **`Hoi4BattlePlans` iterates `HashSet<Hoi4BattlePlan>`** (`dirtyPlans`, `pendingMarch`, `touched`). The order follows
-  object identity hashes, which can change between sessions; if the order decides which plan acts first, the
-  results can too. A candidate for the item above, not confirmed.
-- **`Hoi4Armies` drops divisions on the queued `UnitDestroyedEvent` / `UnitOwnerChangedEvent`.** These are delivered
-  once per frame, so for some hours an army can still list a gone division. Harmless if every reader checks
-  `HasUnit`; otherwise move it to a synchronous hook as was done for arrivals (engine
-  Log/2026/12/05/2-determinism-tick-order-and-load-order.md).
 - **Saves from before 2026-12-05 store session-dependent country ids** (parallel loading, fixed then). An old save
   loaded today may give provinces and units to the wrong countries. Probably simplest to treat them as incompatible.
 

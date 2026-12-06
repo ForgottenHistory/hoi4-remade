@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Hoi4.SaveLoad;
 using Core.Data;
 using Core.Systems;
 using Hoi4.Map;
@@ -325,8 +326,9 @@ namespace Hoi4.Navy
         {
             w.Write(nextInvasion);
             w.Write(invasions.Count);
-            foreach (var inv in invasions.Values)
+            foreach (var kvi in invasions.InKeyOrder())
             {
+                var inv = kvi.Value;
                 w.Write(inv.Id); w.Write(inv.Country); w.Write(inv.Port); w.Write(inv.Target); w.Write(inv.Landing);
                 WriteFP(w, inv.Prepared); w.Write(inv.Launched); w.Write(inv.LaunchedAt); w.Write(inv.Landed); w.Write(inv.Returned);
                 w.Write(inv.Divisions.Count);

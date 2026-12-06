@@ -17,10 +17,9 @@ namespace Hoi4.Units
     /// route costs and offensive entry costs it keeps for a plan's lifetime, the divisions it is shipping.
     /// Not saved: presentation (traced arcs, chains, labels, arrows' paths, the tools), the hour's caches and the
     /// refresh caches (rebuilt on use), diagnostics.
-    /// Keyed collections are written in their own iteration order, not sorted: the AI and the line spreading
-    /// iterate some of them (a plan's slots are marched in their order, an army's section makes its plans in
-    /// its order), so a loaded game keeps the order the running one had. A fresh dictionary iterates in
-    /// insertion order, so saving again right after a load writes the same bytes (savecheck).
+    /// Keyed collections are written in key order, so the same state writes the same bytes. A loaded game's sets
+    /// and dictionaries therefore iterate in key order, while a running game's follow their insert and remove
+    /// history: every walk whose order decides something must use a canonical order itself (Docs/save-load.md).
     /// </summary>
     public sealed partial class Hoi4BattlePlans
     {
@@ -55,8 +54,10 @@ namespace Hoi4.Units
         static void WriteU16Set(BinaryWriter w, ICollection<ushort> set)
         {
             if (set == null) { w.Write(-1); return; }
-            w.Write(set.Count);
-            foreach (ushort v in set) w.Write(v);
+            var sorted = new List<ushort>(set);
+            sorted.Sort();
+            w.Write(sorted.Count);
+            foreach (ushort v in sorted) w.Write(v);
         }
 
         static HashSet<ushort> ReadU16Set(BinaryReader r, HashSet<ushort> into = null)
@@ -70,8 +71,10 @@ namespace Hoi4.Units
 
         static void WriteIntSet(BinaryWriter w, ICollection<int> set)
         {
-            w.Write(set.Count);
-            foreach (int v in set) w.Write(v);
+            var sorted = new List<int>(set);
+            sorted.Sort();
+            w.Write(sorted.Count);
+            foreach (int v in sorted) w.Write(v);
         }
 
         static void ReadIntSet(BinaryReader r, ICollection<int> into)
@@ -83,8 +86,10 @@ namespace Hoi4.Units
         static void WriteDict<TK, TV>(BinaryWriter w, Dictionary<TK, TV> d, Action<BinaryWriter, TK> key, Action<BinaryWriter, TV> value)
         {
             if (d == null) { w.Write(-1); return; }
-            w.Write(d.Count);
-            foreach (var kv in d) { key(w, kv.Key); value(w, kv.Value); }
+            var keys = new List<TK>(d.Keys);
+            keys.Sort();
+            w.Write(keys.Count);
+            foreach (var k in keys) { key(w, k); value(w, d[k]); }
         }
 
         /// <summary>What WriteDict wrote: into the given dictionary (cleared), or a new one; null for a null one.</summary>
@@ -147,8 +152,10 @@ namespace Hoi4.Units
                 WriteU16Set(w, p.Outside);
                 WriteDict(w, p.Want, WU16, WI32);
                 WriteDict(w, (Dictionary<ushort, ushort>)p.Slot, WU16, WU16);
-                w.Write(p.Reach.Count);
-                foreach (var kv in p.Reach) { w.Write(kv.Key.Item1); w.Write(kv.Key.Item2); w.Write(kv.Value); }
+                var reach = new List<(ushort, int)>(p.Reach.Keys);
+                reach.Sort();
+                w.Write(reach.Count);
+                foreach (var k in reach) { w.Write(k.Item1); w.Write(k.Item2); w.Write(p.Reach[k]); }
             }
 
             WriteDict(w, manualOrders, WU16, WI32);
@@ -229,7 +236,9 @@ namespace Hoi4.Units
             var lines = new List<DefenceLine>();
             var lineIndex = new Dictionary<DefenceLine, int>();
             void Collect(DefenceLine l) { if (l != null && !lineIndex.ContainsKey(l)) { lineIndex[l] = lines.Count; lines.Add(l); } }
-            foreach (var kv in st.Defence) Collect(kv.Value);
+            var defenceKeys = new List<int>(st.Defence.Keys);
+            defenceKeys.Sort();
+            foreach (int k in defenceKeys) Collect(st.Defence[k]);
             if (st.Theatres != null) foreach (var t in st.Theatres) Collect(t.Defence);
             w.Write(lines.Count);
             foreach (var l in lines) WriteDefenceLine(w, l);
@@ -283,7 +292,7 @@ namespace Hoi4.Units
             WriteDict(w, st.OffArmies, WI32, WBool);
             WriteIntSet(w, st.Defending);
             w.Write(st.Defence.Count);
-            foreach (var kv in st.Defence) { w.Write(kv.Key); w.Write(lineIndex[kv.Value]); }
+            foreach (int k in defenceKeys) { w.Write(k); w.Write(lineIndex[st.Defence[k]]); }
         }
 
         static void WriteDefenceLine(BinaryWriter w, DefenceLine l)
@@ -610,15 +619,7 @@ namespace Hoi4.Units
             shownAreaStamp = -1;
             areaStamp++;
 
-            foreach (var set in enemyLand.Values) { set.Clear(); spareSets.Push(set); }
-            enemyLand.Clear();
-            foreach (var list in landByController.Values) list.Clear();
-            landByControllerBuilt = false;
-            walkLabels.Clear();
-            landmasses.Clear();
-            pieceReach.Clear();
-            hourOwner = hourCtrl = null;
-            arcPairs = null;
+            ClearHourCaches();
             ctrl = null;
             ClearRefreshCaches();
             EndFrontsMemo();

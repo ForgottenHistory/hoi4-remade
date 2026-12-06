@@ -149,9 +149,15 @@ namespace Hoi4.Units
 
             movementQueue = gameState.Units.MovementQueue;
             movementQueue.Arrived += Arrived;
-            subscriptions = new[]
+            // lakes follow their shores at once (simulation: synchronous, in order with the hour); the colours on the
+            // queued events (presentation)
+            var provinces = gameState.Provinces;
+            System.Action<ushort, ushort, ushort> lakes = (p, a, b) => FollowLakes(p);
+            provinces.ControllerChanged += lakes;
+            subscriptions = new IDisposable[]
             {
-                gameState.EventBus.Subscribe<ProvinceControllerChangedEvent>(e => { Write(e.ProvinceId); dirty = true; FollowLakes(e.ProvinceId); }),
+                new Hoi4Unhook(() => provinces.ControllerChanged -= lakes),
+                gameState.EventBus.Subscribe<ProvinceControllerChangedEvent>(e => { Write(e.ProvinceId); dirty = true; }),
                 gameState.EventBus.Subscribe<ProvinceOwnershipChangedEvent>(e => { Write(e.ProvinceId); dirty = true; }),
             };
         }

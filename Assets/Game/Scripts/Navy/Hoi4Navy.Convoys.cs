@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Hoi4.SaveLoad;
 using Core.Data;
 using Hoi4.Map;
 using Hoi4.Supply;
@@ -627,22 +628,23 @@ namespace Hoi4.Navy
         void SaveConvoys(BinaryWriter w)
         {
             w.Write(convoyPool.Count);
-            foreach (var kv in convoyPool) { w.Write(kv.Key); w.Write(kv.Value); }
+            foreach (var kv in convoyPool.InKeyOrder()) { w.Write(kv.Key); w.Write(kv.Value); }
             w.Write(convoyEff.Count);
-            foreach (var kv in convoyEff) { w.Write(kv.Key); WriteFP(w, kv.Value); }
+            foreach (var kv in convoyEff.InKeyOrder()) { w.Write(kv.Key); WriteFP(w, kv.Value); }
             w.Write(convoyLoss.Count);
-            foreach (var kv in convoyLoss) { w.Write(kv.Key); w.Write(kv.Value); }
+            foreach (var kv in convoyLoss.InKeyOrder()) { w.Write(kv.Key); w.Write(kv.Value); }
             w.Write(convoysSunk.Count);
-            foreach (var kv in convoysSunk) { w.Write(kv.Key); w.Write(kv.Value); }
+            foreach (var kv in convoysSunk.InKeyOrder()) { w.Write(kv.Key); w.Write(kv.Value); }
             w.Write(transfers.Count);
-            foreach (var kv in transfers) { w.Write(kv.Key); w.Write(kv.Value.Country); w.Write(kv.Value.Convoys); }
+            foreach (var kv in transfers.InKeyOrder()) { w.Write(kv.Key); w.Write(kv.Value.Country); w.Write(kv.Value.Convoys); }
             w.Write(raidCooldown.Count);
-            foreach (var kv in raidCooldown) { w.Write(kv.Key); w.Write(kv.Value); }
+            foreach (var kv in raidCooldown.InKeyOrder()) { w.Write(kv.Key); w.Write(kv.Value); }
             w.Write(pendingEscorts.Count);
             foreach (var (b, u, h) in pendingEscorts) { w.Write(b); w.Write(u); w.Write(h); }
             w.Write(convoyGroups.Count);
-            foreach (var g in convoyGroups.Values)
+            foreach (var kvg in convoyGroups.InKeyOrder())
             {
+                var g = kvg.Value;
                 w.Write(g.Unit); w.Write(g.Country); w.Write(g.Division); w.Write(g.Caught);
                 var ships = taskForces.TryGetValue(g.Unit, out var tf) ? tf.Ships : new List<Hoi4Ship>();
                 w.Write(ships.Count);
@@ -652,6 +654,40 @@ namespace Hoi4.Navy
                     WriteFP(w, s.Strength); WriteFP(w, s.MaxStrength); WriteFP(w, s.Organisation); WriteFP(w, s.MaxOrganisation);
                 }
             }
+        }
+
+        /// <summary>Today's sea supply routes and the share of supply each port gets: built once a day from
+        /// yesterday's draws (BuildRoutes, AssignConvoys), so a load keeps them rather than waiting for the next day
+        /// (the naval AI's raid and escort scores read them; supply reads the shares).</summary>
+        void SaveRoutes(BinaryWriter w)
+        {
+            w.Write(routes.Count);
+            foreach (var rt in routes)
+            {
+                w.Write(rt.Country); w.Write(rt.From); w.Write(rt.To);
+                w.Write(rt.Regions.Length);
+                foreach (int region in rt.Regions) w.Write(region);
+                w.Write(rt.Hours); WriteFP(w, rt.Drawn); w.Write(rt.Need); w.Write(rt.Assigned); w.Write(rt.Blocked);
+            }
+            w.Write(supplyShare.Count);
+            foreach (var kv in supplyShare.InKeyOrder()) { w.Write(kv.Key); WriteFP(w, kv.Value); }
+        }
+
+        void LoadRoutes(BinaryReader r)
+        {
+            routes.Clear();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                var rt = new ConvoyRoute { Country = r.ReadUInt16(), From = r.ReadUInt16(), To = r.ReadUInt16() };
+                rt.Regions = new int[r.ReadInt32()];
+                for (int k = 0; k < rt.Regions.Length; k++) rt.Regions[k] = r.ReadInt32();
+                rt.Hours = r.ReadInt32(); rt.Drawn = ReadFP(r); rt.Need = r.ReadInt32(); rt.Assigned = r.ReadInt32(); rt.Blocked = r.ReadInt32();
+                routes.Add(rt);
+            }
+            supplyShare.Clear();
+            n = r.ReadInt32();
+            for (int i = 0; i < n; i++) supplyShare[r.ReadUInt16()] = ReadFP(r);
         }
 
         void LoadConvoys(BinaryReader r)

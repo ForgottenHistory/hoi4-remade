@@ -281,9 +281,19 @@ namespace Hoi4.Units
                 yield return null;
             Hoi4.SaveLoad.Hoi4Saves.Register("armies", 1, Save, Load, missing: () => { Clear(); Version++; });
             Hoi4.SaveLoad.Hoi4Saves.Loaded += OnLoaded;
-            destroyedSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitDestroyedEvent>(e => { if (e.Layer == 0) Remove(e.UnitID); });
-            // a division given to another country (a civil war) leaves its army, as if gone
-            ownerSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitOwnerChangedEvent>(e => { if (e.Layer == 0) Remove(e.UnitID); });
+            // A division gone, or given to another country (a civil war), leaves its army: noted at once, applied at
+            // the end of the hour (and before a save). Not on the queued events, which came after however many hours
+            // a frame ran; not at once, as code walking an army's divisions may disband one.
+            var gs = Engine.ArchonEngine.Instance.GameState;
+            var units = gs.Units;
+            var time = gs.Time;
+            System.Action<ushort, ushort, ushort> gone = (u, a, b) => leaving.Add(u);
+            System.Action<ulong> flush = _ => FlushLeaving();
+            units.Destroyed += gone;
+            units.OwnerChanged += gone;
+            time.AfterHour += flush;
+            destroyedSub = new Hoi4Unhook(() => { units.Destroyed -= gone; units.OwnerChanged -= gone; });
+            ownerSub = new Hoi4Unhook(() => time.AfterHour -= flush);
         }
 
         void OnDestroy()
@@ -374,6 +384,15 @@ namespace Hoi4.Units
             Notify(army);
         }
 
+        readonly List<ushort> leaving = new List<ushort>(); // divisions gone this hour, in the order they went
+
+        void FlushLeaving()
+        {
+            if (leaving.Count == 0) return;
+            foreach (ushort u in leaving) Remove(u);
+            leaving.Clear();
+        }
+
         void Remove(ushort unitId)
         {
             if (!armyOf.TryGetValue(unitId, out var army)) return;
@@ -418,6 +437,7 @@ namespace Hoi4.Units
         /// armies in order); the promotions (when each general became a field marshal).</summary>
         void Save(System.IO.BinaryWriter w)
         {
+            FlushLeaving(); // what this hour's gone divisions leave (a running game applies it at the hour's end)
             w.Write(nextId); w.Write(nextGroupId);
             w.Write(armies.Count);
             foreach (var a in armies)

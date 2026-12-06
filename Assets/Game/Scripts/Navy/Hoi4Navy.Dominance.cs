@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Hoi4.SaveLoad;
 using Core.Data;
 using Hoi4.Map;
 using Hoi4.Supply;
@@ -57,6 +58,7 @@ namespace Hoi4.Navy
         readonly Dictionary<int, List<(ushort country, FP value)>> byRegion = new Dictionary<int, List<(ushort, FP)>>();
         // (region << 16 | country) -> 1 controls, -1 an enemy controls, 0 neither: today's answers
         readonly Dictionary<long, sbyte> controlCache = new Dictionary<long, sbyte>();
+        ulong controlCacheTick = ulong.MaxValue;
         readonly Dictionary<string, FP> designDominance = new Dictionary<string, FP>();
         Dictionary<int, List<ushort>> coastPorts; // region -> ports opening on it
 
@@ -117,6 +119,10 @@ namespace Hoi4.Navy
         {
             if (country == 0 || region <= 0 || !byRegion.TryGetValue(region, out var list) || list.Count == 0) return 0;
             long key = DomKey(region, country);
+            // The cache lasts an hour: it reads wars and allies, which change during a day, and a game loaded
+            // between hours starts without it, so a running game must not keep one from earlier hours either.
+            ulong tick = gameState?.Time != null ? gameState.Time.CurrentTick : 0;
+            if (tick != controlCacheTick) { controlCache.Clear(); controlCacheTick = tick; }
             if (controlCache.TryGetValue(key, out sbyte c)) return c;
             var diplomacy = gameState?.Diplomacy;
             FP ours = FP.Zero, theirs = FP.Zero;
@@ -294,7 +300,7 @@ namespace Hoi4.Navy
         void SaveDominance(BinaryWriter w)
         {
             w.Write(dominance.Count);
-            foreach (var kv in dominance) { w.Write(kv.Key); WriteFP(w, kv.Value.Current); WriteFP(w, kv.Value.Target); }
+            foreach (var kv in dominance.InKeyOrder()) { w.Write(kv.Key); WriteFP(w, kv.Value.Current); WriteFP(w, kv.Value.Target); }
         }
 
         void LoadDominance(BinaryReader r)

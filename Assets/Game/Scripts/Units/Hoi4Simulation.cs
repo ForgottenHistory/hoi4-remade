@@ -229,6 +229,7 @@ namespace Hoi4.Units
                 ulong t = Engine.ArchonEngine.Instance.GameState.Time.CurrentTick;
                 Hoi4.Politics.Hoi4PoliticsAI.SimulateHour((int)(t / 24), (int)(t % 24), PlayerCountry);
             });
+            Hoi4BattlePlans.Instance?.EndHour(); // the hour's caches go: the next hour starts as a loaded game would
             Measure(3, () => Hoi4Recorder.Instance?.AfterHour()); // reads only, after everything this hour did
         }
 
