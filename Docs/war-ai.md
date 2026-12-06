@@ -44,6 +44,12 @@ lists only the player's).
   carried to the new front by nearness (`CarryHops`), so army ids hold; a theatre needing fewer armies merges the
   smallest away, needing more splits the longest. Each army keeps one connected stretch. Armies left without a
   theatre go to a pool, and a theatre short of armies takes the nearest pooled one within `TransferKm`.
+- **Enemy pockets:** each enemy pocket province with defenders (`Hoi4EnemyAI.FindEnemyPockets`, the tactical
+  layer's definition) needs `AttackRatio` x their worth, shared over our section provinces next to it; a province
+  weighs 1 plus its shares (`PocketWants`). Armies' budgets split by weighted section size (weekly), and their AI
+  lines place divisions by the weights (`Hoi4BattlePlan.Want`, refreshed daily; note `ai_country` / `pocket`).
+  With an even spread 17 German divisions faced 23 Polish ones in Warsaw while 80 sat in reserve; with the
+  weights Poland fell on 13 December 1939 (war from 1 September) instead of June 1940.
 - **Membership:** a division keeps its army while there's room. A theatre over budget releases (furthest first);
   an army more than a quarter (at least 2) over its share hands divisions to one of the same theatre as far under.
   Armies fill from reserve within `MaxTransferHops`. The main effort's armies take reserves first, and the fast

@@ -685,16 +685,23 @@ namespace Hoi4.Units
         /// pocket (the coast doesn't help: nobody retreats into the sea). Returns each pocket target's piece size.
         /// Bounded floods from the targets only, so a big enemy country costs PocketProvinces steps per target.
         /// </summary>
-        Dictionary<ushort, int> EnemyPockets(ushort[] ctrl, HashSet<ushort> enemies, List<ushort> targets)
+        Dictionary<ushort, int> EnemyPockets(ushort[] ctrl, HashSet<ushort> enemies, List<ushort> targets) =>
+            FindEnemyPockets(targets, p => landNeighbours.TryGetValue(p, out var ns) ? ns : System.Array.Empty<ushort>(),
+                             ctrl, enemies, gameState.Diplomacy, PocketProvinces);
+
+        /// <summary>EnemyPockets for any caller (the war AI's country layer staffs the rings around them): from each
+        /// start province, the connected land enemies control up to maxProvinces; a piece no bigger whose other
+        /// neighbours are held by nobody allied to its holder is a pocket. Returns each pocket province's piece size.</summary>
+        public static Dictionary<ushort, int> FindEnemyPockets(IEnumerable<ushort> starts, System.Func<ushort, ushort[]> neighbours,
+            ushort[] ctrl, HashSet<ushort> enemies, Core.Diplomacy.DiplomacySystem diplomacy, int maxProvinces)
         {
             var result = new Dictionary<ushort, int>();
             var notPocket = new HashSet<ushort>();
-            var diplomacy = gameState.Diplomacy;
             var piece = new List<ushort>();
             var inPiece = new HashSet<ushort>();
-            foreach (ushort t in targets)
+            foreach (ushort t in starts)
             {
-                if (result.ContainsKey(t) || notPocket.Contains(t)) continue;
+                if (t >= ctrl.Length || !enemies.Contains(ctrl[t]) || result.ContainsKey(t) || notPocket.Contains(t)) continue;
                 piece.Clear(); inPiece.Clear();
                 piece.Add(t); inPiece.Add(t);
                 bool open = false;
@@ -702,13 +709,13 @@ namespace Hoi4.Units
                 {
                     ushort p = piece[i];
                     ushort holder = ctrl[p];
-                    foreach (ushort n in landNeighbours[p])
+                    foreach (ushort n in neighbours(p))
                     {
                         if (Hoi4Regions.IsImpassable(n) || inPiece.Contains(n)) continue;
                         ushort c = n < ctrl.Length ? ctrl[n] : (ushort)0;
                         if (c != 0 && enemies.Contains(c))
                         {
-                            if (piece.Count >= PocketProvinces) { open = true; break; }
+                            if (piece.Count >= maxProvinces) { open = true; break; }
                             piece.Add(n); inPiece.Add(n);
                         }
                         else if (c == 0 || c == holder || diplomacy.AreAllied(holder, c)) { open = true; break; }

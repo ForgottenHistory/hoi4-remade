@@ -600,6 +600,7 @@ namespace Hoi4.Units
             var own = gameState.Units.GetCountryUnits(country);
             own.Sort();
             if (!same) using (Cost(ArmyLinesMarker, "ai_army_lines")) UpdateArmyLines(country, st.Theatres);
+            ApplyPocketWants(country, PocketWants(country, section.Keys)); // daily: the pockets' defenders come and go
             using (Cost(MembershipMarker, "ai_membership")) UpdateMembership(country, st, st.Theatres, own, labels);
             UpdatePosture(st, st.Theatres);
         }
@@ -1077,6 +1078,12 @@ namespace Hoi4.Units
             }
 
             // --- Budgets per army (by section size, largest remainder), sections, anchors, main armies ---
+            // A section's size counts each province by its pocket weight (PocketWants): the army ringing an enemy
+            // pocket gets the divisions to attack it, not a share by length
+            var sectionProvinces = new List<ushort>();
+            foreach (var t in theatres) foreach (var kv in t.ArmyOf) sectionProvinces.Add(kv.Key);
+            var pocketWant = PocketWants(country, sectionProvinces);
+            int Weight(ushort p) => pocketWant.TryGetValue(p, out int w) ? w : 1;
             st.Budget.Clear();
             st.Anchor.Clear();
             st.Section = new Dictionary<ushort, int>();
@@ -1087,15 +1094,23 @@ namespace Hoi4.Units
                 var t = theatres[ti];
                 if (t.Armies.Count == 0) continue;
                 var size = new Dictionary<int, int>();
-                foreach (var kv in t.ArmyOf) { size[kv.Value] = size.TryGetValue(kv.Value, out int n) ? n + 1 : 1; st.Section[kv.Key] = kv.Value; }
+                long weightSum = 0;
+                foreach (var kv in t.ArmyOf)
+                {
+                    int w = Weight(kv.Key);
+                    size[kv.Value] = (size.TryGetValue(kv.Value, out int n) ? n : 0) + w;
+                    weightSum += w;
+                    st.Section[kv.Key] = kv.Value;
+                }
+                weightSum = Math.Max(1, weightSum);
                 int given = 0;
                 var rem = new List<(long r, int a)>();
                 foreach (int a in t.Armies)
                 {
                     long share = (long)t.Budget * size[a];
-                    st.Budget[a] = (int)(share / t.Provinces.Count);
+                    st.Budget[a] = (int)(share / weightSum);
                     given += st.Budget[a];
-                    rem.Add((share % t.Provinces.Count, a));
+                    rem.Add((share % weightSum, a));
                 }
                 rem.Sort((x, y) => x.r != y.r ? y.r.CompareTo(x.r) : x.a.CompareTo(y.a));
                 for (int k = 0; k < t.Budget - given && k < rem.Count; k++) st.Budget[rem[k].a]++;
@@ -1109,6 +1124,7 @@ namespace Hoi4.Units
             }
 
             using (Cost(ArmyLinesMarker, "ai_army_lines")) UpdateArmyLines(country, theatres);
+            ApplyPocketWants(country, pocketWant);
             using (Cost(MembershipMarker, "ai_membership")) UpdateMembership(country, st, theatres, own, labels);
 
             UpdatePosture(st, theatres);
@@ -1357,6 +1373,81 @@ namespace Hoi4.Units
                 }
                 if (IsDrawn(plan)) { TraceLine(plan); simMeshDirty = true; }
                 dirtyPlans.Add(plan);
+            }
+        }
+
+        /// <summary>
+        /// Enemy pockets (Hoi4EnemyAI.FindEnemyPockets): enemy divisions ringed with nowhere to retreat, destroyed when
+        /// they break. Each pocket province with defenders needs AttackRatio times their worth (Power against our
+        /// average, like FacingDivisions), shared over our section provinces next to it: a province's weight is 1
+        /// plus its shares. Only ring provinces are returned (the rest weigh 1). The armies' budgets (PlanCountry)
+        /// and their lines' slots (ApplyPocketWants) follow the weights, so divisions gather where a pocket can be
+        /// taken: with an even spread 17 German divisions faced 23 Polish ones in Warsaw while 80 stood in reserve.
+        /// </summary>
+        Dictionary<ushort, int> PocketWants(ushort country, IEnumerable<ushort> sections)
+        {
+            var result = new Dictionary<ushort, int>();
+            var enemies = new HashSet<ushort>(gameState.Diplomacy.GetEnemies(country));
+            if (enemies.Count == 0) return result;
+            var mine = new HashSet<ushort>(sections);
+            var starts = new SortedSet<ushort>();
+            foreach (ushort p in mine)
+                foreach (ushort n in Neighbours(p))
+                    if (n < hourCtrl.Length && enemies.Contains(hourCtrl[n]) && !Hoi4Regions.IsImpassable(n)) starts.Add(n);
+            if (starts.Count == 0) return result;
+            var pockets = Hoi4EnemyAI.FindEnemyPockets(starts, Neighbours, hourCtrl, enemies, gameState.Diplomacy,
+                                                       Hoi4.AI.Hoi4AIDefines.Acting.Tactical.PocketProvinces);
+            if (pockets.Count == 0) return result;
+            FP ours = AveragePower(country);
+            var divs = Hoi4Divisions.Instance;
+            var ring = new List<ushort>();
+            foreach (ushort q in starts)
+            {
+                if (!pockets.ContainsKey(q)) continue;
+                FP power = FP.Zero;
+                int count = 0;
+                foreach (ushort u in gameState.Units.GetUnitsInProvince(q))
+                {
+                    if (!enemies.Contains(gameState.Units.GetUnit(u).countryID)) continue;
+                    count++;
+                    var d = divs?.Get(u);
+                    if (d != null) power += Power(d);
+                }
+                if (count == 0) continue;
+                FP worth = ours > FP.Zero ? power / ours : FP.FromInt(count);
+                int need = FP.Ceiling(worth * AttackRatio).ToInt();
+                ring.Clear();
+                foreach (ushort n in Neighbours(q)) if (mine.Contains(n)) ring.Add(n);
+                if (ring.Count == 0 || need <= 0) continue;
+                int each = (need + ring.Count - 1) / ring.Count;
+                foreach (ushort p in ring) result[p] = (result.TryGetValue(p, out int w) ? w : 1) + each;
+            }
+            return result;
+        }
+
+        /// <summary>The country's AI attack lines take their slots by the pocket weights (Hoi4BattlePlan.Want; null:
+        /// evenly); a line whose weights changed is spread again.</summary>
+        void ApplyPocketWants(ushort country, Dictionary<ushort, int> pocketWant)
+        {
+            foreach (var plan in plans)
+            {
+                if (!plan.IsAI || plan.Owner != country || plan.IsFallback || plan.Fronts == null) continue;
+                Dictionary<ushort, int> want = null;
+                foreach (var f in plan.Fronts)
+                    foreach (ushort p in f)
+                        if (pocketWant.TryGetValue(p, out int w) && w > 1)
+                        {
+                            want ??= new Dictionary<ushort, int>();
+                            want[p] = w;
+                        }
+                bool same = want == null ? plan.Want == null
+                    : plan.Want != null && plan.Want.Count == want.Count && System.Linq.Enumerable.All(want, kv => plan.Want.TryGetValue(kv.Key, out int o) && o == kv.Value);
+                if (same) continue;
+                plan.Want = want;
+                dirtyPlans.Add(plan);
+                Core.Recording.SessionRecorder.Note("ai_country", "pocket", country, 0, 0, plan.Country,
+                    want == null ? $"plan {plan.Id} (army {plan.ArmyId}): no pocket on its line"
+                                 : $"plan {plan.Id} (army {plan.ArmyId}): ring weights {string.Join(" ", System.Linq.Enumerable.Select(new SortedDictionary<ushort, int>(want), kv => $"{kv.Key}:{kv.Value}"))}");
             }
         }
 
