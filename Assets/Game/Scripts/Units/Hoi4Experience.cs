@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Hoi4.SaveLoad;
 using FP = Core.Data.FixedPoint64;
 
 namespace Hoi4.Units
@@ -65,6 +66,48 @@ namespace Hoi4.Units
             exercised.Clear();
             armySize.Clear();
             lastArmyGain.Clear();
+        }
+
+        // ---- save and load (Docs/save-load.md) -------------------------------------------------------------------
+
+        /// <summary>Section "experience": every country's army, navy and air experience, the army size the exercise
+        /// gain divides by (it falls slowly), what the day has collected so far (combat hours, ship hours, exercise
+        /// gains: a save between two daily ticks), and yesterday's gain by source (the top bar's tooltip).</summary>
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("experience", 1, Save, Load, missing: Reset);
+        }
+
+        static void Save(System.IO.BinaryWriter w)
+        {
+            var keys = new List<(ushort, Kind)>(stored.Keys);
+            keys.Sort((a, b) => a.Item1 != b.Item1 ? a.Item1.CompareTo(b.Item1) : a.Item2.CompareTo(b.Item2));
+            w.Write(keys.Count);
+            foreach (var k in keys) { w.Write(k.Item1); w.Write((byte)k.Item2); w.WriteFP(stored[k]); }
+            w.WriteMap(armySize, Hoi4SaveIO.U16, Hoi4SaveIO.Fixed);
+            w.WriteMap(combatHours, Hoi4SaveIO.U16, Hoi4SaveIO.I32);
+            w.WriteMap(navalShipHours, Hoi4SaveIO.U16, Hoi4SaveIO.I32);
+            w.WriteMap(exercised, Hoi4SaveIO.U16, Hoi4SaveIO.Fixed);
+            w.WriteMap(lastArmyGain, Hoi4SaveIO.U16, (ww, g) => { ww.WriteFP(g.flat); ww.WriteFP(g.training); ww.WriteFP(g.combat); });
+        }
+
+        static void Load(System.IO.BinaryReader r, int version)
+        {
+            stored.Clear();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                ushort c = r.ReadUInt16();
+                var kind = (Kind)r.ReadByte();
+                stored[(c, kind)] = r.ReadFP();
+            }
+            r.ReadMap(armySize, Hoi4SaveIO.ReadU16, Hoi4SaveIO.ReadFixed);
+            r.ReadMap(combatHours, Hoi4SaveIO.ReadU16, Hoi4SaveIO.ReadI32);
+            r.ReadMap(navalShipHours, Hoi4SaveIO.ReadU16, Hoi4SaveIO.ReadI32);
+            r.ReadMap(exercised, Hoi4SaveIO.ReadU16, Hoi4SaveIO.ReadFixed);
+            r.ReadMap(lastArmyGain, Hoi4SaveIO.ReadU16, rr => (rr.ReadFP(), rr.ReadFP(), rr.ReadFP()));
         }
 
         public static FP Of(ushort country, Kind kind) => stored.TryGetValue((country, kind), out FP v) ? v : FP.Zero;

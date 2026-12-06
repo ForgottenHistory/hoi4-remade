@@ -5,6 +5,7 @@ using System.Text;
 using Core;
 using Core.Loaders;
 using Core.Modding;
+using Hoi4.SaveLoad;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using FP = Core.Data.FixedPoint64;
@@ -239,6 +240,11 @@ namespace Hoi4.Units
             resources.EndBatch();
             countries.Sort();
             IsReady = true;
+            Hoi4Saves.Register("equipment", 1, SaveSection, LoadSection, missing: () =>
+            {
+                stockVersions.Clear(); // no versions known: the stockpiles count as their archetype's start stats
+                ArchonLogger.LogWarning("Hoi4Equipment: the save has no stockpile versions; they start unknown", "game_units");
+            });
             ArchonLogger.Log($"Hoi4Equipment: {archetypes.Length} archetypes, stockpiles for {countries.Count} countries", "game_units");
         }
 
@@ -505,6 +511,74 @@ namespace Hoi4.Units
                 Core.Recording.SessionRecorder.Note("equipment", "versions", country, 0, 0, 0, sb.ToString());
                 System.Array.Clear(up, 0, up.Length);
             }
+        }
+
+        // ---- saves (Docs/save-load.md) ------------------------------------------------------------------------
+        // Section "equipment": the day count, the countries with a stockpile and each stockpile's versions (the
+        // amounts are engine resources, saved with the game). The equipment catalogue's section comes first, so the
+        // versions made in play resolve. Not saved: the weekly report's counters (made, delivered, upgraded, lost),
+        // which start a fresh week.
+
+        void SaveSection(BinaryWriter w)
+        {
+            w.Write(day);
+            w.Write(countries.Count);
+            foreach (ushort c in countries) w.Write(c); // id order
+            var ids = new List<ushort>(stockVersions.Keys);
+            ids.Sort();
+            w.Write(ids.Count);
+            foreach (ushort c in ids)
+            {
+                w.Write(c);
+                var mixes = stockVersions[c];
+                int used = 0;
+                for (int a = 0; a < mixes.Length; a++) if (mixes[a] != null) used++;
+                w.Write(used);
+                for (int a = 0; a < mixes.Length; a++)
+                {
+                    if (mixes[a] == null) continue;
+                    w.Write(Hoi4Divisions.Archetypes[a]);
+                    mixes[a].Write(w);
+                }
+            }
+        }
+
+        void LoadSection(BinaryReader r, int version)
+        {
+            int n = Hoi4Divisions.Archetypes.Length;
+            day = r.ReadInt32();
+            countries.Clear();
+            made.Clear(); delivered.Clear(); upgraded.Clear();
+            lostCombat.Clear(); lostAttrition.Clear();
+            int nc = r.ReadInt32();
+            for (int i = 0; i < nc; i++)
+            {
+                ushort c = r.ReadUInt16();
+                countries.Add(c);
+                made[c] = new FP[n];
+                delivered[c] = new FP[n];
+                upgraded[c] = new FP[n];
+            }
+            stockVersions.Clear();
+            int dropped = 0, unknownArchetypes = 0;
+            int ns = r.ReadInt32();
+            for (int i = 0; i < ns; i++)
+            {
+                ushort c = r.ReadUInt16();
+                var mixes = new Hoi4EquipmentMix[n];
+                int used = r.ReadInt32();
+                for (int k = 0; k < used; k++)
+                {
+                    int a = System.Array.IndexOf(Hoi4Divisions.Archetypes, r.ReadString());
+                    var mix = new Hoi4EquipmentMix();
+                    dropped += mix.Read(r);
+                    if (a < 0) { unknownArchetypes++; continue; }
+                    mixes[a] = mix;
+                }
+                stockVersions[c] = mixes;
+            }
+            if (dropped > 0 || unknownArchetypes > 0)
+                ArchonLogger.LogWarning($"Hoi4Equipment: the save's stockpiles hold {dropped} versions and {unknownArchetypes} archetypes no longer in the data; dropped", "game_units");
         }
 
         static FP Num(JToken t) => t != null && t.Type != JTokenType.Null ? FP.FromDouble((double)t) : FP.Zero;

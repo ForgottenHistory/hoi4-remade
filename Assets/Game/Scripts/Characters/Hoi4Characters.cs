@@ -536,24 +536,147 @@ namespace Hoi4.Characters
         public static void ApplyLeader(ushort country)
         {
             if (system == null || country == 0 || !Hoi4Modifiers.IsReady) return;
-            int leader = Leader(country);
-            List<KeyValuePair<string, FP>> values = null;
-            if (leader != 0)
-            {
-                var sum = new SortedDictionary<string, double>(global::System.StringComparer.Ordinal);
-                foreach (var (role, trait) in system.Traits(leader))
-                {
-                    if (role != LeaderRoleId && role != 0) continue;
-                    foreach (var kv in TraitModifiers(system.Name(trait)))
-                        sum[kv.Key] = (sum.TryGetValue(kv.Key, out double v) ? v : 0) + kv.Value;
-                }
-                values = new List<KeyValuePair<string, FP>>(sum.Count);
-                foreach (var kv in sum) values.Add(new KeyValuePair<string, FP>(kv.Key, FP.FromDouble(kv.Value)));
-            }
+            var values = LeaderValues(country);
             // a breakdown names the leader's traits by the leader ("Adolf Hitler: ...")
             Hoi4Modifiers.NameSource(Core.Modifiers.ModifierSource.SourceType.Custom, LeaderSourceBase, LeaderName);
             if (Hoi4Modifiers.SetSource(country, Core.Modifiers.ModifierSource.SourceType.Custom, LeaderSourceBase, values))
                 Hoi4Modifiers.NotifyChanged(country);
+        }
+
+        /// <summary>The sum of the leader's traits' modifiers (null without a leader).</summary>
+        static List<KeyValuePair<string, FP>> LeaderValues(ushort country)
+        {
+            int leader = Leader(country);
+            if (leader == 0) return null;
+            var sum = new SortedDictionary<string, double>(global::System.StringComparer.Ordinal);
+            foreach (var (role, trait) in system.Traits(leader))
+            {
+                if (role != LeaderRoleId && role != 0) continue;
+                foreach (var kv in TraitModifiers(system.Name(trait)))
+                    sum[kv.Key] = (sum.TryGetValue(kv.Key, out double v) ? v : 0) + kv.Value;
+            }
+            var values = new List<KeyValuePair<string, FP>>(sum.Count);
+            foreach (var kv in sum) values.Add(new KeyValuePair<string, FP>(kv.Key, FP.FromDouble(kv.Value)));
+            return values;
+        }
+
+        // ---- save and load (Docs/save-load.md) ----------------------------------------------------------------
+        // The engine saves the characters themselves (key, country, status, roles active or not, traits, flags), with
+        // stable ids. Section "characters" adds what this layer keeps of them: every character's name, leader roles
+        // (ideology, group, traits, HOI4 id) and the one they rule under, advisor roles (slot, idea token, cost,
+        // can be fired, traits); each country's party leaders; the count of leaders made in play (their keys).
+        // All of it, not only what changed in play: add_country_leader_role, create_country_leader, add_advisor_role,
+        // set_character_name and civil wars change it, and characters made in play exist in no data file. The idea
+        // tokens of hired advisors are ideas (the "ideas" section); the leader's modifier source is checked after the
+        // load (AfterLoad).
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("characters", 1, Save, Load, missing: () =>
+                ArchonLogger.LogWarning("Hoi4Characters: the save has no characters section; the roles before the load are kept", "game_saveload"));
+        }
+
+        static void Save(BinaryWriter w)
+        {
+            w.Write(created);
+            var leaders = new List<(ushort country, string group)>(partyLeaders.Keys);
+            leaders.Sort((a, b) => a.country != b.country ? a.country.CompareTo(b.country) : string.CompareOrdinal(a.group, b.group));
+            w.Write(leaders.Count);
+            foreach (var k in leaders) { w.Write(k.country); w.Write(k.group ?? ""); w.Write(partyLeaders[k]); }
+            var ids = new List<int>(infos.Keys);
+            ids.Sort();
+            w.Write(ids.Count);
+            foreach (int id in ids)
+            {
+                var info = infos[id];
+                w.Write(id);
+                w.Write(info.Name ?? "");
+                w.Write(info.Ruling);
+                w.Write(info.Leader.Count);
+                foreach (var l in info.Leader)
+                {
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, l.Ideology);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, l.Group);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteStrings(w, l.Traits ?? global::System.Array.Empty<string>());
+                    w.Write(l.Id);
+                }
+                var slots = new List<string>(info.Advisor.Keys);
+                slots.Sort(global::System.StringComparer.Ordinal);
+                w.Write(slots.Count);
+                foreach (string slot in slots)
+                {
+                    var a = info.Advisor[slot];
+                    w.Write(slot);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, a.Token);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, a.Ledger);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, FP.FromDouble(a.Cost));
+                    w.Write(a.CanFire);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteStrings(w, a.Traits ?? global::System.Array.Empty<string>());
+                }
+            }
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            created = r.ReadInt32();
+            partyLeaders.Clear();
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort country = r.ReadUInt16();
+                string group = r.ReadString();
+                partyLeaders[(country, group)] = r.ReadInt32();
+            }
+            infos.Clear();
+            byToken.Clear();
+            n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                int id = r.ReadInt32();
+                var info = new Info { Name = r.ReadString(), Ruling = r.ReadInt32() };
+                int roles = r.ReadInt32();
+                for (int j = 0; j < roles; j++)
+                    info.Leader.Add(new LeaderRole
+                    {
+                        Ideology = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r), Group = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r),
+                        Traits = Hoi4.SaveLoad.Hoi4SaveIO.ReadStrings(r).ToArray(), Id = r.ReadInt32(),
+                    });
+                if (info.Ruling >= info.Leader.Count) info.Ruling = -1;
+                int advisors = r.ReadInt32();
+                for (int j = 0; j < advisors; j++)
+                {
+                    string slot = r.ReadString();
+                    var a = new AdvisorRole
+                    {
+                        Slot = slot, Token = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r), Ledger = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r),
+                        Cost = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r).ToDouble(), CanFire = r.ReadBoolean(),
+                        Traits = Hoi4.SaveLoad.Hoi4SaveIO.ReadStrings(r).ToArray(),
+                    };
+                    info.Advisor[slot] = a;
+                    advisorSlots.Add(slot);
+                }
+                infos[id] = info;
+            }
+            // the token's character: the lowest id with it, as the start's set-up (key order) gives
+            var sorted = new List<int>(infos.Keys);
+            sorted.Sort();
+            foreach (int id in sorted)
+                foreach (var a in infos[id].Advisor.Values)
+                    if (!string.IsNullOrEmpty(a.Token) && !byToken.ContainsKey(a.Token)) byToken[a.Token] = id;
+        }
+
+        /// <summary>After every section has loaded (Hoi4Modifiers.AfterLoad, after the ideas): each country's leader
+        /// source made to match its leader's traits where the loaded engine state differs. Countries whose source
+        /// changed go into changed.</summary>
+        internal static void AfterLoad(ISet<ushort> changed, int countryCount)
+        {
+            if (system == null || !Hoi4Modifiers.IsReady) return;
+            Hoi4Modifiers.NameSource(Core.Modifiers.ModifierSource.SourceType.Custom, LeaderSourceBase, LeaderName);
+            for (int c = 1; c < countryCount; c++)
+                if (Hoi4Modifiers.EnsureSource((ushort)c, Core.Modifiers.ModifierSource.SourceType.Custom, LeaderSourceBase, LeaderValues((ushort)c)))
+                    changed.Add((ushort)c);
         }
 
         static void Note(ushort country, string kind, int id, string text) =>

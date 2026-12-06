@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.IO;
+using Hoi4.SaveLoad;
 using Hoi4.Modifiers;
 using Newtonsoft.Json.Linq;
 using FP = Core.Data.FixedPoint64;
@@ -85,6 +87,69 @@ namespace Hoi4.Production
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() => states.Clear();
+
+        // ---- saves (Docs/save-load.md) --------------------------------------------------------------------
+        // Saved per country: the non-instant bonuses last synced (what the next change is compared with, so a change
+        // between the save and now still freezes) and what each made equipment keeps. The instant ones, the cache and
+        // the sources key are worked out again once every section is in (Loaded).
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("equipment_bonuses", 1, Save, Load, missing: () => states.Clear());
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= OnLoaded;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += OnLoaded;
+        }
+
+        static void WriteStats(BinaryWriter w, Dictionary<string, FP> stats) => w.WriteMap(stats, Hoi4SaveIO.Str, Hoi4SaveIO.Fixed);
+
+        static Dictionary<string, FP> ReadStats(BinaryReader r)
+        {
+            var stats = new Dictionary<string, FP>();
+            r.ReadMap(stats, Hoi4SaveIO.ReadStr, Hoi4SaveIO.ReadFixed);
+            return stats;
+        }
+
+        static void Save(BinaryWriter w)
+        {
+            w.WriteMap(states, Hoi4SaveIO.U16, (bw, s) =>
+            {
+                bw.WriteMap(s.NonInstant, Hoi4SaveIO.Str, WriteStats);
+                bw.WriteMap(s.Frozen, Hoi4SaveIO.Str, WriteStats);
+            });
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            r.ReadMap(states, Hoi4SaveIO.ReadU16, br =>
+            {
+                var s = new State { Sources = int.MinValue }; // synced again on Loaded
+                br.ReadMap(s.NonInstant, Hoi4SaveIO.ReadStr, ReadStats);
+                br.ReadMap(s.Frozen, Hoi4SaveIO.ReadStr, ReadStats);
+                return s;
+            });
+        }
+
+        /// <summary>After a load: frozen bonuses of equipment no longer in the catalogue go, and each country's
+        /// instant bonuses come back from its loaded ideas and doctrines.</summary>
+        static void OnLoaded()
+        {
+            var ids = new List<ushort>(states.Keys);
+            ids.Sort();
+            int dropped = 0;
+            foreach (ushort c in ids)
+            {
+                var s = states[c];
+                var gone = new List<string>();
+                foreach (string name in s.Frozen.Keys) if (Hoi4EquipmentCatalog.Get(name) == null) gone.Add(name);
+                foreach (string name in gone) s.Frozen.Remove(name);
+                dropped += gone.Count;
+                Sync(c);
+            }
+            if (dropped > 0)
+                ArchonLogger.LogWarning($"Hoi4EquipmentBonuses: the save's frozen bonuses of {dropped} equipment no longer in the catalogue dropped", "game_production");
+        }
 
         /// <summary>The country's sources may have changed (a doctrine; Hoi4UnitBonuses.Clear).</summary>
         public static void Clear(ushort country) => Sync(country);

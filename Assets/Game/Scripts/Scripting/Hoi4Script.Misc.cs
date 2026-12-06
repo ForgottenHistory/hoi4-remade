@@ -65,6 +65,7 @@ namespace Hoi4.Scripts
                     if (info == null) return;
                     info.VictoryPoints.TryGetValue(province, out int now);
                     if (now + value > 0) info.VictoryPoints[province] = now + value; else info.VictoryPoints.Remove(province);
+                    Hoi4.War.Hoi4War.Instance?.SetVictoryPoints((ushort)province, System.Math.Max(0, now + value)); // war score and surrender read its copy
                 });
                 // set_variable_to_random { var, min = 0, max = 1, integer }: in [min, max), from the run's random sequence
                 t.SetMethod("set_variable_to_random", (ref ScriptCall call) =>

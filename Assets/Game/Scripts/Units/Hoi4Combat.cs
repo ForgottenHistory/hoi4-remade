@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Core;
 using Core.Units;
 using Hoi4.Map;
+using Hoi4.SaveLoad;
 using UnityEngine;
 using FP = Core.Data.FixedPoint64;
 
@@ -119,6 +120,63 @@ namespace Hoi4.Units
             movementQueue = gameState.Units.MovementQueue;
             movementQueue.Arrived += Arrived;
             movementQueue.Started += Started;
+            Hoi4.SaveLoad.Hoi4Saves.Register("combat", 1, Save, Load, missing: Clear);
+        }
+
+        // ---- save and load (Docs/save-load.md) -------------------------------------------------------------------
+
+        void Clear()
+        {
+            Battles.Clear(); fighting.Clear(); retreating.Clear(); withdrawing.Clear(); underAttack.Clear();
+            lastBattleCount = 0;
+        }
+
+        static void WriteList(System.IO.BinaryWriter w, List<ushort> list)
+        {
+            w.Write(list?.Count ?? 0);
+            if (list != null) foreach (ushort u in list) w.Write(u);
+        }
+
+        static List<ushort> ReadList(System.IO.BinaryReader r)
+        {
+            int n = r.ReadInt32();
+            var list = new List<ushort>(n);
+            for (int i = 0; i < n; i++) list.Add(r.ReadUInt16());
+            return list;
+        }
+
+        /// <summary>Section "combat": the battles going (where from and where, percentage, width, directions, river,
+        /// everyone in each and who is on the front line, in order), the divisions fighting, those retreating and those
+        /// withdrawing. A battle's next hour is worked out from the divisions' marches (the engine's), so it goes on
+        /// where it was; the battles list is what the hour reads before its own (retreat targets, contested provinces).</summary>
+        void Save(System.IO.BinaryWriter w)
+        {
+            w.Write(Battles.Count);
+            foreach (var b in Battles)
+            {
+                w.Write(b.From); w.Write(b.To); w.Write(b.AttackerPercent); w.Write(b.Width); w.Write(b.Directions); w.Write(b.River);
+                WriteList(w, b.Attackers); WriteList(w, b.Defenders); WriteList(w, b.AttackerFront); WriteList(w, b.DefenderFront);
+            }
+            w.WriteIds(fighting);
+            w.WriteIds(retreating);
+            w.WriteIds(withdrawing);
+        }
+
+        void Load(System.IO.BinaryReader r, int version)
+        {
+            Clear();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+                Battles.Add(new Battle
+                {
+                    From = r.ReadUInt16(), To = r.ReadUInt16(), AttackerPercent = r.ReadInt32(), Width = r.ReadInt32(),
+                    Directions = r.ReadInt32(), River = r.ReadInt32(),
+                    Attackers = ReadList(r), Defenders = ReadList(r), AttackerFront = ReadList(r), DefenderFront = ReadList(r),
+                });
+            r.ReadIds(fighting);
+            r.ReadIds(retreating);
+            r.ReadIds(withdrawing);
+            lastBattleCount = Battles.Count;
         }
 
         void OnDestroy()

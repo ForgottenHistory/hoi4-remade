@@ -176,6 +176,75 @@ namespace Hoi4.Supply
             FlowVersion = 0;
         }
 
+        // --- saves (Docs/save-load.md) --------------------------------------------------------------------
+
+        /// <summary>The supply network's sections: naval bases ("ports", Hoi4Ports), rail links and hubs ("railways",
+        /// Hoi4Railways) and each division's supply ("supply": ratio, target, days low, attrition, and what each
+        /// source gave yesterday, which the convoys read). Province supply and the hubs' connections are not saved:
+        /// worked out again after the load, in one handler so the order is fixed (ports and rail, then supply).</summary>
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("ports", 1, Hoi4Ports.Save, Hoi4Ports.Load,
+                missing: () => ArchonLogger.LogWarning("Hoi4Ports: the save has no ports section; the naval bases of the game before are kept", "game_saveload"));
+            Hoi4.SaveLoad.Hoi4Saves.Register("railways", 1, Hoi4Railways.Save, Hoi4Railways.Load,
+                missing: () => ArchonLogger.LogWarning("Hoi4Railways: the save has no railways section; the railways and hubs of the game before are kept", "game_saveload"));
+            Hoi4.SaveLoad.Hoi4Saves.Register("supply", 1, Save, Load, missing: ClearDivisions);
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += AfterLoad;
+        }
+
+        static void Save(System.IO.BinaryWriter w)
+        {
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, ratio, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, target, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, lowDays, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.I32);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, attritionOf, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, sourceDraw, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+        }
+
+        static void Load(System.IO.BinaryReader r, int version)
+        {
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, ratio, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, target, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, lowDays, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadI32);
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, attritionOf, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, sourceDraw, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+            byCountry.Clear();
+            AttritionLosses = 0;
+            AttritionVersion++;
+        }
+
+        /// <summary>A save without the section: every division starts again at what it gets (an empty table is valid).</summary>
+        static void ClearDivisions()
+        {
+            ratio.Clear(); target.Clear(); lowDays.Clear(); attritionOf.Clear(); sourceDraw.Clear(); byCountry.Clear();
+            AttritionLosses = 0;
+            AttritionVersion++;
+        }
+
+        /// <summary>After every section has loaded: who uses each state, the hub list and connections, and province
+        /// supply again from the loaded buildings, ports, rail, capitals and control (now: the AI reads them before
+        /// the next day).</summary>
+        static void AfterLoad()
+        {
+            var gameState = Engine.ArchonEngine.Instance?.GameState;
+            if (gameState == null) return;
+            Hoi4Buildings.AfterLoad();
+            flowsReady = false;
+            lastState = null;
+            lastControl = lastRail = lastBuildings = lastStateModifiers = -1;
+            prevCtrl = null;
+            prevInfra = null;
+            prevStart.Clear();
+            dirty.Clear();
+            if (Hoi4Railways.Available) Hoi4Railways.AfterLoad(gameState);
+            if (!EnsureLoaded(gameState) || !Hoi4Railways.Available) return;
+            Hoi4Occupation.Snapshot(gameState, size, out var ctrl, out _);
+            UpdateFlows(gameState, ctrl);
+            DayVersion++; // the supply map mode and the port icons redraw
+        }
+
         // --- queries ------------------------------------------------------------------------------------
 
         /// <summary>Hub supply in the province (sum of its best three sources), as of the last recompute.</summary>

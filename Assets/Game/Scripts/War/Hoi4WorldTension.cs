@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Core;
 using Core.Diplomacy;
+using Hoi4.SaveLoad;
 using FP = Core.Data.FixedPoint64;
 
 namespace Hoi4.War
@@ -61,6 +62,45 @@ namespace Hoi4.War
             gameState = null;
             total = FP.Zero;
             Version = 0;
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Register()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("world_tension", 1, Save, Load, missing: () => Replace(null));
+        }
+
+        // --- Save and load (Docs/save-load.md) ------------------------------------------------------------------
+        // The section "world_tension": the entries in order (country, amount, named key) and what each war's
+        // declaration added (by war id, Hoi4Diplomacy's). The total is summed again.
+
+        static void Save(System.IO.BinaryWriter w)
+        {
+            w.Write(entries.Count);
+            foreach (var e in entries) { w.Write(e.Country); w.WriteFP(e.Amount); w.WriteNullable(e.Key); }
+            w.WriteMap(warTension, Hoi4.SaveLoad.Hoi4SaveIO.I32, (bw, v) => { bw.Write(v.attacker); bw.Write(v.defender); bw.WriteFP(v.amount); });
+        }
+
+        static void Load(System.IO.BinaryReader r, int version)
+        {
+            var list = new List<Entry>();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++) list.Add(new Entry { Country = r.ReadUInt16(), Amount = r.ReadFP(), Key = r.ReadNullable() });
+            var wars = new Dictionary<int, (ushort, ushort, FP)>();
+            r.ReadMap(wars, Hoi4.SaveLoad.Hoi4SaveIO.ReadI32, br => (br.ReadUInt16(), br.ReadUInt16(), br.ReadFP()));
+            Replace(list);
+            foreach (var kv in wars) warTension[kv.Key] = kv.Value;
+        }
+
+        /// <summary>The loaded entries in place of the current ones (null: none, a save without the section).</summary>
+        static void Replace(List<Entry> list)
+        {
+            Initialize(Engine.ArchonEngine.Instance?.GameState);
+            entries.Clear();
+            warTension.Clear();
+            if (list != null) entries.AddRange(list);
+            Sum();
         }
 
         /// <summary>From Hoi4Simulation once the game state exists (wars and peace come from Hoi4Diplomacy).</summary>

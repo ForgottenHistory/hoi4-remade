@@ -368,16 +368,7 @@ namespace Hoi4.Modifiers
         public static bool AddIdea(ushort country, string idea)
         {
             if (system == null || country == 0 || string.IsNullOrEmpty(idea)) return false;
-            if (!ideaIndex.TryGetValue(idea, out int i))
-            {
-                ideaIndex[idea] = i = ideaNames.Count;
-                ideaNames.Add(idea);
-                ideaModifiers.Add(new List<(ushort, FP)>());
-                ideaListed.Add(System.Array.Empty<(string, double)>());
-                ideaDesc.Add(null);
-                ideaRules.Add(System.Array.Empty<(string, bool)>());
-                ideaShown.Add((null, idea, null));
-            }
+            int i = EnsureIdea(idea);
             if (!countryIdeas.TryGetValue(country, out var own)) countryIdeas[country] = own = new List<int>();
             if (own.Contains(i)) return false;
             own.Add(i);
@@ -534,5 +525,183 @@ namespace Hoi4.Modifiers
         }
 
         public static FP Product(ushort country, string key) => Product(country, Id(key));
+
+        // ---- save and load (Docs/save-load.md) ------------------------------------------------------------
+        //
+        // Section "ideas": each country's ideas and laws (by name, in the order held) and the timed ideas' end ticks.
+        // The modifiers they give live in the engine's ModifierSystem, which the engine saves itself; but its sources
+        // are keyed by data indices (an idea's index, a key's type id), so after every section has loaded AfterLoad
+        // checks the sources this layer owns (ideas, the leader's traits, stability, landmarks) against the loaded
+        // state and rebuilds only those that differ (a converter run between save and load). A source that already
+        // matches is left alone, so a save made right after a load writes the same bytes.
+
+        const int SaveVersion = 1;
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("ideas", SaveVersion, Save, Load, missing: () =>
+                ArchonLogger.LogWarning("Hoi4Modifiers: the save has no ideas; the ideas held before the load are kept", "game_saveload"));
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += AfterLoad;
+        }
+
+        static void Save(BinaryWriter w)
+        {
+            var countries = new List<ushort>(countryIdeas.Keys);
+            countries.Sort();
+            w.Write(countries.Count);
+            foreach (ushort c in countries)
+            {
+                w.Write(c);
+                var own = countryIdeas[c];
+                w.Write(own.Count);
+                foreach (int i in own) w.Write(ideaNames[i]);
+            }
+            var timed = new List<(ushort country, string idea, ulong tick)>();
+            foreach (var kv in expiry) timed.Add((kv.Key.country, ideaNames[kv.Key.idea], kv.Value));
+            timed.Sort((a, b) => a.country != b.country ? a.country.CompareTo(b.country) : string.CompareOrdinal(a.idea, b.idea));
+            w.Write(timed.Count);
+            foreach (var (country, idea, tick) in timed) { w.Write(country); w.Write(idea); w.Write(tick); }
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            countryIdeas.Clear();
+            expiry.Clear();
+            int unknown = 0;
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort c = r.ReadUInt16();
+                int count = r.ReadInt32();
+                var own = new List<int>(count);
+                for (int j = 0; j < count; j++)
+                {
+                    string idea = r.ReadString();
+                    if (!ideaIndex.ContainsKey(idea)) unknown++;
+                    int i = EnsureIdea(idea);
+                    if (!own.Contains(i)) own.Add(i);
+                }
+                countryIdeas[c] = own;
+            }
+            int timed = r.ReadInt32();
+            for (int k = 0; k < timed; k++)
+            {
+                ushort c = r.ReadUInt16();
+                string idea = r.ReadString();
+                ulong tick = r.ReadUInt64();
+                if (ideaIndex.TryGetValue(idea, out int i) && countryIdeas.TryGetValue(c, out var own) && own.Contains(i))
+                    expiry[(c, i)] = tick;
+            }
+            // held as AddIdea holds an idea the ideas file lacks: without modifiers, so has_idea still sees it
+            if (unknown > 0)
+                ArchonLogger.LogWarning($"Hoi4Modifiers: {unknown} held ideas of the save are not in {IdeasFile}; kept without modifiers", "game_saveload");
+        }
+
+        /// <summary>The index of an idea, made (without modifiers) when the ideas file lacks it.</summary>
+        static int EnsureIdea(string idea)
+        {
+            if (ideaIndex.TryGetValue(idea, out int i)) return i;
+            ideaIndex[idea] = i = ideaNames.Count;
+            ideaNames.Add(idea);
+            ideaModifiers.Add(new List<(ushort, FP)>());
+            ideaListed.Add(System.Array.Empty<(string, double)>());
+            ideaDesc.Add(null);
+            ideaRules.Add(System.Array.Empty<(string, bool)>());
+            ideaShown.Add((null, idea, null));
+            return i;
+        }
+
+        /// <summary>After every section has loaded: the engine's sources of this layer checked against the loaded
+        /// state and rebuilt where they differ, the cached products dropped, the law and advisor caches dropped, map
+        /// labels of renamed countries placed again. Changed fires only for a country whose sources were rebuilt.</summary>
+        static void AfterLoad()
+        {
+            if (system == null) return;
+            products.Clear();
+            version.Clear();
+            var gs = Engine.ArchonEngine.Instance?.GameState;
+            int count = gs?.Countries?.CountryCount ?? 0;
+            var changed = new SortedSet<ushort>();
+            for (int c = 1; c < count; c++)
+                if (RepairIdeas((ushort)c)) changed.Add((ushort)c);
+            Hoi4.Characters.Hoi4Characters.AfterLoad(changed, count);
+            Hoi4Stability.AfterLoad(changed, count);
+            Hoi4.Politics.Hoi4Laws.ClearCache();
+            Hoi4.Politics.Hoi4Advisors.ClearCache();
+            Hoi4Politics.AfterLoad();
+            Hoi4Cosmetic.AfterLoad();
+            foreach (ushort c in changed) { Touch(c, quiet: true); Changed?.Invoke(c); }
+            if (changed.Count > 0)
+                ArchonLogger.Log($"Hoi4Modifiers: after the load, the modifiers of {changed.Count} countries rebuilt (data changed since the save)", "game_saveload");
+        }
+
+        /// <summary>The country's idea (Policy) sources made to match the ideas it holds; true when any changed.</summary>
+        static bool RepairIdeas(ushort country)
+        {
+            countryIdeas.TryGetValue(country, out var own);
+            var present = new SortedSet<uint>();
+            system.ForEachCountryModifierWithInheritance(country, (s, level) =>
+            {
+                if (level == ModifierScopeLevel.Country && s.Type == ModifierSource.SourceType.Policy) present.Add(s.SourceID);
+            });
+            bool changed = false;
+            foreach (uint p in present)
+                if (own == null || !own.Contains((int)p))
+                {
+                    system.RemoveCountryModifiersBySource(country, ModifierSource.SourceType.Policy, p);
+                    changed = true;
+                }
+            if (own == null) return changed;
+            var want = new List<(ushort, long)>();
+            foreach (int i in own)
+            {
+                want.Clear();
+                foreach (var (id, value) in ideaModifiers[i]) want.Add((id, value.RawValue));
+                if (Matches(country, ModifierSource.SourceType.Policy, (uint)i, want)) continue;
+                system.RemoveCountryModifiersBySource(country, ModifierSource.SourceType.Policy, (uint)i);
+                AddIdea(country, i);
+                changed = true;
+            }
+            return changed;
+        }
+
+        static bool Matches(ushort country, ModifierSource.SourceType type, uint id, List<(ushort, long)> want)
+        {
+            var have = new List<(ushort, long)>();
+            system.ForEachCountryModifierBySource(country, type, id, s => have.Add((s.ModifierTypeId, s.Value.RawValue)));
+            if (have.Count != want.Count) return false;
+            have.Sort();
+            var sorted = new List<(ushort, long)>(want);
+            sorted.Sort();
+            for (int i = 0; i < have.Count; i++) if (have[i] != sorted[i]) return false;
+            return true;
+        }
+
+        /// <summary>Whether the country's source holds exactly these modifiers, as SetSource would set them.</summary>
+        public static bool SourceIs(ushort country, ModifierSource.SourceType type, uint id, IEnumerable<KeyValuePair<string, FP>> modifiers)
+        {
+            if (system == null) return true;
+            var want = new List<(ushort, long)>();
+            if (modifiers != null)
+                foreach (var kv in modifiers)
+                {
+                    ushort mid = Id(kv.Key);
+                    if (mid != 0 && kv.Value != FP.Zero) want.Add((mid, kv.Value.RawValue));
+                }
+            return Matches(country, type, id, want);
+        }
+
+        /// <summary>After a load: SetSource only when the source differs from these modifiers; true when it changed.
+        /// The caller fires Changed.</summary>
+        public static bool EnsureSource(ushort country, ModifierSource.SourceType type, uint id, IEnumerable<KeyValuePair<string, FP>> modifiers)
+        {
+            if (system == null || country == 0) return false;
+            var list = modifiers != null ? new List<KeyValuePair<string, FP>>(modifiers) : null;
+            if (SourceIs(country, type, id, list)) return false;
+            SetSource(country, type, id, list);
+            return true;
+        }
     }
 }

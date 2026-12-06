@@ -37,6 +37,69 @@ namespace Hoi4.Construction
 
         public static bool Available => EnsureLoaded();
 
+        // ---- saves (Docs/save-load.md) -------------------------------------------------------------------
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("buildings", 1, Save, Load,
+                missing: () => ArchonLogger.LogWarning("Hoi4Buildings: the save has no buildings section; the building levels of the game before are kept", "game_saveload"));
+        }
+
+        /// <summary>Every state's building levels (built and lost in play included) and the shared slots added in play,
+        /// in state and building order.</summary>
+        static void Save(System.IO.BinaryWriter w)
+        {
+            EnsureLoaded();
+            var states = new List<int>(levels.Keys);
+            states.Sort();
+            w.Write(states.Count);
+            foreach (int state in states)
+            {
+                w.Write(state);
+                Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, levels[state], Hoi4.SaveLoad.Hoi4SaveIO.Str, Hoi4.SaveLoad.Hoi4SaveIO.I32);
+            }
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, addedSlots, Hoi4.SaveLoad.Hoi4SaveIO.I32, Hoi4.SaveLoad.Hoi4SaveIO.I32);
+        }
+
+        /// <summary>The save's levels in place of what the states have: states the save doesn't name keep their 1936
+        /// history; a building the data no longer has is dropped.</summary>
+        static void Load(System.IO.BinaryReader r, int version)
+        {
+            levels.Clear();
+            addedSlots.Clear();
+            loaded = false;
+            EnsureLoaded(); // the 1936 history first: states new to the data keep it
+            int n = r.ReadInt32();
+            var read = new Dictionary<string, int>();
+            for (int i = 0; i < n; i++)
+            {
+                int state = r.ReadInt32();
+                Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, read, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, Hoi4.SaveLoad.Hoi4SaveIO.ReadI32);
+                var b = new Dictionary<string, int>();
+                foreach (var kv in read)
+                {
+                    if (Hoi4StateData.Def(kv.Key) == null)
+                    {
+                        ArchonLogger.LogWarning($"Hoi4Buildings: the save's building {kv.Key} (state {state}) is no longer in the data; dropped", "game_saveload");
+                        continue;
+                    }
+                    b[kv.Key] = kv.Value;
+                }
+                levels[state] = b;
+            }
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, addedSlots, Hoi4.SaveLoad.Hoi4SaveIO.ReadI32, Hoi4.SaveLoad.Hoi4SaveIO.ReadI32);
+            Version++;
+            user.Clear(); userState = null; userOwnership = userControl = -1; // who uses each state: worked out again
+        }
+
+        /// <summary>After a load: who uses each state is worked out again on the next call.</summary>
+        public static void AfterLoad()
+        {
+            user.Clear(); userState = null; userOwnership = userControl = -1;
+        }
+
         static bool EnsureLoaded()
         {
             if (loaded) return true;

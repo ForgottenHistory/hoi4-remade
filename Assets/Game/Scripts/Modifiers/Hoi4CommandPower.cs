@@ -26,6 +26,17 @@ namespace Hoi4.Modifiers
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() => power.Clear();
 
+        // Section "command_power": each country's amount (a save without it: none, as a new game's start).
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("command_power", 1,
+                w => Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, power, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed),
+                (r, _) => Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, power, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed),
+                missing: () => power.Clear());
+        }
+
         public static FP Of(ushort country) => power.TryGetValue(country, out FP p) ? p : FP.Zero;
 
         public static FP DailyGain(ushort country) =>

@@ -30,6 +30,13 @@ namespace Hoi4.Units
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { off = null; nbr = null; rules = null; rulesState = null; }
 
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void FollowLoads()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += Reset; // its movement rules' caches start again from the loaded state
+        }
+
         public static void SimulateDay(GameState gameState)
         {
             if (gameState?.Units == null || gameState.Adjacencies == null || gameState.Diplomacy == null) return;

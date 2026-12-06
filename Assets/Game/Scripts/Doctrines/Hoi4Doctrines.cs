@@ -5,6 +5,7 @@ using Core.Commands;
 using Core.Loaders;
 using Core.Modding;
 using Hoi4.Modifiers;
+using Hoi4.SaveLoad;
 using Hoi4.Scripts;
 using Hoi4.Units;
 using Newtonsoft.Json.Linq;
@@ -38,8 +39,9 @@ namespace Hoi4.Doctrines
     ///   (Hoi4UnitBonuses, beside the technologies'), its effect block (run once, as it activates), its tactics and
     ///   equipment bonuses (EquipmentBlocks: Hoi4EquipmentBonuses applies them; tactics are kept for combat tactics to come).
     /// - The AI buys subdoctrines for its empty tracks when it has the experience, by HOI4's ai_will_do weights.
-    /// Part of the simulation: changes come from commands, scripts and the daily tick. Not saved yet, like the rest
-    /// of the game layer's state.
+    /// Part of the simulation: changes come from commands, scripts and the daily tick. Saved as the section
+    /// "doctrines" (everything per country, and the day's combat hours so far); what they give is in the engine's
+    /// modifier system (saved there) and the unit bonus caches (dropped by their owner after a load).
     /// </summary>
     public static class Hoi4Doctrines
     {
@@ -154,6 +156,14 @@ namespace Hoi4.Doctrines
             folderNames.Clear(); folderColors.Clear(); tracks.Clear(); grands.Clear(); subs.Clear(); start = null; texts = null; loaded = false;
             trees.Clear(); functions.Clear(); constants.Clear(); scriptsLoaded = false;
             countries.Clear(); combatHours.Clear(); Version = 0;
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Register()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4Saves.Register("doctrines", 1, Save, Load,
+                missing: () => ArchonLogger.LogWarning("Hoi4Doctrines: the save has no doctrines; the doctrines before it are kept", "game_military"));
         }
 
         // ---- loading ---------------------------------------------------------------------------------------------
@@ -896,6 +906,126 @@ namespace Hoi4.Doctrines
         {
             if (functions.TryGetValue(doctrine + ".ai", out var f)) return Hoi4Script.Number(f, country, 0);
             return constants.TryGetValue(doctrine + ".ai", out double v) ? v : 1;
+        }
+
+        // ---- saves (section "doctrines", Docs/save-load.md) ------------------------------------------------------
+        // Per country: grand doctrines by folder, the tracks (subdoctrine, mastery, rewards, bank), the subdoctrines
+        // ever completed, the timed mastery bonuses and daily mastery, the cost reductions; and the hours each
+        // division fought today (settled at the day's end). Doctrines by id. LastGain is shown only: not saved.
+
+        static void Save(BinaryWriter w)
+        {
+            var ids = new List<ushort>(countries.Keys);
+            ids.Sort();
+            w.Write(ids.Count);
+            foreach (ushort id in ids)
+            {
+                var c = countries[id];
+                w.Write(id);
+                w.WriteMap(c.Grand, Hoi4SaveIO.Str, Hoi4SaveIO.Str);
+                w.WriteMap(c.Tracks, Hoi4SaveIO.Str, (bw, list) =>
+                {
+                    bw.Write(list.Count);
+                    foreach (var t in list)
+                    {
+                        bw.WriteStr(t.Track);
+                        bw.WriteNullable(t.Sub);
+                        bw.WriteFP(t.Mastery);
+                        bw.Write(t.Rewards);
+                        bw.WriteFP(t.Banked);
+                    }
+                });
+                w.WriteSet(c.Completed);
+                WriteTimed(w, c.Bonuses);
+                WriteTimed(w, c.Daily);
+                w.Write(c.Reductions.Count);
+                foreach (var r in c.Reductions)
+                {
+                    w.WriteNullable(r.Name);
+                    w.WriteNullable(r.Category);
+                    w.WriteFP(r.Reduction);
+                    w.Write(r.Uses);
+                }
+            }
+            w.WriteMap(combatHours, Hoi4SaveIO.U16, Hoi4SaveIO.I32);
+        }
+
+        static void WriteTimed(BinaryWriter w, List<Timed> list)
+        {
+            w.Write(list.Count);
+            foreach (var t in list)
+            {
+                w.WriteNullable(t.Name);
+                w.WriteFP(t.Value);
+                w.Write(t.DaysLeft);
+                w.WriteNullable(t.Folder);
+                w.WriteNullable(t.Grand);
+                w.WriteNullable(t.Sub);
+                w.WriteNullable(t.Track);
+            }
+        }
+
+        static void ReadTimed(BinaryReader r, List<Timed> into)
+        {
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+                into.Add(new Timed
+                {
+                    Name = r.ReadNullable(), Value = r.ReadFP(), DaysLeft = r.ReadInt32(),
+                    Folder = r.ReadNullable(), Grand = r.ReadNullable(), Sub = r.ReadNullable(), Track = r.ReadNullable(),
+                });
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            EnsureLoaded();
+            countries.Clear();
+            combatHours.Clear();
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort id = r.ReadUInt16();
+                var c = new CountryState();
+                var grand = new Dictionary<string, string>();
+                r.ReadMap(grand, Hoi4SaveIO.ReadStr, Hoi4SaveIO.ReadStr);
+                var folders = new Dictionary<string, List<TrackState>>();
+                r.ReadMap(folders, Hoi4SaveIO.ReadStr, br =>
+                {
+                    int m = br.ReadInt32();
+                    var list = new List<TrackState>(m);
+                    for (int i = 0; i < m; i++)
+                        list.Add(new TrackState { Track = br.ReadString(), Sub = br.ReadNullable(), Mastery = br.ReadFP(), Rewards = br.ReadInt32(), Banked = br.ReadFP() });
+                    return list;
+                });
+                foreach (var kv in grand)
+                {
+                    if (Grand(kv.Value) == null)
+                    {
+                        ArchonLogger.LogWarning($"Hoi4Doctrines: the save's grand doctrine {kv.Value} is no longer a doctrine", "game_military");
+                        continue;
+                    }
+                    c.Grand[kv.Key] = kv.Value;
+                    if (!folders.TryGetValue(kv.Key, out var list)) continue;
+                    foreach (var t in list)
+                        if (t.Sub != null && Sub(t.Sub) == null)
+                        {
+                            ArchonLogger.LogWarning($"Hoi4Doctrines: the save's subdoctrine {t.Sub} is no longer a doctrine", "game_military");
+                            t.Sub = null;
+                            t.Mastery = FP.Zero;
+                            t.Rewards = 0;
+                        }
+                    c.Tracks[kv.Key] = list;
+                }
+                r.ReadSet(c.Completed);
+                ReadTimed(r, c.Bonuses);
+                ReadTimed(r, c.Daily);
+                int reductions = r.ReadInt32();
+                for (int i = 0; i < reductions; i++)
+                    c.Reductions.Add(new CostReduction { Name = r.ReadNullable(), Category = r.ReadNullable(), Reduction = r.ReadFP(), Uses = r.ReadInt32() });
+                countries[id] = c;
+            }
+            r.ReadMap(combatHours, Hoi4SaveIO.ReadU16, Hoi4SaveIO.ReadI32);
+            Version++;
         }
     }
 

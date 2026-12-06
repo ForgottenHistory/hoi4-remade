@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using Core;
 using Core.Modding;
+using Hoi4.SaveLoad;
 using Newtonsoft.Json.Linq;
 using FP = Core.Data.FixedPoint64;
 
@@ -94,6 +95,10 @@ namespace Hoi4.Production
         static readonly Dictionary<string, string[]> groups = new Dictionary<string, string[]>();
         static readonly Dictionary<string, string[]> bonusKeys = new Dictionary<string, string[]>();
         static readonly HashSet<string> unlockable = new HashSet<string>();   // equipment some technology unlocks
+        // made in play (saved, section "equipment_catalog"): the entries registered (variants, tank designs), in the
+        // order they came, and the names countries gave equipment (tag -> equipment -> name)
+        static readonly List<string> runtime = new List<string>();
+        static readonly Dictionary<string, Dictionary<string, string>> renamed = new Dictionary<string, Dictionary<string, string>>();
 
         public static bool IsLoaded { get; private set; }
 
@@ -102,6 +107,7 @@ namespace Hoi4.Production
         {
             entries.Clear(); unlocks.Clear(); names.Clear(); sprites.Clear(); upgrades.Clear(); shortNames.Clear();
             types.Clear(); groups.Clear(); bonusKeys.Clear(); unlockable.Clear();
+            runtime.Clear(); renamed.Clear(); registered = RuntimeOrder;
             IsLoaded = false;
         }
 
@@ -229,12 +235,14 @@ namespace Hoi4.Production
 
         /// <summary>The country's short name ("Sdkfz 222"), else its design name: what a new variant is called.</summary>
         public static string ShortName(string tag, string equipment) =>
-            tag != null && shortNames.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var n) ? n : Name(tag, equipment);
+            tag != null && renamed.TryGetValue(tag, out var re) && re.ContainsKey(equipment) ? Name(tag, equipment) // the new name is the name
+            : tag != null && shortNames.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var n) ? n : Name(tag, equipment);
 
         /// <summary>Every entry (no fixed order: sort before anything that must be the same on every machine).</summary>
         public static IEnumerable<Entry> All => entries.Values;
 
-        static int registered = 100000; // runtime designs come after every file entry
+        const int RuntimeOrder = 100000;
+        static int registered = RuntimeOrder; // runtime designs come after every file entry
 
         /// <summary>A design made during the game (Hoi4TankDesigns): it gets the next order, so it is newer than any
         /// other design of its chassis.</summary>
@@ -242,6 +250,7 @@ namespace Hoi4.Production
         {
             e.Order = ++registered;
             entries[e.Name] = e;
+            runtime.Add(e.Name);
         }
 
         /// <summary>The archetype's oldest design (earliest year, then cheapest), null when it has none.</summary>
@@ -283,6 +292,7 @@ namespace Hoi4.Production
         /// <summary>The country's design name ("MAS-36"), else the general one.</summary>
         public static string Name(string tag, string equipment) =>
             Get(equipment)?.DisplayName
+            ?? (tag != null && renamed.TryGetValue(tag, out var re) && re.TryGetValue(equipment, out var r) ? r : null)
             ?? (tag != null && names.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var n) ? n : Get(equipment)?.General ?? equipment);
 
         /// <summary>The country calls the equipment NAME from now on (RenameEquipmentCommand): its own entry (a
@@ -291,13 +301,9 @@ namespace Hoi4.Production
         {
             var e = Get(equipment);
             if (e == null || tag == null) return;
+            if (!renamed.TryGetValue(tag, out var own)) renamed[tag] = own = new Dictionary<string, string>();
+            own[equipment] = name; // the file's names stay as they are: a load puts them back
             if (e.Owner == tag) e.DisplayName = name;
-            else
-            {
-                if (!names.TryGetValue(tag, out var own)) names[tag] = own = new Dictionary<string, string>();
-                own[equipment] = name;
-            }
-            if (shortNames.TryGetValue(tag, out var shorts)) shorts.Remove(equipment); // the new name is the name
         }
 
         /// <summary>The production picture's sprite name (the country's own first), null when none.</summary>
@@ -310,6 +316,134 @@ namespace Hoi4.Production
         {
             string s = tag != null && sprites.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var x) ? x : Get(equipment)?.Sprite;
             return string.IsNullOrEmpty(s) ? null : PictureDir + s + ".png";
+        }
+
+        // ---- saves (Docs/save-load.md) ----------------------------------------------------------------------
+
+        // registered as early as possible: divisions, stockpiles and lines name equipment made in play, so its
+        // entries must be back before their sections load (sections load in registration order)
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("equipment_catalog", 1, Save, Load, missing: () => { EnsureLoaded(); ClearPlay(); });
+        }
+
+        /// <summary>Back to the file's catalogue: the entries made in play gone, no names given.</summary>
+        static void ClearPlay()
+        {
+            foreach (string n in runtime) entries.Remove(n);
+            runtime.Clear();
+            foreach (var e in entries.Values) e.DisplayName = null; // only a rename gives a file entry one
+            renamed.Clear();
+            registered = RuntimeOrder;
+        }
+
+        static void Save(BinaryWriter w)
+        {
+            w.Write(registered);
+            w.Write(runtime.Count);
+            foreach (string n in runtime) WriteEntry(w, entries[n]);
+            w.WriteMap(renamed, Hoi4SaveIO.Str, (bw, own) => bw.WriteMap(own, Hoi4SaveIO.Str, Hoi4SaveIO.Str));
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            EnsureLoaded();
+            ClearPlay();
+            int savedRegistered = r.ReadInt32();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                var e = ReadEntry(r);
+                if (entries.ContainsKey(e.Name))
+                {
+                    ArchonLogger.LogWarning($"Hoi4EquipmentCatalog: the save's equipment {e.Name} is now a file entry; the file's kept", "game_production");
+                    continue;
+                }
+                entries[e.Name] = e.Resolve();
+                runtime.Add(e.Name);
+            }
+            registered = savedRegistered;
+            var names = new Dictionary<string, Dictionary<string, string>>();
+            r.ReadMap(names, Hoi4SaveIO.ReadStr, br => { var own = new Dictionary<string, string>(); br.ReadMap(own, Hoi4SaveIO.ReadStr, Hoi4SaveIO.ReadStr); return own; });
+            foreach (var kv in names)
+                foreach (var x in kv.Value)
+                {
+                    if (Get(x.Key) == null)
+                    {
+                        ArchonLogger.LogWarning($"Hoi4EquipmentCatalog: the save renames {x.Key}, no longer equipment", "game_production");
+                        continue;
+                    }
+                    Rename(kv.Key, x.Key, x.Value);
+                }
+        }
+
+        static void WriteEntry(BinaryWriter w, Entry e)
+        {
+            w.Write(e.Name);
+            w.WriteNullable(e.Archetype); w.WriteNullable(e.Parent);
+            w.Write(e.Year); w.WriteFP(e.Cost);
+            w.WriteNullable(e.General); w.WriteNullable(e.ArchetypeName); w.WriteNullable(e.Sprite);
+            w.WriteMap(e.Stats, Hoi4SaveIO.Str, Hoi4SaveIO.Fixed);
+            w.WriteMap(e.Resources, Hoi4SaveIO.Str, Hoi4SaveIO.I32);
+            w.Write(e.Order);
+            w.WriteNullable(e.Chassis); w.WriteNullable(e.Family); w.WriteNullable(e.ChassisParent);
+            w.Write(e.Legacy); w.Write(e.Obsolete);
+            w.WriteNullable(e.LegacyOf); w.WriteNullable(e.Owner);
+            w.Write(e.Design != null);
+            if (e.Design != null)
+            {
+                w.WriteStr(e.Design.Type);
+                w.Write(e.Design.Modules.Count);
+                foreach (var (slot, module) in e.Design.Modules) { w.WriteStr(slot); w.WriteStr(module); }
+                w.Write(e.Design.Upgrades.Count);
+                foreach (var (upgrade, level) in e.Design.Upgrades) { w.WriteStr(upgrade); w.Write(level); }
+            }
+            w.WriteStrings(e.Upgrades);
+            w.WriteNullable(e.VariantOf);
+            w.Write(e.Levels != null);
+            if (e.Levels != null) { w.Write(e.Levels.Length); foreach (int l in e.Levels) w.Write(l); }
+            w.WriteNullable(e.DisplayName);
+        }
+
+        static Entry ReadEntry(BinaryReader r)
+        {
+            var e = new Entry { Name = r.ReadString() };
+            e.Archetype = r.ReadNullable(); e.Parent = r.ReadNullable();
+            e.Year = r.ReadInt32(); e.Cost = r.ReadFP();
+            e.General = r.ReadNullable(); e.ArchetypeName = r.ReadNullable(); e.Sprite = r.ReadNullable();
+            var stats = new Dictionary<string, FP>();
+            r.ReadMap(stats, Hoi4SaveIO.ReadStr, Hoi4SaveIO.ReadFixed);
+            foreach (var kv in stats) e.Stats[kv.Key] = kv.Value;
+            var res = new Dictionary<string, int>();
+            r.ReadMap(res, Hoi4SaveIO.ReadStr, Hoi4SaveIO.ReadI32);
+            foreach (var kv in res) e.Resources[kv.Key] = kv.Value;
+            e.Order = r.ReadInt32();
+            e.Chassis = r.ReadNullable(); e.Family = r.ReadNullable(); e.ChassisParent = r.ReadNullable();
+            e.Legacy = r.ReadBoolean(); e.Obsolete = r.ReadBoolean();
+            e.LegacyOf = r.ReadNullable(); e.Owner = r.ReadNullable();
+            if (r.ReadBoolean())
+            {
+                var d = new Hoi4TankDesigns.Design { Type = r.ReadString() };
+                int m = r.ReadInt32();
+                for (int i = 0; i < m; i++) d.Modules.Add((r.ReadString(), r.ReadString()));
+                int u = r.ReadInt32();
+                for (int i = 0; i < u; i++) d.Upgrades.Add((r.ReadString(), r.ReadInt32()));
+                e.Design = d;
+                if (!Hoi4TankDesigns.IsKnownType(d.Type))
+                    ArchonLogger.LogWarning($"Hoi4EquipmentCatalog: the save's design {e.Name} is of {d.Type}, no longer a tank chassis", "game_production");
+            }
+            e.Upgrades = r.ReadStrings().ToArray();
+            e.VariantOf = r.ReadNullable();
+            if (r.ReadBoolean())
+            {
+                int k = r.ReadInt32();
+                e.Levels = new int[k];
+                for (int i = 0; i < k; i++) e.Levels[i] = r.ReadInt32();
+            }
+            e.DisplayName = r.ReadNullable();
+            return e;
         }
 
         // ---- retention ----------------------------------------------------------------------------------

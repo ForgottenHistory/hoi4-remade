@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Core;
+using Hoi4.SaveLoad;
 
 namespace Hoi4.Map
 {
@@ -17,6 +18,17 @@ namespace Hoi4.Map
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() => moved.Clear();
+
+        /// <summary>The section "capitals": the capitals moved in play, by tag (the rest are the history's).</summary>
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Register()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("capitals", 1,
+                w => w.WriteMap(moved, Hoi4.SaveLoad.Hoi4SaveIO.Str, Hoi4.SaveLoad.Hoi4SaveIO.U16),
+                (r, version) => r.ReadMap(moved, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16),
+                missing: () => moved.Clear());
+        }
 
         /// <summary>The country's capital province now (0 when unknown).</summary>
         public static ushort Of(string tag) =>

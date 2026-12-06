@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Core;
 using Core.Modding;
+using Hoi4.SaveLoad;
 using Hoi4.Research;
 using Newtonsoft.Json.Linq;
 using FP = Core.Data.FixedPoint64;
@@ -197,6 +198,32 @@ namespace Hoi4.Production
             groups.Clear(); triggerCache.Clear(); due.Clear(); designCount.Clear();
             loaded = compiled = subscribed = false;
             designed.Clear();
+        }
+
+        // the AI designer's memory: each country's design numbering, the countries past their first design day and
+        // those a technology made due (the designs themselves are catalogue entries, "equipment_catalog")
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("tank_designs", 1, SaveState, LoadState,
+                missing: () => { designCount.Clear(); designed.Clear(); due.Clear(); });
+        }
+
+        static void SaveState(BinaryWriter w)
+        {
+            w.WriteMap(designCount, Hoi4SaveIO.U16, Hoi4SaveIO.I32);
+            w.WriteIds(designed);
+            w.WriteIds(due);
+        }
+
+        static void LoadState(BinaryReader r, int version)
+        {
+            r.ReadMap(designCount, Hoi4SaveIO.ReadU16, Hoi4SaveIO.ReadI32);
+            designed.Clear();
+            r.ReadIds(designed);
+            due.Clear();
+            r.ReadIds(due);
         }
 
         static FP Num(JToken t) => t != null && t.Type != JTokenType.Null ? FP.FromDouble((double)t) : FP.Zero;

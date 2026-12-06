@@ -54,15 +54,113 @@ namespace Hoi4.Diplomacy
 
         static readonly List<Strategy> strategies = new List<Strategy>();
         static bool loaded;
-        // per country the strategies on, by index
-        static readonly Dictionary<ushort, HashSet<int>> active = new Dictionary<ushort, HashSet<int>>();
+        // per country the strategies on, by index (sorted: the values add up in the same order before and after a load)
+        static readonly Dictionary<ushort, SortedSet<int>> active = new Dictionary<ushort, SortedSet<int>>();
+        // a save's strategies on, by name and occurrence, read before the strategies were (EnsureLoaded applies them)
+        static Dictionary<ushort, List<(string name, int nth)>> pendingActive;
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
             strategies.Clear();
             active.Clear();
+            pendingActive = null;
             loaded = false;
+        }
+
+        // ---- saves (Docs/save-load.md) --------------------------------------------------------------------------
+        // The section "diplomacy_ai": the AI's memory, each country's strategies on (a strategy stays on until its
+        // abort trigger holds, so they can't be worked out again from the triggers alone). By name and occurrence (the
+        // nth strategy of that name), as the file's order may change.
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("diplomacy_ai", 1, Save, Load, missing: () => { active.Clear(); pendingActive = null; });
+        }
+
+        static void Save(BinaryWriter w)
+        {
+            var named = pendingActive ?? Named();
+            var countries = new List<ushort>(named.Keys);
+            countries.Sort();
+            int count = 0;
+            foreach (ushort c in countries) if (named[c].Count > 0) count++;
+            w.Write(count);
+            foreach (ushort c in countries)
+            {
+                var list = named[c];
+                if (list.Count == 0) continue;
+                w.Write(c);
+                w.Write(list.Count);
+                foreach (var (name, nth) in list) { w.Write(name ?? ""); w.Write(nth); }
+            }
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            active.Clear();
+            var named = new Dictionary<ushort, List<(string, int)>>();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                ushort c = r.ReadUInt16();
+                int m = r.ReadInt32();
+                var list = new List<(string, int)>();
+                for (int k = 0; k < m; k++) list.Add((r.ReadString(), r.ReadInt32()));
+                named[c] = list;
+            }
+            pendingActive = named;
+            if (loaded) ApplyPending();   // else EnsureLoaded applies them once the strategies are read
+        }
+
+        /// <summary>Each country's strategies on as (name, occurrence), in index order.</summary>
+        static Dictionary<ushort, List<(string, int)>> Named()
+        {
+            var nth = new int[strategies.Count];
+            var seen = new Dictionary<string, int>();
+            for (int i = 0; i < strategies.Count; i++)
+            {
+                seen.TryGetValue(strategies[i].Name ?? "", out int k);
+                nth[i] = k;
+                seen[strategies[i].Name ?? ""] = k + 1;
+            }
+            var named = new Dictionary<ushort, List<(string, int)>>();
+            foreach (var kv in active)
+            {
+                var list = new List<(string, int)>();
+                foreach (int i in kv.Value) list.Add((strategies[i].Name ?? "", nth[i]));
+                named[kv.Key] = list;
+            }
+            return named;
+        }
+
+        static void ApplyPending()
+        {
+            var named = pendingActive;
+            pendingActive = null;
+            active.Clear();
+            if (named == null) return;
+            var index = new Dictionary<(string, int), int>();
+            var seen = new Dictionary<string, int>();
+            for (int i = 0; i < strategies.Count; i++)
+            {
+                string name = strategies[i].Name ?? "";
+                seen.TryGetValue(name, out int k);
+                index[(name, k)] = i;
+                seen[name] = k + 1;
+            }
+            foreach (var kv in named)
+            {
+                var on = new SortedSet<int>();
+                foreach (var key in kv.Value)
+                {
+                    if (index.TryGetValue(key, out int i)) on.Add(i);
+                    else ArchonLogger.LogWarning($"Hoi4DiplomacyAI: the save's AI strategy {key.Item1} is no longer in {LuaFile}; skipped", "game_diplomacy");
+                }
+                if (on.Count > 0) active[kv.Key] = on;
+            }
         }
 
         static bool EnsureLoaded()
@@ -101,6 +199,7 @@ namespace Hoi4.Diplomacy
             });
             if (!Hoi4Script.Engine.RunFile(path))
                 ArchonLogger.LogWarning($"Hoi4DiplomacyAI: {LuaFile} failed: {Hoi4Script.Engine.LastError}", "game_diplomacy");
+            if (pendingActive != null) ApplyPending();   // a save loaded before the strategies were read
             return strategies.Count > 0;
         }
 
@@ -129,7 +228,7 @@ namespace Hoi4.Diplomacy
         static void UpdateStrategies(ushort country)
         {
             string tag = Hoi4Script.Country(country).Tag;
-            if (!active.TryGetValue(country, out var on)) active[country] = on = new HashSet<int>();
+            if (!active.TryGetValue(country, out var on)) active[country] = on = new SortedSet<int>();
             for (int i = 0; i < strategies.Count; i++)
             {
                 var s = strategies[i];

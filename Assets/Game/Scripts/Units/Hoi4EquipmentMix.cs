@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.IO;
+using Hoi4.SaveLoad;
 using Hoi4.Production;
 using FP = Core.Data.FixedPoint64;
 
@@ -122,6 +124,42 @@ namespace Hoi4.Units
             if (a == b || a == null) return false;
             if (b == null) return true;
             return Hoi4EquipmentCatalog.Compare(a, b) > 0;
+        }
+
+        /// <summary>For the saves: the versions by name with their shares, newest first.</summary>
+        public void Write(BinaryWriter w)
+        {
+            w.Write(items.Count);
+            foreach (var it in items) { w.WriteStr(it.Entry?.Name); w.WriteFP(it.Share); }
+        }
+
+        /// <summary>What Write wrote, in place of what the mix holds. A version no longer in the catalogue is dropped
+        /// (the others share its part); returns how many were.</summary>
+        public int Read(BinaryReader r)
+        {
+            items.Clear();
+            int n = r.ReadInt32(), dropped = 0;
+            for (int i = 0; i < n; i++)
+            {
+                string name = r.ReadString();
+                FP share = r.ReadFP();
+                var e = Hoi4EquipmentCatalog.Get(name);
+                if (e == null) { dropped++; continue; }
+                items.Add(new Item { Entry = e, Share = share });
+            }
+            if (dropped > 0 && items.Count > 0)
+            {
+                FP sum = FP.Zero;
+                foreach (var it in items) sum += it.Share;
+                for (int i = 0; i < items.Count && sum > FP.Zero; i++)
+                {
+                    var it = items[i];
+                    it.Share /= sum;
+                    items[i] = it;
+                }
+                Normalise();
+            }
+            return dropped;
         }
 
         /// <summary>Drop dust shares and give the newest the remainder, so the shares add up to exactly 1.</summary>

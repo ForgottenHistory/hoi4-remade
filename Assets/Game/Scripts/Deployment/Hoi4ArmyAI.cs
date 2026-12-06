@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using Core;
 using Hoi4.Production;
+using Hoi4.SaveLoad;
 using Hoi4.Units;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -106,6 +107,65 @@ namespace Hoi4.Deployment
         // Design searches by everything they depend on (start, role, what's on offer, equipment costs): countries
         // with the same templates and technology (most of them in 1936) get the same design, searched once
         static readonly Dictionary<string, (Layout layout, double score)> searchMemo = new Dictionary<string, (Layout, double)>();
+
+        // ---- saves (section "army_ai", registered by Hoi4Deployment) ------------------------------------
+
+        /// <summary>Each country's plan (role templates, recruitment shares, factories by archetype as string ids,
+        /// military factories counted) and the reviews waiting, in country order. The shares are doubles (the AI's
+        /// own arithmetic, not game state): written as their bits, so a load gives the same plan bit for bit.</summary>
+        internal static void Save(System.IO.BinaryWriter w)
+        {
+            var countries = new List<ushort>(plans.Keys);
+            countries.Sort();
+            var archetypes = Hoi4Divisions.Archetypes;
+            w.Write(countries.Count);
+            foreach (ushort c in countries)
+            {
+                var p = plans[c];
+                w.Write(c);
+                for (int r = 0; r < RoleCount; r++) w.WriteNullable(p.Templates[r]);
+                for (int r = 0; r < RoleCount; r++) w.Write(System.BitConverter.DoubleToInt64Bits(p.Shares[r]));
+                w.Write(p.Military);
+                int n = 0;
+                for (int a = 0; a < p.Factories.Length && a < archetypes.Length; a++) if (p.Factories[a] != 0) n++;
+                w.Write(n);
+                for (int a = 0; a < p.Factories.Length && a < archetypes.Length; a++)
+                    if (p.Factories[a] != 0) { w.Write(archetypes[a]); w.Write(p.Factories[a]); }
+            }
+            w.WriteIds(pending);
+        }
+
+        internal static void Load(System.IO.BinaryReader r, int version)
+        {
+            plans.Clear();
+            pending.Clear();
+            searchMemo.Clear();
+            subs.Clear();
+            var archetypes = Hoi4Divisions.Archetypes;
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                ushort c = r.ReadUInt16();
+                var p = new Plan { Factories = new int[archetypes.Length] };
+                for (int k = 0; k < RoleCount; k++) p.Templates[k] = r.ReadNullable();
+                for (int k = 0; k < RoleCount; k++) p.Shares[k] = System.BitConverter.Int64BitsToDouble(r.ReadInt64());
+                p.Military = r.ReadInt32();
+                int f = r.ReadInt32();
+                for (int k = 0; k < f; k++)
+                {
+                    string archetype = r.ReadString();
+                    int factories = r.ReadInt32();
+                    int a = System.Array.IndexOf(archetypes, archetype);
+                    if (a < 0) { ArchonLogger.LogWarning($"Hoi4ArmyAI: the save's archetype {archetype} is no longer in the data; its factories dropped", "game_saveload"); continue; }
+                    p.Factories[a] = factories;
+                }
+                plans[c] = p;
+            }
+            r.ReadIds(pending);
+        }
+
+        /// <summary>A save without the section: no plans (each country reviews again in its first week).</summary>
+        internal static void Clear() { plans.Clear(); pending.Clear(); }
 
         /// <summary>The country's plan, null before its first review.</summary>
         public static Plan PlanOf(ushort country) => plans.TryGetValue(country, out var p) ? p : null;

@@ -186,6 +186,7 @@ end
             lastOwner = lastCtrl = null; ownedProvinces.Clear(); touchedStates.Clear();
             neighboursFresh = false;
             randomSeed = randomCalls = 0;
+            restoredControllers = null;
         }
 
         /// <summary>Make the engine, the scopes and the bindings. Needs the countries, the regions and the state data.</summary>
@@ -301,6 +302,7 @@ end
             LoadIdeaScripts();  // the ideas' on_add and on_remove
             IsReady = true;
             CaptureStartStates();   // owned_states_at_game_start
+            RegisterSave();         // the section "script" (Hoi4Script.Save.cs)
             ArchonLogger.Log($"Hoi4Script: {countries.Count} countries, {states.Count} states, "
                              + $"{countryType.MethodNames.Count} country and {stateType.MethodNames.Count} state methods", Channel);
             return true;
@@ -561,6 +563,7 @@ end
                 System.Array.Copy(owner, lastOwner, owner.Length);
                 System.Array.Copy(ctrl, lastCtrl, ctrl.Length);
                 RebuildExisting();
+                QueueRestoredControlChanges();   // after a load: the states that changed hands just before the save
                 return;
             }
             // the provinces that changed hands, and their states

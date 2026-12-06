@@ -46,6 +46,7 @@ namespace Hoi4.Modifiers
             tags.Clear();
             current.Clear();
             ownColor.Clear();
+            relabel.Clear();
             gameState = null;
             Version = 0;
         }
@@ -164,6 +165,50 @@ namespace Hoi4.Modifiers
             if (t == null) return null;
             int i = Hoi4Politics.Index(ideology);
             return (i >= 0 && i < 4 ? t.Adjs[i] : null) ?? t.Adj;
+        }
+
+        // ---- save and load (Docs/save-load.md) ------------------------------------------------------------
+        // Section "cosmetic": the cosmetic tag each country wears, and the own colours kept for dropping one (the
+        // engine saves the country colour in force). A save without it: none worn.
+
+        static readonly HashSet<ushort> relabel = new HashSet<ushort>();   // changed by the load: labels placed again
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("cosmetic", 1, Save, Load, missing: () =>
+            {
+                foreach (ushort c in current.Keys) relabel.Add(c);
+                current.Clear();
+            });
+        }
+
+        static void Save(BinaryWriter w)
+        {
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, current, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Str);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, ownColor, Hoi4.SaveLoad.Hoi4SaveIO.U16,
+                (wr, c) => { wr.Write(c.r); wr.Write(c.g); wr.Write(c.b); wr.Write(c.a); });
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            var before = new Dictionary<ushort, string>(current);
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, current, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr);
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, ownColor, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16,
+                rd => new UnityEngine.Color32(rd.ReadByte(), rd.ReadByte(), rd.ReadByte(), rd.ReadByte()));
+            // a tag the data lacks is still worn (as set_cosmetic_tag allows): has_cosmetic_tag sees it, names fall back
+            foreach (var kv in before) if (Of(kv.Key) != kv.Value) relabel.Add(kv.Key);
+            foreach (var kv in current) if (!before.ContainsKey(kv.Key)) relabel.Add(kv.Key);
+        }
+
+        /// <summary>After every section has loaded (Hoi4Modifiers.AfterLoad): names and flags may have changed, so
+        /// the UI's caches see a new Version and the changed countries' labels are placed again.</summary>
+        internal static void AfterLoad()
+        {
+            Version++;
+            foreach (ushort c in relabel) global::Map.Rendering.Labels.MapLabelText.Invalidate(c);
+            relabel.Clear();
         }
 
         /// <summary>A cosmetic tag's name for an effect text ("British Raj"); the key without names.</summary>

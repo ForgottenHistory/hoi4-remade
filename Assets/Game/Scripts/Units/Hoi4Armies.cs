@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Core.Units;
+using Hoi4.SaveLoad;
 using UnityEngine;
 
 namespace Hoi4.Units
@@ -278,6 +279,8 @@ namespace Hoi4.Units
             while (Engine.ArchonEngine.Instance == null || Engine.ArchonEngine.Instance.GameState == null
                    || Engine.ArchonEngine.Instance.GameState.EventBus == null)
                 yield return null;
+            Hoi4.SaveLoad.Hoi4Saves.Register("armies", 1, Save, Load, missing: () => { Clear(); Version++; });
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += OnLoaded;
             destroyedSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitDestroyedEvent>(e => { if (e.Layer == 0) Remove(e.UnitID); });
             // a division given to another country (a civil war) leaves its army, as if gone
             ownerSub = Engine.ArchonEngine.Instance.GameState.EventBus.Subscribe<UnitOwnerChangedEvent>(e => { if (e.Layer == 0) Remove(e.UnitID); });
@@ -286,6 +289,7 @@ namespace Hoi4.Units
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= OnLoaded;
             destroyedSub?.Dispose();
             ownerSub?.Dispose();
         }
@@ -400,6 +404,73 @@ namespace Hoi4.Units
         }
 
         static bool IsAI(Hoi4Army a) => a.Owner != Player;
+
+        // ---- save and load (Docs/save-load.md) -------------------------------------------------------------------
+
+        void Clear()
+        {
+            armies.Clear(); armyOf.Clear(); groups.Clear(); promoted.Clear();
+            nextId = 1; nextGroupId = 1;
+        }
+
+        /// <summary>Section "armies": the next army and army group ids; every country's armies (id, owner, name,
+        /// colour slot, general, divisions in order) and army groups (id, owner, number, colour slot, field marshal,
+        /// armies in order); the promotions (when each general became a field marshal).</summary>
+        void Save(System.IO.BinaryWriter w)
+        {
+            w.Write(nextId); w.Write(nextGroupId);
+            w.Write(armies.Count);
+            foreach (var a in armies)
+            {
+                w.Write(a.Id); w.Write(a.Owner); w.WriteStr(a.Name); w.Write(a.ColorSlot); w.WriteNullable(a.General);
+                w.Write(a.Units.Count);
+                foreach (ushort u in a.Units) w.Write(u);
+            }
+            w.Write(groups.Count);
+            foreach (var g in groups)
+            {
+                w.Write(g.Id); w.Write(g.Owner); w.Write(g.Number); w.Write(g.ColorSlot); w.WriteNullable(g.Marshal);
+                w.Write(g.Armies.Count);
+                foreach (int id in g.Armies) w.Write(id);
+            }
+            w.WriteMap(promoted, Hoi4.SaveLoad.Hoi4SaveIO.Str, (ww, hour) => ww.Write(hour));
+        }
+
+        void Load(System.IO.BinaryReader r, int version)
+        {
+            Clear();
+            nextId = r.ReadInt32(); nextGroupId = r.ReadInt32();
+            int na = r.ReadInt32();
+            for (int i = 0; i < na; i++)
+            {
+                var a = new Hoi4Army { Id = r.ReadInt32(), Owner = r.ReadUInt16(), Name = r.ReadString(), ColorSlot = r.ReadInt32(), General = r.ReadNullable() };
+                int nu = r.ReadInt32();
+                for (int k = 0; k < nu; k++)
+                {
+                    ushort u = r.ReadUInt16();
+                    if (armyOf.ContainsKey(u)) continue; // in one army at most
+                    a.Units.Add(u);
+                    armyOf[u] = a;
+                }
+                armies.Add(a);
+            }
+            int ng = r.ReadInt32();
+            for (int i = 0; i < ng; i++)
+            {
+                var g = new Hoi4ArmyGroup { Id = r.ReadInt32(), Owner = r.ReadUInt16(), Number = r.ReadInt32(), ColorSlot = r.ReadInt32(), Marshal = r.ReadNullable() };
+                int n = r.ReadInt32();
+                for (int k = 0; k < n; k++) g.Armies.Add(r.ReadInt32());
+                groups.Add(g);
+            }
+            r.ReadMap(promoted, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, rr => rr.ReadUInt64());
+            Version++;
+        }
+
+        void OnLoaded()
+        {
+            Version++;
+            Changed?.Invoke(); // the army cards
+        }
 
         static string Ordinal(int n)
         {

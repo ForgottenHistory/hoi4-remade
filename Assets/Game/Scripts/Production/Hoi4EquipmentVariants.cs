@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Core;
+using Hoi4.SaveLoad;
 using Hoi4.Units;
 using FP = Core.Data.FixedPoint64;
 
@@ -33,6 +34,17 @@ namespace Hoi4.Production
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() => made.Clear();
+
+        // the variants' numbering per country (the catalogue entries themselves are in "equipment_catalog")
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4Saves.Register("equipment_variants", 1,
+                w => w.WriteMap(made, Hoi4SaveIO.U16, Hoi4SaveIO.I32),
+                (r, version) => r.ReadMap(made, Hoi4SaveIO.ReadU16, Hoi4SaveIO.ReadI32),
+                missing: () => made.Clear());
+        }
 
         /// <summary>The upgrades a variant of the equipment can have, in the file's order (empty: none).</summary>
         public static string[] Upgrades(string equipment) =>

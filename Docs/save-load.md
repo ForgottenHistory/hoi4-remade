@@ -29,47 +29,66 @@ as if it had never stopped. HOI4's own windows: the Save Game and Load Game wind
 ## Checking it
 
 Bridge commands `save NAME` and `load NAME`, and `savecheck`: save, load at once, save again, and compare the two
-files section by section (a section that differs lost or changed something on the way). The longer test: save, play
-30 days and note the state, load, play the same 30 days, and compare the recordings.
+files section by section (a section that differs lost or changed something on the way). It can't see state that is
+never saved (it is the same on both sides), so the longer test: `save X`, play 30 days, `save P`; `load X`, play the
+same 30 days, `save Q`; `savecompare P Q`. Run `load X` twice first and compare those two (a loaded game must play
+out the same both times), so a difference is the save's and not the simulation's. To find what differs, shrink the
+window (`advance 1 hours`) and decode the first differing section at the byte `savecompare` names.
+
+Every keyed collection is written in key order (`Hoi4SaveIO`): a Dictionary's or HashSet's own order depends on its
+insert and remove history, and the same state must write the same bytes before and after a load.
+
+The clock is held (`TimeManager.AddHold`, `Hoi4Simulation.Loading`) until the content has loaded: loading the
+decisions writes the start's variables, missions and effects, so time started early (a key, the bridge) used to
+apply them on a later day, and a save made before then lacked them.
+
+**State (2026-12-06):** 62 sections. `savecheck` is clean. In peace, 30 days played on and the same 30 days after a
+load are byte for byte the same. In war they are not, and the difference is the war AI's: it walks hash sets and
+dictionaries (a plan's `Section`, `Units`, `Slot`...) in their own iteration order, which in a running game follows the
+history of removals and reused slots, while a loaded game's collections hold the same contents in another order.
+Sorting the save doesn't help (the running game still walks its own order); every walk whose order decides something
+has to be in a canonical order. That is the determinism item in Docs/to-look-at.md, and the last step here.
 
 ## Progress
 
 ### 1. Framework and windows
-- [ ] Engine: named sections with versions, the player's tag in the header, the extension set by the game
-- [ ] Engine: an hour-boundary load (paused), `GameLoadedEvent` for the UI
-- [ ] Save Game window: the list, the file name (HOI4's default `TAG_YYYY_MM_DD_HH`), Save, Back; Local tab, Cloud greyed
-- [ ] Load Game window: the list, Load, Back
-- [ ] Rows: the player's flag, name, game date; Delete opens Delete file (the confirmation popup)
-- [ ] The escape menu's Load Game and Save Game open them
-- [ ] Bridge: `save`, `load`, `savecheck`
+- [x] Engine: named sections with versions, the player's tag in the header, the extension set by the game
+- [x] Engine: an hour-boundary load (paused), `GameLoadedEvent` for the UI
+- [x] Save Game window: the list, the file name (HOI4's default `TAG_YYYY_MM_DD_HH`), Save, Back; Local tab, Cloud greyed
+- [x] Load Game window: the list, Load, Back
+- [x] Rows: the player's flag, name, game date; Delete opens Delete file (the confirmation popup)
+- [x] The escape menu's Load Game and Save Game open them
+- [x] Bridge: `save`, `load`, `savecheck`
 
 ### 2. Game state, a section each (S/M/L: size of the save code)
-- [ ] Engine coverage check: everything the game keeps in the engine (unit system, resources incl. manpower and
+- [x] Engine coverage check (fixed: the engine's diplomacy was never saved, the movement queue's blocked units
+      weren't, and countries, units and diplomacy were written in hash order): everything the game keeps in the engine (unit system, resources incl. manpower and
       stockpiles, characters, modifiers, diplomacy pairs, dynamic countries, control-change ticks, player country)
-- [ ] Equipment catalog: designs registered in play (first: divisions, stockpiles and lines point at them) (M)
-- [ ] Modifiers: ideas and laws with expiry; political power, command power, stability, war support (M)
-- [ ] Politics: parties, shares, leaders, names, elections; cosmetic tags and colours (M)
-- [ ] Characters: leaders created in play, party leaders; commanders' skills, experience, traits (M)
-- [ ] Research: slots, progress, known, bonuses, sharing groups (M)
-- [ ] Focus: tree, done, current, progress (S)
-- [ ] Doctrines (M)
-- [ ] Production: lines (naval lines too), known equipment, obsolete; variants and tank designs made; frozen equipment bonuses (M). Ship designs made in play are already in the navy's section.
-- [ ] Construction: queues; building levels and slots added; naval bases; railways and hubs (M)
-- [ ] Deployment: orders and lines; army AI plans (M)
-- [ ] Divisions: each division's state, templates, priorities, numbering, sub-units (L)
-- [ ] Units around them: supply ratio, training, redeployment, retreats, experience, commander battle XP (M)
-- [ ] Equipment: stockpile version mixes (S)
-- [ ] Armies and army groups, promotions (M)
-- [ ] Battle plans and offensives; their AI states (L)
-- [ ] Diplomacy: wars, factions, subjects, pacts, war goals, opinion, requests, rules; civil wars; diplomacy AI (L)
-- [ ] War: war score points, war starts, pending conferences; world tension; claims; state cores, resources, victory
+- [x] Equipment catalog: designs registered in play (first: divisions, stockpiles and lines point at them) (M)
+- [x] Modifiers: ideas and laws with expiry; political power, command power, stability, war support (M)
+- [x] Politics: parties, shares, leaders, names, elections; cosmetic tags and colours (M)
+- [x] Characters: leaders created in play, party leaders; commanders' skills, experience, traits (M)
+- [x] Research: slots, progress, known, bonuses, sharing groups (M)
+- [x] Focus: tree, done, current, progress (S)
+- [x] Doctrines (M)
+- [x] Production: lines (naval lines too), known equipment, obsolete; variants and tank designs made; frozen equipment bonuses (M). Ship designs made in play are already in the navy's section.
+- [x] Construction: queues; building levels and slots added; naval bases; railways and hubs (M)
+- [x] Deployment: orders and lines; army AI plans (M)
+- [x] Divisions: each division's state, templates, priorities, numbering, sub-units (L)
+- [x] Units around them: supply ratio, training, redeployment, retreats, experience, commander battle XP (M)
+- [x] Equipment: stockpile version mixes (S)
+- [x] Armies and army groups, promotions (M)
+- [x] Battle plans and offensives; their AI states (L)
+- [ ] A loaded war plays out as the running one: the war AI's walks over hash collections in a canonical order (see State above)
+- [x] Diplomacy: wars, factions, subjects, pacts, war goals, opinion, requests, rules; civil wars; diplomacy AI (L)
+- [x] War: war score points, war starts, pending conferences; world tension; claims; state cores, resources, victory
       points; moved capitals (M)
-- [ ] Events: queue, open events, fired once; on_actions queue and startup (S)
-- [ ] Decisions: categories, allowed, running, re-enable (M)
-- [ ] Script: variables, arrays, event targets, flags, state flags, demilitarised, dynamic modifiers, state dynamic
+- [x] Events: queue, open events, fired once; on_actions queue and startup (S)
+- [x] Decisions: categories, allowed, running, re-enable (M)
+- [x] Script: variables, arrays, event targets, flags, state flags, demilitarised, dynamic modifiers, state dynamic
       modifiers (M)
-- [ ] Weather (M)
+- [x] Weather (M)
 - [x] AI profiles: the AI settings layer and countries' overrides (`ai_profiles`, Docs/ai-settings.md; a save without it loads with none) (S)
 - [x] Game rules: the options chosen (`game_rules`; a save without it loads with every default) (S)
 - [x] AI strategy plans: the plans on per country (`strategy_plans`; a save without it checks them again) (S)
-- [ ] Rebuild after load: modifiers re-pushed, caches dropped, map and screens refreshed
+- [x] Rebuild after load: modifiers re-pushed, caches dropped, map and screens refreshed

@@ -42,6 +42,9 @@ namespace Hoi4.Units
             Hoi4.Production.Hoi4EquipmentBonuses.Clear(country);   // a doctrine's equipment bonuses too
         }
 
+        /// <summary>After a load: this cache only (the equipment bonuses' state is the production's, loaded itself).</summary>
+        public static void DropCache() => cache.Clear();
+
         public static void ClearAll()
         {
             cache.Clear();

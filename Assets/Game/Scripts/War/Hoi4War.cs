@@ -5,6 +5,7 @@ using Core;
 using Core.Systems;
 using Core.Units;
 using Hoi4.Map;
+using Hoi4.SaveLoad;
 using Hoi4.Units;
 using UnityEngine;
 using FP = Core.Data.FixedPoint64;
@@ -71,6 +72,7 @@ namespace Hoi4.War
 
         void OnDestroy()
         {
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= AfterLoad;
             if (subscriptions != null) foreach (var s in subscriptions) s?.Dispose();
             if (ownedBuffer.IsCreated) ownedBuffer.Dispose();
             if (Instance == this) Instance = null;
@@ -92,12 +94,75 @@ namespace Hoi4.War
             {
                 gameState.EventBus.Subscribe<ProvinceControllerChangedEvent>(e => OnControllerChanged(e.ProvinceId, e.OldController, e.NewController)),
             };
+            Hoi4.SaveLoad.Hoi4Saves.Register("war", 1, Save, Load, Missing);
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += AfterLoad;
         }
 
         static ushort Player => StarterKit.Initializer.Instance?.PlayerState?.PlayerCountryId ?? 0;
 
         /// <summary>A province's victory points (0 when none).</summary>
         public int VictoryPoints(ushort province) => victoryPoints.TryGetValue(province, out int v) ? v : 0;
+
+        /// <summary>A province's victory points changed in play (add_victory_points; the state data holds them too).</summary>
+        public void SetVictoryPoints(ushort province, int value)
+        {
+            if (value > 0) victoryPoints[province] = value; else victoryPoints.Remove(province);
+        }
+
+        // --- Save and load (Docs/save-load.md) -----------------------------------------------------------
+        // The section "war": the day count, participation points, war start days and the conferences still to come.
+        // Saving is not allowed while the player's conference is open, so the open conference isn't saved. Victory
+        // points are the state data's (the section "territory"): taken again from it after a load.
+
+        void Save(System.IO.BinaryWriter w)
+        {
+            w.Write(day);
+            w.WriteMap(points, (bw, k) => { bw.Write(k.country); bw.Write(k.enemy); }, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+            w.WriteMap(warStart, (bw, k) => { bw.Write(k.Item1); bw.Write(k.Item2); }, Hoi4.SaveLoad.Hoi4SaveIO.I32);
+            w.Write(pendingConferences.Count);
+            foreach (ushort c in pendingConferences) w.Write(c);
+        }
+
+        void Load(System.IO.BinaryReader r, int version)
+        {
+            CloseConference();
+            day = r.ReadInt32();
+            r.ReadMap(points, br => (br.ReadUInt16(), br.ReadUInt16()), Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+            r.ReadMap(warStart, br => (br.ReadUInt16(), br.ReadUInt16()), Hoi4.SaveLoad.Hoi4SaveIO.ReadI32);
+            pendingConferences.Clear();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++) pendingConferences.Add(r.ReadUInt16());
+        }
+
+        /// <summary>A save without the section: no points and no conferences to come; the wars count their days
+        /// from the next day (as if just declared).</summary>
+        void Missing()
+        {
+            CloseConference();
+            points.Clear();
+            warStart.Clear();
+            pendingConferences.Clear();
+        }
+
+        /// <summary>A load while the player's conference is open (from the escape menu): the loaded game has none.</summary>
+        void CloseConference()
+        {
+            if (Conference == null) return;
+            Conference = null;
+            resumeAfterConference = false;
+            ConferenceClosed?.Invoke();
+        }
+
+        void AfterLoad()
+        {
+            victoryPoints.Clear();
+            foreach (int s in Hoi4Regions.States)
+            {
+                var info = Hoi4StateData.Get(s);
+                if (info == null) continue;
+                foreach (var kv in info.VictoryPoints) victoryPoints[(ushort)kv.Key] = kv.Value;
+            }
+        }
 
         // --- War participation --------------------------------------------------------------------------
 

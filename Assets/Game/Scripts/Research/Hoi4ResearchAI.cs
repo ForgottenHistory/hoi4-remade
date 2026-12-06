@@ -102,6 +102,31 @@ namespace Hoi4.Research
             countedDay = -1;
         }
 
+        // The weekly factory count (majors, dockyards) is saved with the day it was taken (section "research_ai"):
+        // recounting at the load instead would move every later recount day and change is_major answers.
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Register()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("research_ai", 1, Save, Load,
+                missing: () => { majors.Clear(); naval.Clear(); countedDay = -1; });
+        }
+
+        static void Save(System.IO.BinaryWriter w)
+        {
+            w.Write(countedDay);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteIds(w, majors);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, naval, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.I32);
+        }
+
+        static void Load(System.IO.BinaryReader r, int version)
+        {
+            countedDay = r.ReadInt32();
+            majors.Clear();
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadIds(r, majors);
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, naval, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadI32);
+        }
+
         // ---- triggers for other AI systems (Hoi4TankDesigns) ------------------------------------------------
 
         /// <summary>A trigger block compiled once (the same triggers the research AI knows).</summary>

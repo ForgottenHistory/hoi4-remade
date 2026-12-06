@@ -145,6 +145,7 @@ namespace Hoi4.Units
             for (int p = 1; p < Width * Rows; p++) Write((ushort)p);
             Shader.SetGlobalTexture(TexId, texture);
             dirty = true;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += OnLoaded;
 
             movementQueue = gameState.Units.MovementQueue;
             movementQueue.Arrived += Arrived;
@@ -160,8 +161,19 @@ namespace Hoi4.Units
         Core.Units.UnitMovementQueue movementQueue;
         void Arrived(ushort unitId, ushort from, ushort to) => OnArrived(unitId, to);
 
+        /// <summary>After a load (nothing of its own is saved: control is the engine's): the shared whole-map reads
+        /// are dropped and the occupation colours painted again, as a load sends no control events.</summary>
+        void OnLoaded()
+        {
+            ResetIndex();
+            if (gameState == null || data == null) return;
+            for (int p = 1; p < Width * Rows; p++) Write((ushort)p);
+            dirty = true;
+        }
+
         void OnDestroy()
         {
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= OnLoaded;
             if (movementQueue != null) movementQueue.Arrived -= Arrived;
             if (subscriptions != null)
                 foreach (var s in subscriptions) s?.Dispose();

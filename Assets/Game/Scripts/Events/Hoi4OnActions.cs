@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using Core;
 using Core.Modding;
+using Hoi4.SaveLoad;
 using Hoi4.Scripts;
 using Scripting;
 
@@ -22,6 +23,8 @@ namespace Hoi4.Events
     ///   Hooks queued before the game's first day (history setting up) are dropped. Which hooks are wired up is
     ///   listed in Docs/germany-playable.md.
     /// Effects run in the simulation's day (Hoi4Script.RunEffect), seeded by the hook, the country and the day.
+    /// Saved as the section "on_actions": whether on_startup ran, how many of the history's start effects ran, and
+    /// the hooks queued for the next hour.
     /// </summary>
     public static class Hoi4OnActions
     {
@@ -46,8 +49,10 @@ namespace Hoi4.Events
         public static bool IsLoaded => hooks != null;
 
         // the history's effects that no data file carries (start_effect: create_dynamic_country, state variables...),
-        // in the files' order, before on_startup
+        // in the files' order, before on_startup; the first startEffectsRun of them have run (the list is kept, so a
+        // save from before the first day, loaded later, still runs them)
         static readonly List<(string tag, ScriptFunctionRef effect)> startEffects = new List<(string, ScriptFunctionRef)>();
+        static int startEffectsRun;
 
         /// <summary>A country's history effect for the 1936 start (start_effect in the decisions' categories file).</summary>
         public static void AddStartEffect(string tag, ScriptFunctionRef effect)
@@ -56,7 +61,66 @@ namespace Hoi4.Events
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() { hooks = null; startupDone = false; ownHooks.Clear(); queued.Clear(); flushing = false; startEffects.Clear(); }
+        static void Reset() { hooks = null; startupDone = false; ownHooks.Clear(); queued.Clear(); flushing = false; startEffects.Clear(); startEffectsRun = 0; }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Register()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4Saves.Register("on_actions", 1, Save, Load, missing: () =>
+            {
+                // a save from before on_actions were saved: its game had begun
+                startupDone = true;
+                startEffectsRun = startEffects.Count;
+                queued.Clear();
+                ArchonLogger.LogWarning("Hoi4OnActions: the save has no on_actions; on_startup counted as run, nothing queued", "game_events");
+            });
+        }
+
+        // ---- saves ----
+
+        static void Save(System.IO.BinaryWriter w)
+        {
+            w.Write(startupDone);
+            w.Write(startEffectsRun);
+            w.Write(queued.Count);
+            foreach (var q in queued)       // in the order queued
+            {
+                w.Write(q.hook ?? "");
+                w.Write(q.root);
+                w.Write(q.from);
+                switch (q.fromFrom)
+                {
+                    case CountryScope c: w.Write((byte)1); w.Write(c.Id); break;
+                    case StateScope st: w.Write((byte)2); w.Write(st.Id); break;
+                    default:
+                        if (q.fromFrom != null)
+                            ArchonLogger.LogWarning($"Hoi4OnActions: {q.hook}'s FROM.FROM ({q.fromFrom.GetType().Name}) can't be saved; saved as none", "game_events");
+                        w.Write((byte)0);
+                        break;
+                }
+            }
+        }
+
+        static void Load(System.IO.BinaryReader r, int version)
+        {
+            startupDone = r.ReadBoolean();
+            startEffectsRun = r.ReadInt32();
+            queued.Clear();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                string hook = r.ReadString();
+                ushort root = r.ReadUInt16(), from = r.ReadUInt16();
+                object fromFrom = null;
+                switch (r.ReadByte())
+                {
+                    case 1: fromFrom = Hoi4Script.Country(r.ReadUInt16()); break;
+                    case 2: fromFrom = Hoi4Script.State(r.ReadInt32()); break;
+                }
+                queued.Add((hook, root, from, fromFrom));
+            }
+        }
 
         /// <summary>A game system: the hook happened (ROOT, FROM and FROM.FROM as HOI4 documents them for it); it runs
         /// at the next hour. Dropped before the first day, and for hooks no file uses.</summary>
@@ -190,14 +254,15 @@ namespace Hoi4.Events
 
         static void RunStartEffects()
         {
-            for (int i = 0; i < startEffects.Count; i++)
+            int from = startEffectsRun;
+            for (int i = from; i < startEffects.Count; i++)
             {
                 ushort c = Hoi4Script.Country(startEffects[i].tag).Id;
-                if (c != 0) Hoi4Script.RunEffect(startEffects[i].effect, c, 1_000_000 + i);
+                if (c != 0) Hoi4Script.RunEffect(startEffects[i].effect, c, 1_000_000 + i - from);   // seeded by the place in this run
             }
-            if (startEffects.Count > 0)
-                Core.Recording.SessionRecorder.Note("history", "start_effects", 0, 0, 0, 0, $"{startEffects.Count} countries' history effects run");
-            startEffects.Clear();
+            startEffectsRun = startEffects.Count;
+            if (startEffectsRun > from)
+                Core.Recording.SessionRecorder.Note("history", "start_effects", 0, 0, 0, 0, $"{startEffectsRun - from} countries' history effects run");
         }
 
         public static void SimulateDay(int day)
@@ -215,7 +280,7 @@ namespace Hoi4.Events
                 RunStartEffects();
                 Fire("on_startup", 0);
             }
-            else if (startEffects.Count > 0) RunStartEffects();
+            else if (startEffects.Count > startEffectsRun) RunStartEffects();
             var time = Engine.ArchonEngine.Instance.GameState.Time.GetCurrentGameTime();
             foreach (ushort c in Hoi4Script.ExistingCountries())
             {

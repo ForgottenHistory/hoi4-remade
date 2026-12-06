@@ -56,6 +56,46 @@ namespace Hoi4.Diplomacy
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { originalOf.Clear(); active.Clear(); used.Clear(); }
 
+        // ---- saves (Docs/save-load.md) --------------------------------------------------------------------------
+        // The section "civil_wars": each dynamic country's original, the civil wars being fought (the war's id is
+        // Hoi4Diplomacy's, saved there with its next id) and the dynamic tags given out. The country itself (tag,
+        // colour) is the engine's; what the other systems copied to it is in their own sections.
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("civil_wars", 1, Save, Load, missing: Reset);
+        }
+
+        static void Save(System.IO.BinaryWriter w)
+        {
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, originalOf, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.U16);
+            w.Write(active.Count);
+            foreach (var cw in active)
+            {
+                w.Write(cw.Original);
+                w.Write(cw.Revolter);
+                w.Write(cw.WarId);
+                Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, cw.Ideology);
+            }
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteIds(w, used);
+        }
+
+        static void Load(System.IO.BinaryReader r, int version)
+        {
+            Reset();
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, originalOf, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16);
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+                active.Add(new CivilWar
+                {
+                    Original = r.ReadUInt16(), Revolter = r.ReadUInt16(), WarId = r.ReadInt32(),
+                    Ideology = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r),
+                });
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadIds(r, used);
+        }
+
         static GameState State => Engine.ArchonEngine.Instance != null ? Engine.ArchonEngine.Instance.GameState : null;
 
         // ---- queries ------------------------------------------------------------------------------------------

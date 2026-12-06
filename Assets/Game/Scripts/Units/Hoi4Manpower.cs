@@ -5,6 +5,7 @@ using Core;
 using Core.Loaders;
 using Core.Modding;
 using Core.Resources;
+using Hoi4.SaveLoad;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using FP = Core.Data.FixedPoint64;
@@ -79,6 +80,8 @@ namespace Hoi4.Units
                    || !Hoi4.Modifiers.Hoi4Modifiers.IsReady)
                 yield return null;
             gameState = Engine.ArchonEngine.Instance.GameState;
+            Hoi4.SaveLoad.Hoi4Saves.Register("manpower", 1, Save, Load,
+                missing: () => ArchonLogger.LogWarning("Hoi4Manpower: the save has no manpower section; the recruitable manpower of the game before is kept", "game_units"));
 
             var resources = gameState.Resources;
             Hoi4Equipment.EnsureResources(gameState);
@@ -236,6 +239,24 @@ namespace Hoi4.Units
                 if (d.Strength < full) { d.Strength = full; changed = true; }
             }
             if (changed) Hoi4UnitCounters.Instance?.MarkDirty(); // strength bars
+        }
+
+        /// <summary>Section "manpower": each country's recruitable manpower (the pool moves by its change when the
+        /// conscription modifiers change, so the last value is state) and population (civil wars move it), and the
+        /// countries with a pool. The pool itself is the engine's resource, saved with the game.</summary>
+        void Save(BinaryWriter w)
+        {
+            w.WriteMap(recruitable, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+            w.WriteMap(population, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+            w.WriteIds(countries);
+        }
+
+        void Load(BinaryReader r, int version)
+        {
+            r.ReadMap(recruitable, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+            r.ReadMap(population, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+            countries.Clear();
+            r.ReadIds(countries);
         }
 
         static FP Num(JToken t) => t != null && t.Type != JTokenType.Null ? FP.FromDouble((double)t) : FP.Zero;

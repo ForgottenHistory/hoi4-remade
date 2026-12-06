@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Core;
 using Core.Modding;
+using Hoi4.SaveLoad;
 using Hoi4.Scripts;
 using Scripting;
 using UnityEngine;
@@ -67,6 +68,8 @@ namespace Hoi4.Events
     ///   EVENT_PROCESS_OFFSET days), on_actions, major news shown to every country, state / unit leader /
     ///   operative events (their scope is a state or a leader: they never fire), event targets.
     /// - The player is the local player (single player): an event for another country is the AI's.
+    /// - Saved as the section "events": the queue, the player's open events, the fire_only_once events that happened
+    ///   and the next serial (events by id).
     /// Changes come only through the hourly tick (Hoi4Simulation), effects and ChooseEventOptionCommand.
     /// </summary>
     public sealed class Hoi4Events : MonoBehaviour
@@ -109,6 +112,7 @@ namespace Hoi4.Events
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Hoi4Saves.Loaded -= AfterLoad;
         }
 
         IEnumerator Start()
@@ -133,6 +137,14 @@ namespace Hoi4.Events
                 LoadProgress = (i + 1f) / files.Length;
                 if (Core.Common.FrameBudget.Spent) yield return null;  // loading is spread over frames
             }
+            Hoi4Saves.Register("events", 1, Save, Load, missing: () =>
+            {
+                queue.Clear();
+                open.Clear();
+                firedOnce.Clear();
+                ArchonLogger.LogWarning("Hoi4Events: the save has no events: none queued or open, none fired once", Channel);
+            });
+            Hoi4Saves.Loaded += AfterLoad;
             IsReady = true;
             ArchonLogger.Log($"Hoi4Events: {events.Count} events from {files.Length} files"
                              + (failed > 0 ? $" ({failed} failed)" : "") + $", {watch.ElapsedMilliseconds} ms of loading", Channel);
@@ -396,5 +408,73 @@ namespace Hoi4.Events
                 return player != null && player.HasPlayerCountry ? player.PlayerCountryId : (ushort)0;
             }
         }
+
+        // ---- saves (section "events", Docs/save-load.md) ---------------------------------------------------
+
+        void Save(BinaryWriter w)
+        {
+            w.Write(nextId);
+            w.Write(queue.Count);
+            foreach (var p in queue)    // in its order: by due tick, then as fired
+            {
+                w.Write(p.Id);
+                w.Write(events[p.Event].Id);
+                w.Write(p.Country);
+                w.Write(p.From);
+                w.Write(p.Due);
+            }
+            w.Write(open.Count);
+            foreach (var o in open)
+            {
+                w.Write(o.Id);
+                w.Write(events[o.Event].Id);
+                w.Write(o.Country);
+                w.Write(o.From);
+                w.Write(o.Expires);
+            }
+            var once = new List<string>();
+            foreach (int e in firedOnce) once.Add(events[e].Id);
+            w.WriteSet(once);
+        }
+
+        int ReadEvent(BinaryReader r)
+        {
+            string id = r.ReadString();
+            int i = Find(id);
+            if (i < 0) ArchonLogger.LogWarning($"Hoi4Events: the save's event {id} is no longer an event", Channel);
+            return i;
+        }
+
+        void Load(BinaryReader r, int version)
+        {
+            queue.Clear();
+            open.Clear();
+            firedOnce.Clear();
+            nextId = r.ReadInt64();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                long id = r.ReadInt64();
+                int e = ReadEvent(r);
+                var p = new Pending { Id = id, Event = e, Country = r.ReadUInt16(), From = r.ReadUInt16(), Due = r.ReadUInt64() };
+                if (e >= 0) queue.Add(p);
+            }
+            n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                long id = r.ReadInt64();
+                int e = ReadEvent(r);
+                var o = new OpenEvent { Id = id, Event = e, Country = r.ReadUInt16(), From = r.ReadUInt16(), Expires = r.ReadUInt64() };
+                if (e >= 0) open.Add(o);
+            }
+            n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                int e = ReadEvent(r);
+                if (e >= 0) firedOnce.Add(e);
+            }
+        }
+
+        void AfterLoad() => OpenChanged?.Invoke();
     }
 }

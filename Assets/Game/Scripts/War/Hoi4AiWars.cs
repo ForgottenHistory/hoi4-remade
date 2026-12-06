@@ -73,6 +73,8 @@ namespace Hoi4.War
                 landProvinces.Add(p);
                 landNeighbours[p] = n.ToArray();
             }
+            // the section "ai_wars": the day count (its interval); the stress test switch is a session setting (F8)
+            Hoi4.SaveLoad.Hoi4Saves.Register("ai_wars", 1, w => w.Write(day), (r, version) => day = r.ReadInt32(), () => day = 0);
         }
 
         void Update()

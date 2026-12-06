@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Core;
 using Core.Modding;
+using Hoi4.SaveLoad;
 using Hoi4.Scripts;
 using Scripting;
 using UnityEngine;
@@ -70,6 +71,7 @@ namespace Hoi4.Focus
     ///   the game doesn't know stays unavailable, and a reward does the parts the game has.
     /// - Not modelled yet: cancel triggers and cancel_if_invalid, available_if_capitulated, continue_if_invalid,
     ///   joint focuses (loaded, in no tree), focus speed modifiers, tree changes in play (civil wars, releases).
+    /// - Saved as the section "focus" (each country's tree, done, running focus and days).
     /// Changes come only through SelectFocusCommand, CancelFocusCommand and the daily tick (Hoi4Simulation).
     /// </summary>
     public sealed class Hoi4Focus : MonoBehaviour
@@ -120,6 +122,7 @@ namespace Hoi4.Focus
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= AfterLoad;
         }
 
         IEnumerator Start()
@@ -158,6 +161,9 @@ namespace Hoi4.Focus
             Resolve();
             AssignTrees();
             Hoi4.AI.Hoi4StrategyPlans.Preload();   // the AI's plans name these focuses: read them while loading, not on day one
+            Hoi4.SaveLoad.Hoi4Saves.Register("focus", 1, Save, Load,
+                missing: () => ArchonLogger.LogWarning("Hoi4Focus: the save has no focus section; the trees and focuses before it are kept", Channel));
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += AfterLoad;
             IsReady = true;
             ArchonLogger.Log($"Hoi4Focus: {trees.Count} trees, {focuses.Count} focuses from {files.Length} files"
                              + (failed > 0 ? $" ({failed} failed)" : "") + $", {countries.Count} countries, "
@@ -604,6 +610,87 @@ namespace Hoi4.Focus
             if (!Hoi4Script.RunEffect(f.Reward, country, focus))
                 Core.Recording.SessionRecorder.Note("focus", "error", country, 0, 0, 0, $"{f.Id}: {Hoi4Script.Engine.LastError}");
             Completed?.Invoke(country, focus);
+        }
+
+        // ---- saves (section "focus", Docs/save-load.md) ----------------------------------------------------
+        // Per country: its tree (id, and which of the trees with that id: DLC variants share one), the focuses done,
+        // the running one, its days of progress and the saved days. Focuses by id, looked up in the country's tree.
+
+        void Save(BinaryWriter w)
+        {
+            w.Write(countries.Count);
+            foreach (var kv in countries)
+            {
+                var c = kv.Value;
+                w.Write(kv.Key);
+                if (c.Tree >= 0)
+                {
+                    w.Write(true);
+                    w.Write(trees[c.Tree].Id);
+                    int nth = 0;
+                    for (int i = 0; i < c.Tree; i++) if (trees[i].Id == trees[c.Tree].Id) nth++;
+                    w.Write(nth);
+                }
+                else w.Write(false);
+                var done = new List<string>();
+                foreach (int f in c.Done) done.Add(focuses[f].Id);
+                w.WriteSet(done);
+                w.WriteNullable(c.Current >= 0 ? focuses[c.Current].Id : null);
+                w.Write(c.Progress);
+                w.Write(c.Saved);
+            }
+        }
+
+        void Load(BinaryReader r, int version)
+        {
+            countries.Clear();
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort country = r.ReadUInt16();
+                var c = new CountryFocus();
+                if (r.ReadBoolean())
+                {
+                    string id = r.ReadString();
+                    int nth = r.ReadInt32(), seen = 0;
+                    foreach (var tree in trees)
+                    {
+                        if (tree.Id != id) continue;
+                        c.Tree = tree.Index;                 // the nth of that id, else the last one
+                        if (seen++ == nth) break;
+                    }
+                    if (c.Tree < 0) ArchonLogger.LogWarning($"Hoi4Focus: the save's tree {id} is no longer a focus tree", Channel);
+                }
+                var done = new List<string>();
+                r.ReadStrings(done);
+                string current = r.ReadNullable();
+                c.Progress = r.ReadInt32();
+                c.Saved = r.ReadInt32();
+                if (c.Tree >= 0)
+                {
+                    var byId = trees[c.Tree].ById;
+                    foreach (string id in done)
+                        if (byId.TryGetValue(id, out int f)) c.Done.Add(f);
+                        else ArchonLogger.LogWarning($"Hoi4Focus: the save's focus {id} is not in the tree {trees[c.Tree].Id}", Channel);
+                    if (current != null)
+                    {
+                        if (byId.TryGetValue(current, out int f)) c.Current = f;
+                        else
+                        {
+                            ArchonLogger.LogWarning($"Hoi4Focus: the save's running focus {current} is not in the tree {trees[c.Tree].Id}", Channel);
+                            c.Saved = Mathf.Min(c.Progress, MaxSavedDays);
+                            c.Progress = 0;
+                        }
+                    }
+                }
+                if (c.Current < 0) c.Progress = 0;
+                countries[country] = c;
+            }
+        }
+
+        void AfterLoad()
+        {
+            foreach (ushort c in countries.Keys) Changed?.Invoke(c);
         }
     }
 }

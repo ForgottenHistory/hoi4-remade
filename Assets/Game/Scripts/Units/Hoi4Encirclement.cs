@@ -29,6 +29,14 @@ namespace Hoi4.Units
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { day = -1; reach.Clear(); off = null; nbr = null; ctrl = owner = null; rules = null; rulesState = null; }
 
+        // a cache of the day: after a load (the same day, maybe) it is worked out again from the loaded state
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void FollowLoads()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += Reset;
+        }
+
         /// <summary>The division stands on land its country can't reach from its capital (an encirclement).</summary>
         public static bool IsCutOff(GameState gameState, ushort unitId)
         {

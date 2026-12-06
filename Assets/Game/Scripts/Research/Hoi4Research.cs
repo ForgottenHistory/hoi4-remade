@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using Core;
+using Hoi4.SaveLoad;
 using Core.Data;
 using Core.Loaders;
 using Core.Modding;
@@ -164,6 +165,7 @@ namespace Hoi4.Research
         {
             if (Instance == this) Instance = null;
             Hoi4.Modifiers.Hoi4Modifiers.Changed -= OnModifiersChanged;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= AfterLoad;
         }
 
         IEnumerator Start()
@@ -207,6 +209,9 @@ namespace Hoi4.Research
             Hoi4TechSharing.Initialize(gameState);              // the research sharing groups countries start in
             // with ideas and technologies in: stability (from their stability_factor) and landmarks
             Hoi4.Modifiers.Hoi4Stability.Initialize(gameState);
+            Hoi4.SaveLoad.Hoi4Saves.Register("research", 1, Save, Load,
+                missing: () => ArchonLogger.LogWarning("Hoi4Research: the save has no research; the research before it is kept", "game_research"));
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += AfterLoad;
             IsReady = true;
             ArchonLogger.Log($"Hoi4Research: {techs.Count} technologies, {countries.Count} countries", "game_research");
         }
@@ -769,6 +774,152 @@ namespace Hoi4.Research
             Core.Recording.SessionRecorder.Note("research", how, country, 0, 0, 0, techs[tech].Id);
             Researched?.Invoke(country, tech);
             Hoi4TechSharing.OnResearched(country, tech);   // the other members researching it go faster
+        }
+
+        // ---- saves (section "research", Docs/save-load.md) ------------------------------------------------
+        // Per country: slots with their sync points and finish days, start slots, the speed and category bonuses the
+        // bookings were made with, known techs, progress kept out of slots, unused bonuses, the bonuses and sharing
+        // bonus each tech took. Technologies by id. Derived: the finish-day bookings (from the slots) and today (the
+        // date), rebuilt after the load. The technologies' modifiers are in the engine's modifier system (saved there).
+
+        string TechId(int i) => techs[i].Id;
+
+        int ReadTech(BinaryReader r)
+        {
+            string id = r.ReadString();
+            if (techIndex.TryGetValue(id, out int i)) return i;
+            ArchonLogger.LogWarning($"Hoi4Research: the save's technology {id} is no longer a technology", "game_research");
+            return -1;
+        }
+
+        void Save(BinaryWriter w)
+        {
+            w.Write(countries.Count);
+            foreach (var kv in countries)
+            {
+                var c = kv.Value;
+                w.Write(kv.Key);
+                w.Write(c.StartSlots);
+                w.WriteFP(c.Speed);
+                w.WriteMap(c.CategoryBonus, Hoi4.SaveLoad.Hoi4SaveIO.Str, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+                var known = new List<string>();
+                for (int t = 0; t < c.Known.Length; t++) if (c.Known[t]) known.Add(techs[t].Id);
+                w.WriteStrings(known);
+                w.Write(c.Slots.Count);
+                foreach (var s in c.Slots)
+                {
+                    w.WriteNullable(s.Empty ? null : TechId(s.Technology));
+                    w.Write(s.EmptySince);
+                    w.Write(s.SyncDay);
+                    w.WriteFP(s.SyncProgress);
+                    w.Write(s.FinishDay);
+                }
+                WriteByTech(w, c.Progress, (bw, v) => bw.WriteFP(v));
+                w.Write(c.Bonuses.Count);
+                foreach (var b in c.Bonuses)
+                {
+                    w.WriteStr(b.Name);
+                    w.WriteFP(b.Bonus);
+                    w.WriteFP(b.AheadReduction);
+                    w.Write(b.Uses);
+                    w.WriteSet(b.Categories);
+                    var ids = new List<int>(b.Technologies);
+                    ids.Sort();
+                    w.Write(ids.Count);
+                    foreach (int t in ids) w.Write(TechId(t));
+                }
+                WriteByTech(w, c.Applied, (bw, v) => { bw.WriteFP(v.bonus); bw.WriteFP(v.ahead); });
+                WriteByTech(w, c.Shared, (bw, v) => bw.WriteFP(v));
+            }
+        }
+
+        /// <summary>A map keyed by technology, in technology order, the keys as ids.</summary>
+        void WriteByTech<T>(BinaryWriter w, Dictionary<int, T> map, System.Action<BinaryWriter, T> value)
+        {
+            var keys = new List<int>(map.Keys);
+            keys.Sort();
+            w.Write(keys.Count);
+            foreach (int t in keys) { w.Write(TechId(t)); value(w, map[t]); }
+        }
+
+        void ReadByTech<T>(BinaryReader r, Dictionary<int, T> into, System.Func<BinaryReader, T> value)
+        {
+            into.Clear();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                int t = ReadTech(r);
+                T v = value(r);
+                if (t >= 0) into[t] = v;
+            }
+        }
+
+        void Load(BinaryReader r, int version)
+        {
+            countries.Clear();
+            finishing.Clear();
+            today = DayNumber();   // the engine's time loads first: a resync before AfterLoad counts to the right day
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort country = r.ReadUInt16();
+                var c = new CountryResearch { Known = new bool[techs.Count] };
+                c.StartSlots = r.ReadInt32();
+                c.Speed = r.ReadFP();
+                r.ReadMap(c.CategoryBonus, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+                int known = r.ReadInt32();
+                for (int i = 0; i < known; i++) { int t = ReadTech(r); if (t >= 0) c.Known[t] = true; }
+                int slots = r.ReadInt32();
+                for (int i = 0; i < slots; i++)
+                {
+                    var s = new ResearchSlot();
+                    string id = r.ReadNullable();
+                    s.EmptySince = r.ReadInt32();
+                    s.SyncDay = r.ReadInt32();
+                    s.SyncProgress = r.ReadFP();
+                    s.FinishDay = r.ReadInt32();
+                    if (id != null)
+                    {
+                        if (techIndex.TryGetValue(id, out int t)) s.Technology = t;
+                        else
+                        {
+                            ArchonLogger.LogWarning($"Hoi4Research: the save's technology {id} (in a slot) is no longer a technology", "game_research");
+                            s.EmptySince = s.SyncDay;
+                        }
+                    }
+                    c.Slots.Add(s);
+                }
+                ReadByTech(r, c.Progress, br => br.ReadFP());
+                int bonuses = r.ReadInt32();
+                for (int i = 0; i < bonuses; i++)
+                {
+                    var b = new ResearchBonus { Name = r.ReadString(), Bonus = r.ReadFP(), AheadReduction = r.ReadFP(), Uses = r.ReadInt32() };
+                    r.ReadSet(b.Categories);
+                    int ts = r.ReadInt32();
+                    for (int j = 0; j < ts; j++) { int t = ReadTech(r); if (t >= 0) b.Technologies.Add(t); }
+                    c.Bonuses.Add(b);
+                }
+                ReadByTech(r, c.Applied, br => (br.ReadFP(), br.ReadFP()));
+                ReadByTech(r, c.Shared, br => br.ReadFP());
+                countries[country] = c;
+            }
+        }
+
+        /// <summary>After every section: today from the loaded date, the finish-day bookings from the slots.</summary>
+        void AfterLoad()
+        {
+            if (gameState == null) return;
+            today = DayNumber();
+            finishing.Clear();
+            foreach (var kv in countries)
+                for (int i = 0; i < kv.Value.Slots.Count; i++)
+                {
+                    var s = kv.Value.Slots[i];
+                    if (s.Empty) continue;
+                    if (!finishing.TryGetValue(s.FinishDay, out var list)) finishing[s.FinishDay] = list = new List<int>();
+                    list.Add(kv.Key << 8 | i);
+                }
+            foreach (ushort c in countries.Keys) Changed?.Invoke(c);
         }
     }
 }

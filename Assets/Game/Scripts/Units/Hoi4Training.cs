@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Core;
+using Hoi4.SaveLoad;
 using UnityEngine;
 using FP = Core.Data.FixedPoint64;
 
@@ -38,6 +39,17 @@ namespace Hoi4.Units
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { training.Clear(); Version = 0; }
+
+        /// <summary>Section "training": the divisions on exercise and whether each ends by itself once trained.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("training", 1,
+                w => w.WriteMap(training, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Bool),
+                (r, version) => { r.ReadMap(training, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadBool); Version++; },
+                missing: () => { training.Clear(); Version++; });
+        }
 
         public static bool IsTraining(ushort unitId) => training.ContainsKey(unitId);
         /// <summary>On exercise, to end by itself once trained.</summary>

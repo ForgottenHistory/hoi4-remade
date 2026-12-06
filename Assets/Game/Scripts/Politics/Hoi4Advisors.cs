@@ -39,6 +39,10 @@ namespace Hoi4.Politics
             Changed = null;
         }
 
+        /// <summary>After a load (Hoi4Modifiers.AfterLoad): the allowed answers are asked again, for the loaded
+        /// game's countries. Nothing of this is saved: the laws and advisors held are the ideas and characters'.</summary>
+        internal static void ClearCache() => allowed.Clear();
+
         public static bool IsReady => Hoi4Characters.IsReady && Hoi4Script.IsReady;
 
         static void Index()

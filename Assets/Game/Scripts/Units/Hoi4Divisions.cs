@@ -5,6 +5,7 @@ using System.Linq;
 using Core;
 using Core.Loaders;
 using Core.Modding;
+using Hoi4.SaveLoad;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using FP = Core.Data.FixedPoint64;
@@ -600,6 +601,7 @@ namespace Hoi4.Units
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= OnLoaded;
             if (Hoi4.Research.Hoi4Research.Instance != null) Hoi4.Research.Hoi4Research.Instance.Researched -= OnResearched;
         }
 
@@ -725,6 +727,9 @@ namespace Hoi4.Units
                 ArchonLogger.LogWarning("Hoi4Divisions: game state or unit system missing, no armies spawned", "game_units");
                 yield break;
             }
+            Hoi4.SaveLoad.Hoi4Saves.Register("divisions", SaveVersion, SaveSection, LoadSection,
+                missing: () => ArchonLogger.LogWarning("Hoi4Divisions: the save has no divisions section; the divisions of the game before are kept", "game_units"));
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += OnLoaded;
             if (gameState.Units.GetUnitCount() > 0)
                 yield break; // units already exist (loaded save)
 
@@ -1176,6 +1181,199 @@ namespace Hoi4.Units
                 st.Piercing = P4 * pierceMax + P6 * pierceSum / n;
             }
             return st;
+        }
+
+        // ---- save and load (Docs/save-load.md) -------------------------------------------------------------
+
+        const int SaveVersion = 1;
+
+        // read divisions whose equipment versions wait for the catalogue (designs made in play load in their own
+        // section, maybe after this one): resolved, and the divisions' stats rebuilt, once every section has loaded
+        static readonly List<(Hoi4Division d, int archetype, byte[] bytes)> pendingMixes = new List<(Hoi4Division, int, byte[])>();
+        static readonly List<Hoi4Division> readDivisions = new List<Hoi4Division>();
+
+        /// <summary>Section "divisions": the templates of every country (the 1936 ones and those designed in play,
+        /// with their priorities), the sub-units each may use and those waiting for equipment, the division numbering,
+        /// and every division on the map (WriteDivision). What a division's template gives it (stats, need, parts) is
+        /// built again from the template; its stats with technologies and commanders are refreshed after the load.</summary>
+        void SaveSection(BinaryWriter w)
+        {
+            var tags = new List<string>(templatesByTag.Keys);
+            tags.Sort(System.StringComparer.Ordinal);
+            w.Write(tags.Count);
+            foreach (string tag in tags)
+            {
+                w.Write(tag);
+                w.Write(templatesByTag[tag].ToString(Newtonsoft.Json.Formatting.None)); // property order kept: the list's order
+            }
+            w.WriteMap(subUnitsByTag, Hoi4.SaveLoad.Hoi4SaveIO.Str, (ww, l) => ww.WriteStrings(l));
+            w.WriteMap(waitingSubUnits, Hoi4.SaveLoad.Hoi4SaveIO.Str, (ww, l) => ww.WriteStrings(l));
+            w.WriteMap(templatePriority, Hoi4.SaveLoad.Hoi4SaveIO.Str, Hoi4.SaveLoad.Hoi4SaveIO.I32);
+            w.WriteMap(nextNumber, Hoi4.SaveLoad.Hoi4SaveIO.Str, Hoi4.SaveLoad.Hoi4SaveIO.I32);
+            var ids = new List<ushort>(divisions.Keys);
+            ids.Sort();
+            w.Write(ids.Count);
+            foreach (ushort id in ids) WriteDivision(w, divisions[id], inlineStructure: !HasTemplate(divisions[id].Tag, divisions[id].Template));
+        }
+
+        void LoadSection(BinaryReader r, int version)
+        {
+            templatesByTag.Clear();
+            int nt = r.ReadInt32();
+            for (int i = 0; i < nt; i++)
+            {
+                string tag = r.ReadString();
+                templatesByTag[tag] = ParseObject(r.ReadString());
+            }
+            r.ReadMap(subUnitsByTag, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, rr => rr.ReadStrings());
+            r.ReadMap(waitingSubUnits, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, rr => rr.ReadStrings());
+            r.ReadMap(templatePriority, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, Hoi4.SaveLoad.Hoi4SaveIO.ReadI32);
+            r.ReadMap(nextNumber, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, Hoi4.SaveLoad.Hoi4SaveIO.ReadI32);
+            foreach (var kv in templatesByTag) // sub-units no longer in the data: their templates lose them
+                foreach (var t in kv.Value.Properties())
+                    foreach (string key in new[] { "regiments", "support", "regimental_support" })
+                        if (t.Value[key] is JArray arr)
+                            foreach (var s in arr)
+                                if (SubUnit((string)s) == null)
+                                    ArchonLogger.LogWarning($"Hoi4Divisions: {kv.Key}'s template {t.Name} has {(string)s}, no longer a sub-unit (left out)", "game_units");
+            divisions.Clear();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                var d = ReadDivision(r);
+                if (d != null && d.UnitId != 0) divisions[d.UnitId] = d;
+            }
+        }
+
+        static JObject ParseObject(string json)
+        {
+            using (var reader = new Newtonsoft.Json.JsonTextReader(new StringReader(json)) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None })
+                return JObject.Load(reader);
+        }
+
+        /// <summary>One division's own state: unit id, country tag, name, template, strength, men, organisation,
+        /// experience, planning, entrenchment, the equipment it holds per archetype and which versions (by name). Its
+        /// structure comes from its template when it is read, or, with inlineStructure, from its sub-units written here
+        /// (a division whose template a section of its own may not have loaded yet: divisions in training). Public for
+        /// the systems that hold divisions not on the map (Hoi4Deployment's lines). Read with ReadDivision.</summary>
+        public void WriteDivision(BinaryWriter w, Hoi4Division d, bool inlineStructure)
+        {
+            w.Write(d.UnitId);
+            w.WriteStr(d.Tag);
+            w.WriteStr(d.Name);
+            w.WriteStr(d.Template);
+            w.Write(inlineStructure);
+            if (inlineStructure)
+            {
+                // from its parts: battalions, then support companies, then regimental support (HOI4's order)
+                var regiments = new List<string>();
+                var others = new List<string>();
+                if (d.Parts != null)
+                    foreach (var p in d.Parts) (p.Line ? regiments : others).Add(p.SubUnit);
+                int support = System.Math.Min(d.SupportCompanies, others.Count);
+                w.WriteStrings(regiments);
+                w.WriteStrings(others.GetRange(0, support));
+                w.WriteStrings(others.GetRange(support, others.Count - support));
+                w.WriteStr(d.MainType);
+            }
+            w.WriteFP(d.Strength); w.WriteFP(d.Men); w.WriteFP(d.Organisation); w.WriteFP(d.Experience);
+            w.WriteFP(d.Planning); w.WriteFP(d.Entrenchment);
+            int held = 0;
+            if (d.Have != null) foreach (FP v in d.Have) if (v != FP.Zero) held++;
+            w.Write(held);
+            if (d.Have != null)
+                for (int a = 0; a < d.Have.Length; a++)
+                    if (d.Have[a] != FP.Zero) { w.Write(a < Archetypes.Length ? Archetypes[a] : ""); w.WriteFP(d.Have[a]); }
+            int mixes = 0;
+            if (d.Versions != null) foreach (var m in d.Versions) if (m != null && m.Count > 0) mixes++;
+            w.Write(mixes);
+            if (d.Versions != null)
+                for (int a = 0; a < d.Versions.Length; a++)
+                {
+                    var m = d.Versions[a];
+                    if (m == null || m.Count == 0) continue;
+                    w.Write(a < Archetypes.Length ? Archetypes[a] : "");
+                    // the mix's own format, length first: read back after every section has loaded (OnLoaded)
+                    using (var ms = new MemoryStream())
+                    {
+                        using (var mw = new BinaryWriter(ms, System.Text.Encoding.UTF8, leaveOpen: true)) m.Write(mw);
+                        var bytes = ms.ToArray();
+                        w.Write(bytes.Length);
+                        w.Write(bytes);
+                    }
+                }
+        }
+
+        /// <summary>A division WriteDivision wrote (null when its structure can't be built: a template gone, logged).
+        /// Its equipment versions are filled in, and its stats refreshed, once every section has loaded.</summary>
+        public Hoi4Division ReadDivision(BinaryReader r)
+        {
+            var d = new Hoi4Division { UnitId = r.ReadUInt16(), Tag = r.ReadString(), Name = r.ReadString(), Template = r.ReadString() };
+            JObject tj = null;
+            if (r.ReadBoolean())
+            {
+                var regiments = r.ReadStrings();
+                var support = r.ReadStrings();
+                var regimental = r.ReadStrings();
+                string main = r.ReadString();
+                tj = new JObject
+                {
+                    ["regiments"] = new JArray(regiments), ["support"] = new JArray(support),
+                    ["regimental_support"] = new JArray(regimental), ["main"] = main,
+                };
+            }
+            else if (HasTemplate(d.Tag, d.Template)) tj = (JObject)templatesByTag[d.Tag][d.Template];
+            d.Strength = r.ReadFP(); d.Men = r.ReadFP(); d.Organisation = r.ReadFP(); d.Experience = r.ReadFP();
+            d.Planning = r.ReadFP(); d.Entrenchment = r.ReadFP();
+            var have = new List<(string, FP)>();
+            int nh = r.ReadInt32();
+            for (int i = 0; i < nh; i++) have.Add((r.ReadString(), r.ReadFP()));
+            var mixes = new List<(string archetype, byte[] bytes)>();
+            int nm = r.ReadInt32();
+            for (int i = 0; i < nm; i++)
+            {
+                string archetype = r.ReadString();
+                mixes.Add((archetype, r.ReadBytes(r.ReadInt32())));
+            }
+            if (tj == null || subUnitData == null)
+            {
+                ArchonLogger.LogWarning($"Hoi4Divisions: the save's division {d.UnitId} ({d.Tag} {d.Name}) has no template {d.Template}: left out", "game_units");
+                return null;
+            }
+            ApplyStructure(d, tj, subUnitData);
+            d.Have = new FP[d.Need.Length];
+            foreach (var (name, amount) in have)
+            {
+                if (archetypeIndex.TryGetValue(name, out int a) && a < d.Have.Length) d.Have[a] = amount;
+                else ArchonLogger.LogWarning($"Hoi4Divisions: the save's equipment {name} of division {d.UnitId} is no longer an archetype (left out)", "game_units");
+            }
+            foreach (var (archetype, bytes) in mixes)
+                if (archetypeIndex.TryGetValue(archetype, out int a) && a < d.Need.Length) pendingMixes.Add((d, a, bytes));
+            readDivisions.Add(d);
+            return d;
+        }
+
+        /// <summary>After every section has loaded: the divisions' equipment versions (the catalogue's designs made in
+        /// play are back now), then every division's stats from its equipment, technologies, doctrines and commanders
+        /// (the caches they come from dropped first).</summary>
+        void OnLoaded()
+        {
+            foreach (var (d, a, bytes) in pendingMixes)
+                using (var mr = new BinaryReader(new MemoryStream(bytes)))
+                {
+                    int dropped = d.Mix(a).Read(mr);
+                    if (dropped > 0)
+                        ArchonLogger.LogWarning($"Hoi4Divisions: {dropped} of the save's {Archetypes[a]} versions of division {d.UnitId} are no longer in the catalogue (left out)", "game_units");
+                }
+            pendingMixes.Clear();
+            Hoi4UnitBonuses.DropCache();
+            Hoi4CommanderEffects.DropCaches();
+            var ids = new List<ushort>(divisions.Keys);
+            ids.Sort();
+            foreach (ushort id in ids) RefreshStats(divisions[id]);
+            foreach (var d in readDivisions) if (d.UnitId == 0 || !divisions.ContainsKey(d.UnitId)) RefreshStats(d); // in training
+            readDivisions.Clear();
+            Hoi4UnitCounters.Instance?.MarkDirty();
         }
     }
 }

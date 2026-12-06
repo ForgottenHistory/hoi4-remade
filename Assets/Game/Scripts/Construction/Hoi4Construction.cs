@@ -145,6 +145,94 @@ namespace Hoi4.Construction
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= AfterLoad;
+        }
+
+        // ---- saves (Docs/save-load.md) -------------------------------------------------------------------
+
+        /// <summary>The day counter, then each country's queue in country order: its next order id, levels built, and
+        /// the orders in queue order (building as its string id, levels left, the level's cost and progress, the
+        /// province or railway path). Factories and speed today are worked out again (the day sets them anew).</summary>
+        void SaveQueues(BinaryWriter w)
+        {
+            w.Write(day);
+            w.Write(countries.Count);
+            foreach (var kv in countries) // SortedDictionary: country order
+            {
+                w.Write(kv.Key);
+                w.Write(kv.Value.NextId);
+                w.Write(kv.Value.Built);
+                w.Write(kv.Value.Queue.Count);
+                foreach (var i in kv.Value.Queue)
+                {
+                    w.Write(i.Id);
+                    w.Write(i.State);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteStr(w, i.Building);
+                    w.Write(i.Count);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, i.Cost);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, i.Progress);
+                    w.Write(i.Province);
+                    w.Write(i.RailLevel);
+                    w.Write(i.Path?.Count ?? -1);
+                    if (i.Path != null) foreach (ushort p in i.Path) w.Write(p);
+                }
+            }
+        }
+
+        void LoadQueues(BinaryReader r, int version)
+        {
+            countries.Clear();
+            day = r.ReadInt32();
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort country = r.ReadUInt16();
+                var c = new CountryConstruction { NextId = r.ReadInt32(), Built = r.ReadInt32() };
+                int items = r.ReadInt32();
+                for (int j = 0; j < items; j++)
+                {
+                    var i = new ConstructionItem
+                    {
+                        Id = r.ReadInt32(), State = r.ReadInt32(), Building = r.ReadString(), Count = r.ReadInt32(),
+                        Cost = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r), Progress = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r),
+                        Province = r.ReadUInt16(), RailLevel = r.ReadInt32(),
+                    };
+                    int path = r.ReadInt32();
+                    if (path >= 0)
+                    {
+                        i.Path = new List<ushort>(path);
+                        for (int p = 0; p < path; p++) i.Path.Add(r.ReadUInt16());
+                    }
+                    if (!IsProvinceBuilding(i.Building) && Hoi4StateData.Def(i.Building) == null)
+                    {
+                        ArchonLogger.LogWarning($"Hoi4Construction: the save's {i.Building} order in state {i.State} is no longer a building; dropped", "game_construction");
+                        continue;
+                    }
+                    c.Queue.Add(i);
+                }
+                countries[country] = c;
+            }
+            queueEdits++;
+            Version++;
+        }
+
+        /// <summary>A save without the section: no orders (an empty queue is a valid one).</summary>
+        void ClearQueues()
+        {
+            countries.Clear();
+            day = 0;
+            queueEdits++;
+            Version++;
+        }
+
+        /// <summary>After a load: the factory counts are counted again and each order gets its factories for the
+        /// panels (as the day will give them).</summary>
+        void AfterLoad()
+        {
+            countedUsers = int.MinValue;
+            countedBuildings = -1;
+            queuedAt = -1;
+            foreach (var c in new List<ushort>(countries.Keys)) OnQueueChanged(c);
         }
 
         IEnumerator Start()
@@ -178,6 +266,9 @@ namespace Hoi4.Construction
             if (economies.Count == 0)
                 ArchonLogger.LogWarning($"Hoi4Construction: no country economies resolved from {EconomyFile}; every country uses the civilian economy default", "game_construction");
             IsReady = true;
+            Hoi4.SaveLoad.Hoi4Saves.Register("construction", 1, SaveQueues, LoadQueues, missing: ClearQueues);
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= AfterLoad;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += AfterLoad;
             Count();
             int civ = 0;
             foreach (int n in civilian.Values) civ += n;

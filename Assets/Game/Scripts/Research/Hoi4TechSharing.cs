@@ -22,7 +22,7 @@ namespace Hoi4.Research
     /// - Hoi4Research fixes a tech's bonus when it goes into a slot and books its finish day with it, so the bonus is
     ///   worked out again (Hoi4Research.RefreshSharing) when it can change: a member learns a tech, a country joins
     ///   or leaves, and on the first of each month (the available triggers: wars, governments).
-    /// Not saved yet, like the flags.
+    /// The members are saved (section "tech_sharing"); the bonus each slot took is in the research section.
     /// </summary>
     public static class Hoi4TechSharing
     {
@@ -49,6 +49,55 @@ namespace Hoi4.Research
             groups = null;
             start = null;
             scriptsLoaded = false;
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Register()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("tech_sharing", 1, Save, Load,
+                missing: () => ArchonLogger.LogWarning("Hoi4TechSharing: the save has no sharing groups; the members before it are kept", "game_research"));
+        }
+
+        // ---- saves: each group's members, groups by id ----
+
+        static void Save(BinaryWriter w)
+        {
+            EnsureLoaded();
+            var ids = new List<string>(groups.Keys);
+            ids.Sort(System.StringComparer.Ordinal);
+            int n = 0;
+            foreach (string id in ids) if (groups[id].Members.Count > 0) n++;
+            w.Write(n);
+            foreach (string id in ids)
+            {
+                var g = groups[id];
+                if (g.Members.Count == 0) continue;
+                w.Write(id);
+                w.Write(g.Members.Count);
+                foreach (ushort m in g.Members) w.Write(m);   // sorted
+            }
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            EnsureLoaded();
+            foreach (var g in groups.Values) g.Members.Clear();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                string id = r.ReadString();
+                int m = r.ReadInt32();
+                var members = new List<ushort>(m);
+                for (int j = 0; j < m; j++) members.Add(r.ReadUInt16());
+                if (!groups.TryGetValue(id, out var g))
+                {
+                    ArchonLogger.LogWarning($"Hoi4TechSharing: the save's group {id} is no longer a sharing group", "game_research");
+                    continue;
+                }
+                members.Sort();
+                g.Members.AddRange(members);
+            }
         }
 
         static bool EnsureLoaded()

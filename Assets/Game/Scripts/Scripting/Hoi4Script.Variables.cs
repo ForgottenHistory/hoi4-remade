@@ -14,7 +14,7 @@ namespace Hoi4.Scripts
         // live for one script run (a trigger test, an effect) and are read before the scope's own when a value names
         // a variable. Values are numbers, variable names, or a small math table { value = x, add = 1, multiply = 2 }.
         // Kept in fixed point like the rest of the simulation (HOI4's are fixed point too). Not kept in Lua: the
-        // methods below read and write this C# state. Not saved yet, like the flags.
+        // methods below read and write this C# state. Saved with the flags (Hoi4Script.Save.cs).
         //
         // Not yet: arrays (x^num reads 0), script constants (@x), the game's own variables (num_of_factories...),
         // which read 0 and are reported once as unsupported.

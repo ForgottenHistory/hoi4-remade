@@ -367,5 +367,65 @@ namespace Hoi4.Modifiers
         {
             foreach (var kv in mods) yield return new KeyValuePair<string, FP>(kv.Key, kv.Value * k);
         }
+
+        // ---- save and load (Docs/save-load.md) ------------------------------------------------------------
+        // Section "stability": each country's own stability and war support (the parts set_stability, add_stability
+        // and the weekly drift move). The rest is derived: the applied scales and the landmarks' holders are worked
+        // out again after the load (AfterLoad, from Hoi4Modifiers'), their engine sources rebuilt only where they
+        // differ.
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("stability", 1, Save, Load, missing: () =>
+                ArchonLogger.LogWarning("Hoi4Stability: the save has no stability; the values before the load are kept", "game_saveload"));
+        }
+
+        static void Save(BinaryWriter w)
+        {
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, baseStability, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteMap(w, warSupport, Hoi4.SaveLoad.Hoi4SaveIO.U16, Hoi4.SaveLoad.Hoi4SaveIO.Fixed);
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, baseStability, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadMap(r, warSupport, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, Hoi4.SaveLoad.Hoi4SaveIO.ReadFixed);
+        }
+
+        /// <summary>After every section has loaded (Hoi4Modifiers.AfterLoad, after the ideas and the leaders): the
+        /// landmarks' holders from province control and every country's stability and war support scales, their
+        /// sources rebuilt where the loaded engine state differs. Countries whose sources changed go into changed.</summary>
+        internal static void AfterLoad(ISet<ushort> changed, int countryCount)
+        {
+            if (!IsReady || gameState == null) return;
+            controlVersion = gameState.Provinces.ControlVersion;
+            for (int i = 0; i < landmarks.Count; i++)
+            {
+                var l = landmarks[i];
+                ushort ctrl = gameState.Provinces.GetProvinceController(l.Province);
+                l.Holder = ctrl != 0 && (l.Controllers == null || l.Controllers.Contains(ctrl)) ? ctrl : (ushort)0;
+                for (int c = 1; c < countryCount; c++)
+                    if (Hoi4Modifiers.EnsureSource((ushort)c, ModifierSource.SourceType.Building, (uint)i, c == l.Holder ? l.Modifiers : null))
+                        changed.Add((ushort)c);
+            }
+            appliedScale.Clear();
+            for (int i = 1; i < countryCount; i++)
+            {
+                ushort c = (ushort)i;
+                var scale = (Scale(Stability(c)), Scale(WarSupport(c)));
+                appliedScale[c] = scale;
+                bool any = Hoi4Modifiers.EnsureSource(c, ModifierSource.SourceType.Custom, GoodSource,
+                                                      scale.Item1 > FP.Zero ? Scaled(good, scale.Item1) : null);
+                any |= Hoi4Modifiers.EnsureSource(c, ModifierSource.SourceType.Custom, BadSource,
+                                                  scale.Item1 < FP.Zero ? Scaled(bad, -scale.Item1) : null);
+                any |= Hoi4Modifiers.EnsureSource(c, ModifierSource.SourceType.Custom, WarGoodSource,
+                                                  scale.Item2 > FP.Zero ? Scaled(warGood, scale.Item2) : null);
+                any |= Hoi4Modifiers.EnsureSource(c, ModifierSource.SourceType.Custom, WarBadSource,
+                                                  scale.Item2 < FP.Zero ? Scaled(warBad, -scale.Item2) : null);
+                if (any) changed.Add(c);
+            }
+        }
     }
 }

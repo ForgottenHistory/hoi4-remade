@@ -65,6 +65,7 @@ namespace Hoi4.Modifiers
         static void Reset()
         {
             countries.Clear();
+            relabel.Clear();
             driftIds = null;
             loadedFor = null;
         }
@@ -334,6 +335,93 @@ namespace Hoi4.Modifiers
         {
             if (!countries.TryGetValue(country, out var c)) countries[country] = c = new Country();
             return c;
+        }
+
+        // ---- save and load (Docs/save-load.md) ------------------------------------------------------------
+        // Section "politics": every country's record whole (ruling ideology, popularity, party names, party leaders'
+        // names, the start faction, names, elections and the last one held): set_party_name, elections and civil
+        // wars' new countries change parts the data file can't give back.
+
+        static readonly HashSet<ushort> relabel = new HashSet<ushort>();   // renamed by the load: labels placed again
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("politics", 1, Save, Load, missing: () =>
+                ArchonLogger.LogWarning("Hoi4Politics: the save has no politics; the politics before the load are kept", "game_saveload"));
+        }
+
+        static void Save(BinaryWriter w)
+        {
+            var ids = new List<ushort>(countries.Keys);
+            ids.Sort();
+            w.Write(ids.Count);
+            foreach (ushort id in ids)
+            {
+                var c = countries[id];
+                w.Write(id);
+                w.Write((byte)c.Ruling);
+                for (int i = 0; i < 4; i++) Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, c.Share[i]);
+                for (int i = 0; i < 4; i++)
+                {
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Party[i]);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Leader[i]);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Names[i]);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Defs[i]);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Adjs[i]);
+                }
+                Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Faction);
+                Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Name);
+                Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Def);
+                Hoi4.SaveLoad.Hoi4SaveIO.WriteNullable(w, c.Adj);
+                w.Write(c.Elections);
+                w.Write(c.LastYear); w.Write(c.LastMonth); w.Write(c.LastDay); w.Write(c.ElectionMonths);
+            }
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            var before = new Dictionary<ushort, string>();
+            foreach (var kv in countries) before[kv.Key] = ShownName(kv.Value);
+            countries.Clear();
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort id = r.ReadUInt16();
+                var c = new Country { Ruling = r.ReadByte() };
+                if (c.Ruling >= Ideologies.Length) c.Ruling = Neutrality;
+                for (int i = 0; i < 4; i++) c.Share[i] = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r);
+                for (int i = 0; i < 4; i++)
+                {
+                    c.Party[i] = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                    c.Leader[i] = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                    c.Names[i] = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                    c.Defs[i] = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                    c.Adjs[i] = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                }
+                c.Faction = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                c.Name = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                c.Def = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                c.Adj = Hoi4.SaveLoad.Hoi4SaveIO.ReadNullable(r);
+                c.Elections = r.ReadBoolean();
+                c.LastYear = r.ReadInt32(); c.LastMonth = r.ReadInt32(); c.LastDay = r.ReadInt32(); c.ElectionMonths = r.ReadInt32();
+                countries[id] = c;
+            }
+            foreach (var kv in before)
+                if (!countries.TryGetValue(kv.Key, out var c) || ShownName(c) != kv.Value) relabel.Add(kv.Key);
+            foreach (var kv in countries)
+                if (!before.ContainsKey(kv.Key)) relabel.Add(kv.Key);
+        }
+
+        static string ShownName(Country c) => c.Names[c.Ruling] ?? c.Name;
+
+        /// <summary>After every section has loaded (Hoi4Modifiers.AfterLoad): the map labels of countries whose name
+        /// changed with the load are placed again. Presentation only.</summary>
+        internal static void AfterLoad()
+        {
+            foreach (ushort c in relabel) global::Map.Rendering.Labels.MapLabelText.Invalidate(c);
+            relabel.Clear();
         }
 
         /// <summary>Daily, from Hoi4Simulation: each country's ideologies drift by their [ideology]_drift.</summary>

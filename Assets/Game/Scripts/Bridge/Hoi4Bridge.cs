@@ -75,6 +75,20 @@ namespace Hoi4.Bridge
                 var t = Engine.ArchonEngine.Instance.GameState.Time;
                 r.Reply($"loaded {r.Args.Trim()}: {t.GetFormattedDate()} {t.CurrentHour}:00, tick {t.CurrentTick}");
             });
+            DebugBridge.Register("savecheck", ": save, load it at once, save again; the sections that differ between the two files", r =>
+            {
+                string report = Hoi4.SaveLoad.Hoi4Saves.Check(out bool ok);
+                if (ok) r.Reply(report); else r.Fail(report);
+            });
+            DebugBridge.Register("savecompare", "A B: two saves compared section by section (the sections that differ)", r =>
+            {
+                var w = r.Args.Split((char[])null, System.StringSplitOptions.RemoveEmptyEntries);
+                if (w.Length != 2) { r.Fail("savecompare A B"); return; }
+                if (!Hoi4.SaveLoad.Hoi4Saves.Ready) { r.Fail("saves not set up yet"); return; }
+                string diff = Hoi4.SaveLoad.Hoi4Saves.Compare(w[0], w[1], out int differ, out int count, out _);
+                if (differ == 0) r.Reply($"the same: {count} sections");
+                else r.Fail($"{differ} of {count} sections differ\n{diff}");
+            });
             DebugBridge.Register("saves", ": the saves, newest first (name, player, game date)", r =>
             {
                 if (!Hoi4.SaveLoad.Hoi4Saves.Ready) { r.Fail("saves not set up yet"); return; }

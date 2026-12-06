@@ -4,6 +4,7 @@ using System.IO;
 using Core;
 using Core.Modding;
 using Core.Modifiers;
+using Hoi4.SaveLoad;
 using Hoi4.Modifiers;
 using Hoi4.Scripts;
 using Scripting;
@@ -95,6 +96,9 @@ namespace Hoi4.Decisions
     /// - Script methods: has_decision, has_active_mission, activate_mission, remove_mission,
     ///   add_days_mission_timeout, add_days_remove.
     /// Changes come through TakeDecisionCommand, the daily tick (Hoi4Simulation) and effects.
+    /// Saved as the section "decisions": per country the allowed categories and decisions (worked out once), the
+    /// running decisions and missions with their ticks, and the re-enable ticks (decisions by id). A running
+    /// decision's modifiers are in the engine's modifier system (saved there).
     /// </summary>
     public sealed class Hoi4Decisions : MonoBehaviour
     {
@@ -147,6 +151,7 @@ namespace Hoi4.Decisions
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Hoi4Saves.Loaded -= AfterLoad;
         }
 
         IEnumerator Start()
@@ -210,6 +215,12 @@ namespace Hoi4.Decisions
             CountryProgress = 1;
             Hoi4.UI.Hoi4Loc.Preload();       // the scripted texts (common/scripted_loc.lua), behind the loading screen
             Hoi4.Events.Hoi4OnActions.Load(); // the on_actions (common/on_actions.lua), the same way
+            Hoi4Saves.Register("decisions", 1, Save, Load, missing: () =>
+            {
+                foreach (var s in countries.Values) { s.Running.Clear(); s.ReEnable.Clear(); }
+                ArchonLogger.LogWarning("Hoi4Decisions: the save has no decisions: none running or waiting", Channel);
+            });
+            Hoi4Saves.Loaded += AfterLoad;
             IsLoaded = true;
             ArchonLogger.Log($"Hoi4Decisions: {categories.Count} categories, {decisions.Count} decisions from {files.Length} files"
                              + (failed > 0 ? $" ({failed} failed)" : "") + (orphans > 0 ? $", {orphans} in no category" : "")
@@ -601,6 +612,114 @@ namespace Hoi4.Decisions
             };
             country.SetMethod("add_days_mission_timeout", addDays);
             country.SetMethod("add_days_remove", addDays);
+        }
+
+        // ---- saves (section "decisions", Docs/save-load.md) ------------------------------------------------
+
+        void Save(BinaryWriter w)
+        {
+            w.Write(countries.Count);
+            foreach (var kv in countries)
+            {
+                var s = kv.Value;
+                w.Write(kv.Key);
+                w.Write(s.AllowedReady);
+                w.Write(s.Categories != null);
+                if (s.Categories != null)
+                {
+                    w.Write(s.Categories.Count);
+                    foreach (int c in s.Categories) w.Write(categories[c].Id);    // in load order
+                    var allowed = new List<int>(s.Allowed);
+                    allowed.Sort();
+                    w.Write(allowed.Count);
+                    foreach (int d in allowed) w.Write(decisions[d].Id);
+                }
+                w.Write(s.Running.Count);
+                foreach (var r in s.Running)       // in their order: the day ends them back to front
+                {
+                    w.Write(decisions[r.Decision].Id);
+                    w.Write(r.Target);
+                    w.Write(r.Start);
+                    w.Write(r.End);
+                }
+                var keys = new List<(int, ushort)>(s.ReEnable.Keys);
+                keys.Sort();
+                w.Write(keys.Count);
+                foreach (var key in keys)
+                {
+                    w.Write(decisions[key.Item1].Id);
+                    w.Write(key.Item2);
+                    w.Write(s.ReEnable[key]);
+                }
+            }
+        }
+
+        int ReadDecision(BinaryReader r)
+        {
+            string id = r.ReadString();
+            int i = Find(id);
+            if (i < 0) ArchonLogger.LogWarning($"Hoi4Decisions: the save's decision {id} is no longer a decision", Channel);
+            return i;
+        }
+
+        void Load(BinaryReader r, int version)
+        {
+            countries.Clear();
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort country = r.ReadUInt16();
+                var s = new CountryState { AllowedReady = r.ReadBoolean() };
+                if (r.ReadBoolean())
+                {
+                    s.Categories = new List<int>();
+                    s.Allowed = new HashSet<int>();
+                    int m = r.ReadInt32();
+                    for (int i = 0; i < m; i++)
+                    {
+                        string id = r.ReadString();
+                        if (categoryById.TryGetValue(id, out int c)) s.Categories.Add(c);
+                        else ArchonLogger.LogWarning($"Hoi4Decisions: the save's category {id} is no longer a category", Channel);
+                    }
+                    s.Categories.Sort();
+                    m = r.ReadInt32();
+                    for (int i = 0; i < m; i++) { int d = ReadDecision(r); if (d >= 0) s.Allowed.Add(d); }
+                }
+                int running = r.ReadInt32();
+                for (int i = 0; i < running; i++)
+                {
+                    int d = ReadDecision(r);
+                    var rd = new RunningDecision { Decision = d, Target = r.ReadUInt16(), Start = r.ReadUInt64(), End = r.ReadUInt64() };
+                    if (d >= 0) s.Running.Add(rd);
+                }
+                int waits = r.ReadInt32();
+                for (int i = 0; i < waits; i++)
+                {
+                    int d = ReadDecision(r);
+                    ushort target = r.ReadUInt16();
+                    ulong at = r.ReadUInt64();
+                    if (d >= 0) s.ReEnable[(d, target)] = at;
+                }
+                countries[country] = s;
+            }
+        }
+
+        /// <summary>After every section: the running decisions' modifier sources get their names (the modifiers
+        /// themselves came back with the engine's modifier system); the screens refresh.</summary>
+        void AfterLoad()
+        {
+            foreach (var kv in countries)
+            {
+                foreach (var r in kv.Value.Running)
+                {
+                    var d = decisions[r.Decision];
+                    if (d.Modifier == null) continue;
+                    var named = d;
+                    Hoi4Modifiers.NameSource(ModifierSource.SourceType.Custom, ModifierSourceBase + (uint)d.Index,
+                        c => Hoi4.UI.Hoi4EventText.Decision(named.Name, c, 0) ?? named.Name);
+                }
+                Changed?.Invoke(kv.Key);
+            }
         }
     }
 }

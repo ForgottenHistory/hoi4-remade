@@ -156,6 +156,7 @@ namespace Hoi4.Units
             time = Engine.ArchonEngine.Instance.GameState.Time;
             time.OnHourlyTick += OnHour;
             time.OnDailyTick += OnDay;
+            time.AddHold(Loading);
             // One-time work the first day would otherwise pay for in one frame, done while the game loads. None of
             // it decides anything or touches a division: the same results, earlier. Each step is still done by its
             // own SimulateDay if a day comes first.
@@ -187,6 +188,19 @@ namespace Hoi4.Units
             if (time == null) return;
             time.OnHourlyTick -= OnHour;
             time.OnDailyTick -= OnDay;
+            time.RemoveHold(Loading);
+        }
+
+        /// <summary>The clock is held until the game's content has loaded and the world is prepared: loading the
+        /// decisions sets the start's variables, missions and start effects, and the focus trees and events are read
+        /// from the first day on. Time started earlier (a key, the bridge) would apply the 1936 state on a later day.</summary>
+        static bool Loading()
+        {
+            if (!Prepared) return true;
+            var decisions = Hoi4.Decisions.Hoi4Decisions.Instance;
+            var focus = Hoi4.Focus.Hoi4Focus.Instance;
+            var events = Hoi4.Events.Hoi4Events.Instance;
+            return decisions == null || !decisions.IsLoaded || focus == null || !focus.IsReady || events == null || !events.IsReady;
         }
 
         void OnHour(int hour)

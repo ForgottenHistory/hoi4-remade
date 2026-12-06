@@ -200,6 +200,68 @@ namespace Hoi4.Supply
 
         static bool hubListDirty;
 
+        // ---- saves (section "railways", registered by Hoi4Supply) -----------------------------------------
+
+        /// <summary>The rail network as it is now, link by link in the network's own order (a removed link at level
+        /// 0, so the links keep their indices and path searches their tie-breaks), and the supply hubs standing
+        /// (supply_nodes.txt and those built since), in province order. Conversion and the hubs' connections are
+        /// worked out again from them.</summary>
+        internal static void Save(System.IO.BinaryWriter w)
+        {
+            if (!EnsureLoaded()) { w.Write(-1); return; }
+            w.Write(network.LinkCount);
+            for (int i = 0; i < network.LinkCount; i++)
+            {
+                w.Write(network.From(i));
+                w.Write(network.To(i));
+                w.Write((byte)network.Level(i));
+            }
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteIds(w, listed);
+        }
+
+        /// <summary>The save's network in place of the one there (a new network: the links in the save's order),
+        /// and its hubs. The hub list and connections are rebuilt after the load (AfterLoad).</summary>
+        internal static void Load(System.IO.BinaryReader r, int version)
+        {
+            int links = r.ReadInt32();
+            if (links < 0 || !EnsureLoaded())
+            {
+                ArchonLogger.LogWarning("Hoi4Railways: no railways in the save or in the data; the network is kept as it is", "game_saveload");
+                if (links >= 0) { for (int i = 0; i < links; i++) { r.ReadUInt16(); r.ReadUInt16(); r.ReadByte(); } Hoi4.SaveLoad.Hoi4SaveIO.ReadIds(r, new List<ushort>()); }
+                return;
+            }
+            var fresh = new ProvinceLinkNetwork(MaxLevel);
+            for (int i = 0; i < links; i++)
+            {
+                ushort a = r.ReadUInt16(), b = r.ReadUInt16();
+                int level = r.ReadByte();
+                // a removed link keeps its place: added, then taken away
+                fresh.SetLevel(a, b, System.Math.Max(1, level));
+                if (level == 0) fresh.SetLevel(a, b, 0);
+            }
+            network = fresh;
+            listed.Clear();
+            Hoi4.SaveLoad.Hoi4SaveIO.ReadIds(r, listed);
+            hubListDirty = true;
+            started = false;
+        }
+
+        /// <summary>After a load (Hoi4Supply's): the hub list, rail conversion and every hub's connection again, now,
+        /// from the loaded network, ports, capitals and control (the caches keyed by versions start over).</summary>
+        internal static void AfterLoad(GameState gameState)
+        {
+            if (!EnsureLoaded()) return;
+            seaCache.Clear();
+            railSig.Clear();
+            started = false;
+            lastState = null;
+            lastControl = lastOwnership = lastBuildings = lastUsers = lastNetwork = -1;
+            hubListDirty = true;
+            ConversionVersion++;
+            SimulateDay(gameState);
+            Version++; // whatever was computed from the old game redraws
+        }
+
         /// <summary>The country's capital supply (0 when it doesn't hold its capital).</summary>
         public static FP CapitalSupply(ushort country) => capitalSupply.TryGetValue(country, out FP v) ? v : FP.Zero;
 

@@ -273,6 +273,40 @@ namespace Hoi4.Supply
             return a != 0 && b != 0 && a < body.Length && b < body.Length && body[a] != 0 && body[a] == body[b];
         }
 
+        // ---- saves (section "ports", registered by Hoi4Supply) ------------------------------------------
+
+        /// <summary>Every naval base's level (built, damaged or lost in play), in province order.</summary>
+        internal static void Save(System.IO.BinaryWriter w)
+        {
+            EnsureLoaded();
+            int count = 0;
+            for (int p = 1; p < level.Length; p++) if (level[p] > 0) count++;
+            w.Write(count);
+            for (int p = 1; p < level.Length; p++)
+                if (level[p] > 0) { w.Write((ushort)p); w.Write(level[p]); }
+        }
+
+        /// <summary>The save's naval bases in place of the ones there: every other province has none.</summary>
+        internal static void Load(System.IO.BinaryReader r, int version)
+        {
+            EnsureLoaded();
+            System.Array.Clear(level, 0, level.Length);
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                ushort p = r.ReadUInt16();
+                int lv = r.ReadInt32();
+                if (p >= level.Length || seaOf[p] == 0)
+                {
+                    ArchonLogger.LogWarning($"Hoi4Ports: the save's naval base in province {p} has no spot in the data; dropped", "game_saveload");
+                    continue;
+                }
+                level[p] = System.Math.Max(0, System.Math.Min(MaxLevel, lv));
+            }
+            portsDirty = true;
+            Version++;
+        }
+
         /// <summary>Set a province's naval base level (construction, damage). Only coastal provinces with a spot.</summary>
         public static void SetLevel(ushort province, int newLevel)
         {

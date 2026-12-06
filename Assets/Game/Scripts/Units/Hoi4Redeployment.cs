@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Core;
 using Hoi4.Map;
+using Hoi4.SaveLoad;
 using FP = Core.Data.FixedPoint64;
 
 namespace Hoi4.Units
@@ -44,6 +45,17 @@ namespace Hoi4.Units
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { flagged.Clear(); under.Clear(); Version = 0; }
+
+        /// <summary>Section "redeployment": the divisions flagged for rail and those on a train now.</summary>
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("redeployment", 1,
+                w => { w.WriteIds(flagged); w.WriteIds(under); },
+                (r, version) => { flagged.Clear(); under.Clear(); r.ReadIds(flagged); r.ReadIds(under); Version++; },
+                missing: () => { flagged.Clear(); under.Clear(); Version++; });
+        }
 
         /// <summary>Flagged: its march goes (or its next march will go) by rail.</summary>
         public static bool IsFlagged(ushort unitId) => flagged.Contains(unitId);

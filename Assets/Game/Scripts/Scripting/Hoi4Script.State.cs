@@ -110,6 +110,7 @@ namespace Hoi4.Scripts
             {
                 if (Silent) return;
                 int id = call.Self<StateScope>().Id;
+                Demilitarized(id);   // the start's zones first, so a later first read doesn't add one back
                 if (call.Bool(1, true)) demilitarized.Add(id); else demilitarized.Remove(id);
             });
             t.SetMethod("is_claimed_by", (ref ScriptCall call) =>

@@ -258,6 +258,7 @@ namespace Hoi4.Units
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= AfterLoad;
             Shader.SetGlobalFloat(PlanActiveId, 0f);
             if (subscriptions != null)
                 foreach (var s in subscriptions) s?.Dispose();
@@ -286,6 +287,7 @@ namespace Hoi4.Units
             ClearRefreshCaches(); // a new game state: its versions start over
             borderDirty = true; // first hour: the AI draws its lines for the wars already going
             simReady = true;
+            RegisterSave(); // Hoi4BattlePlans.Save.cs
 
             // Presentation: the tool and the drawn lines
             while (Hoi4UnitSelection.Instance == null || Hoi4UnitCounters.Instance == null || !Hoi4UnitCounters.Instance.IsReady)

@@ -191,6 +191,9 @@ namespace Hoi4.Diplomacy
 
         public static WarGoalType WarGoal(string type) => type != null && wargoals.TryGetValue(type, out var t) ? t : null;
 
+        /// <summary>Whether the file gave any war goal types (without it, a saved type can't be checked).</summary>
+        public static bool HasWarGoalTypes => wargoals.Count > 0;
+
         public static Autonomy AutonomyLevel(string id) => id != null && autonomy.TryGetValue(id, out var a) ? a : null;
 
         public static OpinionType Opinion(string name) => name != null && opinion.TryGetValue(name, out var o) ? o : null;

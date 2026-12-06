@@ -104,6 +104,22 @@ namespace Hoi4.Units
             return null;
         }
 
+        /// <summary>Every country's commanders, by tag (sorted): the save's (Hoi4CommanderEffects' section).</summary>
+        internal static List<string> Tags()
+        {
+            Load();
+            var tags = byTag != null ? new List<string>(byTag.Keys) : new List<string>();
+            tags.Sort(System.StringComparer.Ordinal);
+            return tags;
+        }
+
+        /// <summary>Back to the data's commanders (a load replaces what play changed: skills, experience, traits).</summary>
+        internal static void Reload()
+        {
+            byTag = null;
+            Load();
+        }
+
         static void Load()
         {
             if (byTag != null || !DataFileResolver.IsInitialized) return;

@@ -95,6 +95,7 @@ namespace Hoi4.Deployment
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= AfterLoad;
         }
 
         IEnumerator Start()
@@ -105,6 +106,190 @@ namespace Hoi4.Deployment
                 yield return null;
             gameState = Engine.ArchonEngine.Instance.GameState;
             IsReady = true;
+            Hoi4.SaveLoad.Hoi4Saves.Register("deployment", 1, SaveOrders, LoadOrders, missing: ClearOrders);
+            Hoi4.SaveLoad.Hoi4Saves.Register("army_ai", 1, Hoi4ArmyAI.Save, Hoi4ArmyAI.Load, missing: Hoi4ArmyAI.Clear);
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= AfterLoad;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += AfterLoad;
+        }
+
+        // ---- saves (Docs/save-load.md) -------------------------------------------------------------------
+
+        /// <summary>A line's division as saved: rebuilt from its template after every section has loaded (the
+        /// templates, designed ones too, are the divisions' section), then given what it had.</summary>
+        sealed class SavedDivision
+        {
+            public string Tag, Name, Template;
+            public FP Men, Strength, Organisation, Experience;
+            public readonly List<(string archetype, FP have, Hoi4EquipmentMix mix)> Equipment = new List<(string, FP, Hoi4EquipmentMix)>();
+        }
+
+        // lines waiting for their divisions (between LoadOrders and AfterLoad)
+        readonly List<(ushort country, Order order, Line line, SavedDivision saved)> pendingLines = new List<(ushort, Order, Line, SavedDivision)>();
+
+        /// <summary>The day counter, then each country in id order: next ids, field reinforcement priority, and its
+        /// orders in list order with their lines; each line's division in training: its men, strength,
+        /// organisation, experience, and equipment by archetype (string id) with its version mix.</summary>
+        void SaveOrders(System.IO.BinaryWriter w)
+        {
+            w.Write(day);
+            w.Write(countries.Count);
+            foreach (var kv in countries) // SortedDictionary: country order
+            {
+                var c = kv.Value;
+                w.Write(kv.Key);
+                w.Write(c.NextOrder);
+                w.Write(c.NextLine);
+                w.Write(c.Reinforcement);
+                w.Write(c.Orders.Count);
+                foreach (var o in c.Orders)
+                {
+                    w.Write(o.Id);
+                    Hoi4.SaveLoad.Hoi4SaveIO.WriteStr(w, o.Template);
+                    w.Write(o.Province);
+                    w.Write(o.Priority);
+                    w.Write(o.TrainingDays);
+                    w.Write(o.Amount);
+                    w.Write(o.Lines.Count);
+                    foreach (var l in o.Lines)
+                    {
+                        w.Write(l.Id);
+                        Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, l.Training);
+                        w.Write(l.Series);
+                        WriteDivision(w, l.Division);
+                    }
+                }
+            }
+        }
+
+        static void WriteDivision(System.IO.BinaryWriter w, Hoi4Division d)
+        {
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteStr(w, d.Tag);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteStr(w, d.Name);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteStr(w, d.Template);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, d.Men);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, d.Strength);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, d.Organisation);
+            Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, d.Experience);
+            var archetypes = Hoi4Divisions.Archetypes;
+            int n = 0;
+            if (d.Have != null) for (int a = 0; a < d.Have.Length && a < archetypes.Length; a++) if (d.Have[a] > FP.Zero) n++;
+            w.Write(n);
+            if (d.Have == null) return;
+            for (int a = 0; a < d.Have.Length && a < archetypes.Length; a++)
+            {
+                if (d.Have[a] <= FP.Zero) continue;
+                w.Write(archetypes[a]);
+                Hoi4.SaveLoad.Hoi4SaveIO.WriteFP(w, d.Have[a]);
+                var mix = d.Versions != null && a < d.Versions.Length ? d.Versions[a] : null;
+                (mix ?? new Hoi4EquipmentMix()).Write(w);
+            }
+        }
+
+        static SavedDivision ReadDivision(System.IO.BinaryReader r)
+        {
+            var s = new SavedDivision
+            {
+                Tag = r.ReadString(), Name = r.ReadString(), Template = r.ReadString(),
+                Men = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r), Strength = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r),
+                Organisation = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r), Experience = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r),
+            };
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                string archetype = r.ReadString();
+                FP have = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r);
+                var mix = new Hoi4EquipmentMix();
+                int dropped = mix.Read(r);
+                if (dropped > 0)
+                    ArchonLogger.LogWarning($"Hoi4Deployment: {dropped} equipment versions of {s.Name}'s {archetype} are no longer in the data", "game_saveload");
+                s.Equipment.Add((archetype, have, mix));
+            }
+            return s;
+        }
+
+        void LoadOrders(System.IO.BinaryReader r, int version)
+        {
+            countries.Clear();
+            pendingLines.Clear();
+            day = r.ReadInt32();
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort country = r.ReadUInt16();
+                var c = new Country { NextOrder = r.ReadInt32(), NextLine = r.ReadInt32(), Reinforcement = r.ReadInt32() };
+                int orders = r.ReadInt32();
+                for (int i = 0; i < orders; i++)
+                {
+                    var o = new Order
+                    {
+                        Id = r.ReadInt32(), Template = r.ReadString(), Province = r.ReadUInt16(), Priority = r.ReadInt32(),
+                        TrainingDays = r.ReadInt32(), Amount = r.ReadInt32(),
+                    };
+                    int lines = r.ReadInt32();
+                    for (int j = 0; j < lines; j++)
+                    {
+                        var l = new Line { Id = r.ReadInt32(), Training = Hoi4.SaveLoad.Hoi4SaveIO.ReadFP(r), Series = r.ReadInt32() };
+                        var saved = ReadDivision(r);
+                        o.Lines.Add(l);
+                        pendingLines.Add((country, o, l, saved));
+                    }
+                    c.Orders.Add(o);
+                }
+                countries[country] = c;
+            }
+        }
+
+        /// <summary>A save without the section: no orders (an empty list is a valid one).</summary>
+        void ClearOrders()
+        {
+            countries.Clear();
+            pendingLines.Clear();
+            day = 0;
+        }
+
+        /// <summary>After every section has loaded: each line's division is built again from its template (the
+        /// divisions' section has the templates), without taking a number from the template's names (it keeps its
+        /// own), and given its men, equipment and versions back. A line whose template is gone is dropped.</summary>
+        void AfterLoad()
+        {
+            var divisions = Hoi4Divisions.Instance;
+            foreach (var (country, order, line, s) in pendingLines)
+            {
+                var d = divisions != null && divisions.HasTemplate(s.Tag, s.Template)
+                    ? new Hoi4Division { Tag = s.Tag, Name = s.Name, Have = new FP[0] } : null;
+                if (d != null)
+                {
+                    divisions.Restructure(gameState, country, d, s.Template); // its layout and stats; it holds nothing yet
+                    if (d.Need == null) d = null;
+                }
+                if (d == null)
+                {
+                    ArchonLogger.LogWarning($"Hoi4Deployment: the template {s.Template} of {s.Tag}'s line {line.Id} (order {order.Id}) is gone; the line is dropped", "game_saveload");
+                    order.Lines.Remove(line);
+                    if (order.Lines.Count == 0 && countries.TryGetValue(country, out var c)) c.Orders.Remove(order);
+                    continue;
+                }
+                var archetypes = Hoi4Divisions.Archetypes;
+                foreach (var (archetype, have, mix) in s.Equipment)
+                {
+                    int a = System.Array.IndexOf(archetypes, archetype);
+                    if (a < 0 || a >= d.Have.Length)
+                    {
+                        ArchonLogger.LogWarning($"Hoi4Deployment: {s.Name}'s equipment {archetype} is no longer an archetype it uses; dropped", "game_saveload");
+                        continue;
+                    }
+                    d.Have[a] = have;
+                    if (mix.Count > 0) { d.Mix(a); d.Versions[a] = mix; }
+                }
+                d.Men = s.Men;
+                d.Experience = s.Experience;
+                Hoi4Divisions.RefreshStats(d); // its equipment's versions
+                d.Strength = s.Strength;
+                d.Organisation = s.Organisation;
+                line.Division = d;
+            }
+            pendingLines.Clear();
+            foreach (var c in new List<ushort>(countries.Keys)) Changed?.Invoke(c);
         }
 
         // ---- queries ------------------------------------------------------------------------------------

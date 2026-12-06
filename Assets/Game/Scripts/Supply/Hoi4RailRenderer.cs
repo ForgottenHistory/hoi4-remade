@@ -75,6 +75,7 @@ namespace Hoi4.Supply
         int builtOrders = -1, builtPreview = -1;
         ushort builtViewer = ushort.MaxValue;
         int builtNetwork = -1, builtConversion = -1;
+        Core.Graph.ProvinceLinkNetwork builtNetworkOf; // a loaded game brings a new network (its versions start over)
         // each link's piece of the curve, from LinkFrom to LinkTo
         readonly Dictionary<int, Vector2[]> linkCurves = new Dictionary<int, Vector2[]>();
 
@@ -114,11 +115,12 @@ namespace Hoi4.Supply
             if (track == null || !track.IsInitialized) return;
             var network = Hoi4Railways.Network;
             if (network == null) return;
-            if (builtNetwork != network.Version)
+            if (builtNetwork != network.Version || builtNetworkOf != network)
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 BuildTrack(network);
                 builtNetwork = network.Version;
+                builtNetworkOf = network;
                 builtConversion = -1;
                 ArchonLogger.Log($"Hoi4RailRenderer: {track.LineCount} rail chains from {network.LinkCount} links ({sw.ElapsedMilliseconds} ms)", "game_units");
             }

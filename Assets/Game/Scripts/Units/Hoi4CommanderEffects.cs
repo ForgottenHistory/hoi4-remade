@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Core;
+using Hoi4.SaveLoad;
 using Newtonsoft.Json.Linq;
 using FP = Core.Data.FixedPoint64;
 
@@ -565,6 +566,89 @@ namespace Hoi4.Units
             Invalidate();
             Core.Recording.SessionRecorder.Note("commanders", "level_up", owner, 0, 0, 0,
                 $"{c.Name} skill {c.Skill}: attack {c.Attack} (+{gained[0]}), defense {c.Defense} (+{gained[1]}), planning {c.Planning} (+{gained[2]}), logistics {c.Logistics} (+{gained[3]})");
+        }
+
+        // --- save and load (Docs/save-load.md) -------------------------------------------------------------------
+
+        /// <summary>After a load: what armies give and what divisions were built with are worked out again.</summary>
+        public static void DropCaches()
+        {
+            byArmy.Clear(); previous.Clear(); baked.Clear();
+            armiesVersion = -1;
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void RegisterSave()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("commanders", 1, Save, Load,
+                missing: () => { Hoi4Commanders.Reload(); battles.Clear(); DropCaches(); Version++; });
+        }
+
+        /// <summary>Section "commanders": every country's land commanders as play has made them (skill, the four
+        /// skills, experience towards the next level, traits), and the battles' experience memory (BattleXp: when each
+        /// began and the damage each side dealt over its last 24 hours). Who leads what is the armies' section.</summary>
+        static void Save(System.IO.BinaryWriter w)
+        {
+            var tags = Hoi4Commanders.Tags();
+            w.Write(tags.Count);
+            foreach (string tag in tags)
+            {
+                var list = Hoi4Commanders.Of(tag);
+                w.Write(tag);
+                w.Write(list.Count);
+                foreach (var c in list)
+                {
+                    w.WriteStr(c.Id);
+                    w.Write(c.Skill); w.Write(c.Attack); w.Write(c.Defense); w.Write(c.Planning); w.Write(c.Logistics);
+                    w.WriteFP(c.Experience);
+                    w.WriteStrings(c.Traits);
+                }
+            }
+            w.WriteMap(battles, Hoi4.SaveLoad.Hoi4SaveIO.U16, (ww, b) =>
+            {
+                ww.Write(b.Start); ww.Write(b.Last);
+                for (int i = 0; i < 24; i++) { ww.WriteFP(b.ByAttackers[i]); ww.WriteFP(b.ByDefenders[i]); }
+            });
+        }
+
+        static void Load(System.IO.BinaryReader r, int version)
+        {
+            Hoi4Commanders.Reload(); // the data's, then the save's over them
+            int nt = r.ReadInt32();
+            for (int t = 0; t < nt; t++)
+            {
+                string tag = r.ReadString();
+                var list = Hoi4Commanders.Of(tag);
+                int n = r.ReadInt32();
+                for (int i = 0; i < n; i++)
+                {
+                    string id = r.ReadString();
+                    int skill = r.ReadInt32(), attack = r.ReadInt32(), defense = r.ReadInt32(), planning = r.ReadInt32(), logistics = r.ReadInt32();
+                    FP xp = r.ReadFP();
+                    var traits = r.ReadStrings();
+                    Hoi4Commander c = null;
+                    foreach (var x in list) if (x.Id == id) { c = x; break; }
+                    if (c == null)
+                    {
+                        ArchonLogger.LogWarning($"Hoi4CommanderEffects: the save's commander {id} of {tag} is no longer one (left out)", "game_units");
+                        continue;
+                    }
+                    c.Skill = skill; c.Attack = attack; c.Defense = defense; c.Planning = planning; c.Logistics = logistics;
+                    c.Experience = xp;
+                    // Kept as saved, as the data keeps them: a commander's traits include character traits that are not
+                    // leader traits (political ones such as POL_sanation_left_leader), which the effects simply skip.
+                    c.Traits = traits.ToArray();
+                }
+            }
+            r.ReadMap(battles, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16, rr =>
+            {
+                var b = new BattleXp { Start = rr.ReadUInt64(), Last = rr.ReadUInt64() };
+                for (int i = 0; i < 24; i++) { b.ByAttackers[i] = rr.ReadFP(); b.ByDefenders[i] = rr.ReadFP(); }
+                return b;
+            });
+            DropCaches();
+            Version++;
         }
 
         static uint Hash(ushort owner, string id, int level)

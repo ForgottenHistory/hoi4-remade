@@ -4,6 +4,7 @@ using Core;
 using Core.Loaders;
 using Core.Modding;
 using Hoi4.Map;
+using Hoi4.SaveLoad;
 using Newtonsoft.Json.Linq;
 using FP = Core.Data.FixedPoint64;
 
@@ -35,7 +36,7 @@ namespace Hoi4.Weather
     /// Effects (common/modifiers/00_static_modifiers.txt), summed per province: SupplyFactor (hub supply into it),
     /// ConsumptionFactor (divisions' supply use), SpeedFactor, AttackFactor, Attrition (counted only at war).
     /// Deterministic: fixed point, provinces and regions in id order, a hash of (day, region or province, use) for
-    /// every random number (no stored random state).
+    /// every random number (no stored random state: the day count is saved). Saved as the section "weather".
     /// </summary>
     public static class Hoi4Weather
     {
@@ -356,6 +357,103 @@ namespace Hoi4.Weather
             lo + (hi - lo) * FP.FromFraction((long)(Rand(use, key) % 1000000UL), 1000000);
 
         static int RandInt(int use, int key, int lo, int hi) => lo + (int)(Rand(use, key) % (ulong)(hi - lo + 1));
+
+        // --- save and load (Docs/save-load.md) ---------------------------------------------------------
+        // The section "weather": the day count (the random numbers hash it), each strategic region's event, days left
+        // and temperature target (by region id), and each land province's temperature, snow, water and mud (by
+        // province id). The data (periods, terrain biases, neighbours) comes from the files; `next` is scratch.
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Register()
+        {
+            if (!Hoi4.Hoi4Scenes.Active) return;
+            Hoi4.SaveLoad.Hoi4Saves.Register("weather", 1, Save, Load, Missing);
+        }
+
+        const byte HasTempBit = 1, MudBit = 2, SnowBit = 4, WaterBit = 8;
+
+        static void Save(BinaryWriter w)
+        {
+            w.Write(dayCount);
+            bool on = Available;
+            w.Write(on ? regionIds.Length : 0);
+            for (int r = 0; on && r < regionIds.Length; r++)
+            {
+                w.Write(regionIds[r]);
+                w.Write((byte)kind[r]);
+                w.Write(left[r]);
+                w.WriteFP(target[r]);
+            }
+            int count = 0;
+            for (int p = 1; on && p < size; p++) if (regionOf[p] >= 0) count++;
+            w.Write(count);
+            for (int p = 1; on && p < size; p++)
+            {
+                if (regionOf[p] < 0) continue;
+                byte bits = (byte)((hasTemp[p] ? HasTempBit : 0) | (mud[p] ? MudBit : 0)
+                                   | (snow[p] != FP.Zero ? SnowBit : 0) | (water[p] != FP.Zero ? WaterBit : 0));
+                w.Write((ushort)p);
+                w.Write(bits);
+                if ((bits & HasTempBit) != 0) w.WriteFP(temp[p]);
+                if ((bits & SnowBit) != 0) w.WriteFP(snow[p]);
+                if ((bits & WaterBit) != 0) w.WriteFP(water[p]);
+            }
+        }
+
+        static void Load(BinaryReader r, int version)
+        {
+            var gs = Engine.ArchonEngine.Instance?.GameState;
+            bool on = gs != null && EnsureLoaded(gs);
+            int days = r.ReadInt32();
+            var index = new Dictionary<int, int>();
+            for (int i = 0; on && i < regionIds.Length; i++) index[regionIds[i]] = i;
+            if (on)
+            {
+                // provinces and regions the save doesn't name start empty (a new map): no event, no snow
+                for (int i = 0; i < regionIds.Length; i++)
+                {
+                    kind[i] = Kind.None; left[i] = 0;
+                    var first = periods[i].Count > 0 ? periods[i][0] : null;
+                    target[i] = first != null ? FP.FromFraction(first[4] + first[5], 20) : FP.Zero;
+                }
+                for (int p = 0; p < size; p++) { temp[p] = snow[p] = water[p] = FP.Zero; mud[p] = hasTemp[p] = false; }
+            }
+            int skipped = 0;
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                int id = r.ReadInt32();
+                var k = (Kind)r.ReadByte();
+                int l = r.ReadInt32();
+                FP t = r.ReadFP();
+                if (!on) continue;
+                if (!index.TryGetValue(id, out int ri)) { skipped++; continue; }
+                kind[ri] = k; left[ri] = l; target[ri] = t;
+            }
+            n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                ushort p = r.ReadUInt16();
+                byte bits = r.ReadByte();
+                FP t = (bits & HasTempBit) != 0 ? r.ReadFP() : FP.Zero;
+                FP sn = (bits & SnowBit) != 0 ? r.ReadFP() : FP.Zero;
+                FP wa = (bits & WaterBit) != 0 ? r.ReadFP() : FP.Zero;
+                if (!on) continue;
+                if (p >= size || regionOf[p] < 0) { skipped++; continue; }
+                hasTemp[p] = (bits & HasTempBit) != 0;
+                mud[p] = (bits & MudBit) != 0;
+                temp[p] = t; snow[p] = sn; water[p] = wa;
+            }
+            if (skipped > 0)
+                ArchonLogger.LogWarning($"Hoi4Weather: {skipped} saved regions or provinces have no weather on this map: skipped", "game_units");
+            dayCount = days;
+            Version++;   // presentation redraws
+        }
+
+        /// <summary>A save without the section: the weather as it is (an empty weather would be a world without snow
+        /// or mud, and the warm-up would not run again).</summary>
+        static void Missing() =>
+            ArchonLogger.LogWarning("Hoi4Weather: the save has no weather section: the current weather kept", "game_units");
 
         // --- loading -------------------------------------------------------------------------------------
 

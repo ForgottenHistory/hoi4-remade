@@ -6,6 +6,7 @@ using Core;
 using Core.Loaders;
 using Core.Modding;
 using Hoi4.Map;
+using Hoi4.SaveLoad;
 using Hoi4.Units;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -155,6 +156,7 @@ namespace Hoi4.Production
         void OnDestroy()
         {
             Hoi4.Modifiers.Hoi4Modifiers.Changed -= OnModifiersChanged;
+            Hoi4.SaveLoad.Hoi4Saves.Loaded -= OnSavesLoaded;
             if (Hoi4.Research.Hoi4Research.Instance != null) Hoi4.Research.Hoi4Research.Instance.Researched -= OnResearched;
             if (Instance == this) Instance = null;
         }
@@ -549,6 +551,9 @@ namespace Hoi4.Production
             CountFactories();
             AllocateFactories();
             LoadNavalLines();
+            Hoi4.SaveLoad.Hoi4Saves.Register("production", 1, SaveSection, LoadSection, missing: () =>
+                ArchonLogger.LogWarning("Hoi4Production: the save has no production; the lines, known equipment and naval lines stay as they were", "game_production"));
+            Hoi4.SaveLoad.Hoi4Saves.Loaded += OnSavesLoaded;
             int total = 0;
             foreach (int n in factoryCount.Values) total += n;
             ArchonLogger.Log($"Hoi4Production: {lineCount} lines in {countries.Count} countries, {total} military factories", "game_production");
@@ -763,5 +768,155 @@ namespace Hoi4.Production
         }
 
         static FP Num(JToken t) => t != null && t.Type != JTokenType.Null ? FP.FromDouble((double)t) : FP.Zero;
+
+        // ---- saves (Docs/save-load.md) ----------------------------------------------------------------------
+        // Section "production": the day count, then per country its lines, what it builds of each archetype, the
+        // equipment it knows and what is marked outdated, then the naval lines. Archetypes and equipment are written
+        // by name. Not saved: the factory and dockyard counts (from the buildings), the production rules (from the
+        // modifiers), archetype display names (the OOB file): all worked out again on Loaded.
+
+        static string ArchetypeId(int a) =>
+            a >= 0 && a < Hoi4Divisions.Archetypes.Length ? Hoi4Divisions.Archetypes[a] : "";
+
+        static int ArchetypeIndex(string id) => System.Array.IndexOf(Hoi4Divisions.Archetypes, id);
+
+        void SaveSection(BinaryWriter w)
+        {
+            w.Write(day);
+            w.Write(countries.Count);
+            foreach (var kv in countries) // SortedDictionary: id order
+            {
+                var c = kv.Value;
+                w.Write(kv.Key);
+                w.Write(c.NextLineId);
+                var buildable = new SortedDictionary<int, Buildable>(c.Buildable);
+                w.Write(buildable.Count);
+                foreach (var b in buildable)
+                {
+                    w.WriteStr(ArchetypeId(b.Key));
+                    w.WriteNullable(b.Value.Equipment); w.WriteFP(b.Value.Cost);
+                    w.WriteNullable(b.Value.Name); w.WriteNullable(b.Value.General); w.WriteNullable(b.Value.Picture);
+                }
+                w.WriteMap(c.Known, Hoi4SaveIO.Str, (bw, a) => bw.WriteStr(ArchetypeId(a)));
+                w.WriteSet(c.Obsolete);
+                w.Write(c.Lines.Count);
+                foreach (var l in c.Lines) // priority order
+                {
+                    w.Write(l.Id); w.WriteStr(ArchetypeId(l.Archetype)); w.WriteStr(l.Equipment);
+                    w.WriteFP(l.Cost); w.Write(l.Requested); w.Write(l.Active);
+                    w.Write(l.Efficiency.Count);
+                    foreach (FP e in l.Efficiency) w.WriteFP(e);
+                    w.WriteFP(l.Progress); w.WriteFP(l.StartEfficiency); w.WriteFP(l.OutputToday); w.Write(l.MadeToday);
+                }
+            }
+            w.Write(naval.Count);
+            foreach (var kv in naval)
+            {
+                w.Write(kv.Key);
+                w.Write(kv.Value.Count);
+                foreach (var l in kv.Value)
+                {
+                    w.Write(l.Id); w.WriteStr(l.Design); w.Write(l.Requested); w.Write(l.Active); w.WriteFP(l.Progress);
+                    w.Write(l.Amount); w.WriteNullable(l.NextName); w.WriteFP(l.OutputToday); w.Write(l.WaitingForMen);
+                }
+            }
+            w.WriteMap(nextNavalId, Hoi4SaveIO.U16, Hoi4SaveIO.I32);
+        }
+
+        void LoadSection(BinaryReader r, int version)
+        {
+            countries.Clear();
+            naval.Clear();
+            int skipped = 0;
+            day = r.ReadInt32();
+            int n = r.ReadInt32();
+            for (int k = 0; k < n; k++)
+            {
+                ushort country = r.ReadUInt16();
+                var c = new CountryProduction { NextLineId = r.ReadInt32() };
+                int nb = r.ReadInt32();
+                for (int i = 0; i < nb; i++)
+                {
+                    int a = ArchetypeIndex(r.ReadString());
+                    var b = new Buildable
+                    {
+                        Equipment = r.ReadNullable(), Cost = r.ReadFP(), Name = r.ReadNullable(), General = r.ReadNullable(),
+                        Picture = r.ReadNullable(),
+                    };
+                    var e = Hoi4EquipmentCatalog.Get(b.Equipment);
+                    if (a < 0 || e == null) { skipped++; continue; }
+                    b.Resources = e.Resources;
+                    c.Buildable[a] = b;
+                }
+                var known = new Dictionary<string, string>();
+                r.ReadMap(known, Hoi4SaveIO.ReadStr, Hoi4SaveIO.ReadStr);
+                foreach (var kv in known)
+                {
+                    int a = ArchetypeIndex(kv.Value);
+                    if (a < 0 || Hoi4EquipmentCatalog.Get(kv.Key) == null) { skipped++; continue; }
+                    c.Known[kv.Key] = a;
+                }
+                var obsolete = new HashSet<string>();
+                r.ReadSet(obsolete);
+                foreach (string eq in obsolete) if (Hoi4EquipmentCatalog.Get(eq) != null) c.Obsolete.Add(eq); else skipped++;
+                int nl = r.ReadInt32();
+                for (int i = 0; i < nl; i++)
+                {
+                    var l = new ProductionLine { Id = r.ReadInt32(), Rates = c.Rates };
+                    l.Archetype = ArchetypeIndex(r.ReadString());
+                    l.Equipment = r.ReadString();
+                    l.Cost = r.ReadFP(); l.Requested = r.ReadInt32(); l.Active = r.ReadInt32();
+                    int ne = r.ReadInt32();
+                    for (int j = 0; j < ne; j++) l.Efficiency.Add(r.ReadFP());
+                    l.Progress = r.ReadFP(); l.StartEfficiency = r.ReadFP(); l.OutputToday = r.ReadFP(); l.MadeToday = r.ReadInt32();
+                    if (l.Archetype < 0 || Hoi4EquipmentCatalog.Get(l.Equipment) == null)
+                    {
+                        ArchonLogger.LogWarning($"Hoi4Production: the save's line {l.Id} of country {country} builds {l.Equipment}, no longer equipment; dropped", "game_production");
+                        continue;
+                    }
+                    c.Lines.Add(l);
+                }
+                countries[country] = c;
+            }
+            int nn = r.ReadInt32();
+            for (int k = 0; k < nn; k++)
+            {
+                ushort country = r.ReadUInt16();
+                int m = r.ReadInt32();
+                var lines = new List<NavalLine>(m);
+                for (int i = 0; i < m; i++)
+                    lines.Add(new NavalLine
+                    {
+                        Id = r.ReadInt32(), Design = r.ReadString(), Requested = r.ReadInt32(), Active = r.ReadInt32(),
+                        Progress = r.ReadFP(), Amount = r.ReadInt32(), NextName = r.ReadNullable(), OutputToday = r.ReadFP(),
+                        WaitingForMen = r.ReadBoolean(),
+                    });
+                naval[country] = lines;
+            }
+            r.ReadMap(nextNavalId, Hoi4SaveIO.ReadU16, Hoi4SaveIO.ReadI32);
+            if (skipped > 0)
+                ArchonLogger.LogWarning($"Hoi4Production: {skipped} of the save's buildable or known equipment no longer in the data; skipped", "game_production");
+        }
+
+        /// <summary>After a load: the production rules from the loaded modifiers, factories and dockyards counted
+        /// again, naval lines of a design no longer there dropped (the navy's section has the designs made in play),
+        /// screens told.</summary>
+        void OnSavesLoaded()
+        {
+            foreach (var kv in countries) UpdateRates(kv.Key, kv.Value.Rates);
+            countedUsers = int.MinValue; countedBuildings = -1;
+            dockCountedUsers = int.MinValue; dockCountedBuildings = -1;
+            foreach (var kv in naval)
+                for (int i = kv.Value.Count - 1; i >= 0; i--)
+                {
+                    var l = kv.Value[i];
+                    if (l.Design == Hoi4.Navy.Hoi4Navy.ConvoyDesign || Hoi4.Navy.Hoi4ShipDesigns.Get(l.Design) != null) continue;
+                    ArchonLogger.LogWarning($"Hoi4Production: the save's naval line {l.Id} of country {kv.Key} builds {l.Design}, no longer a ship design; dropped", "game_production");
+                    kv.Value.RemoveAt(i);
+                }
+            var ids = new SortedSet<ushort>(countries.Keys);
+            ids.UnionWith(naval.Keys);
+            foreach (ushort c in ids) LinesChanged?.Invoke(c);
+        }
     }
 }
