@@ -39,7 +39,7 @@ MILESTONES = ["1936-01-01", "1937-01-01", "1938-01-01", "1939-01-01", "1939-10-0
 IDEOLOGY = {"fascist": "fascism", "fascism": "fascism", "communist": "communism", "communism": "communism",
             "democratic": "democratic", "non-aligned": "neutrality", "neutrality": "neutrality"}
 EUROPE = (2350, 150, 3750, 1000)     # x0, y0, x1, y1 on provinces.png: Europe, North Africa and the Middle East
-GAP_DAYS = 14       # a pair at war again after this many days without is a new war
+
 csv.field_size_limit(1 << 30)
 
 
@@ -59,9 +59,10 @@ def find(root, name):
     return dirs[-1]
 
 
-def rows(path):
+def rows(path, last_run=True):
     """The TSV's rows as dicts; [] when missing. A row cut off by a stopped session is dropped. When the dates go back
-    (the game started over from an earlier date into the same folder), only the rows from the last start are kept."""
+    (the game started over from an earlier date into the same folder), only the rows from the last start are kept
+    (LAST_RUN false: all of them)."""
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8", newline="") as f:
@@ -70,6 +71,8 @@ def rows(path):
         if not head:
             return []
         out = [dict(zip(head, p)) for p in r if len(p) == len(head)]
+    if not last_run:
+        return out
     start, last = 0, None
     for i, row in enumerate(out):
         d = day_of(row.get("date"))
@@ -109,8 +112,14 @@ class Run:
             if d:
                 self.world[d][r["tag"]] = r
         self.days = sorted(self.world)
-        self.states = []                        # (day, state, owner, controller), in order
-        for r in rows(os.path.join(path, "states.tsv")):
+        # (day, state, owner, controller), in order. Only changes are written, and a recorder restarted on a game that
+        # started over carries on from the map it last wrote: so the file's first day (every state) comes first, then
+        # the last run's rows, which hold every state that differed from what was written before.
+        every = rows(os.path.join(path, "states.tsv"), last_run=False)
+        last = rows(os.path.join(path, "states.tsv"))
+        base = [r for r in every if r.get("date") == every[0].get("date")] if every and len(last) < len(every) else []
+        self.states = []
+        for r in base + last:
             d = day_of(r.get("date"))
             if d and r.get("state", "").isdigit():
                 self.states.append((d, int(r["state"]), r.get("owner", ""), r.get("controller", "")))
@@ -155,21 +164,21 @@ class Run:
         return out
 
     def wars(self):
-        """{(a, b) sorted: [[start, end], ...]} from world.tsv's enemies."""
+        """{(a, b) sorted: [[start, end], ...]} from world.tsv's enemies. A war ends on the last recorded day the pair
+        was at war before a recorded day they weren't: days the recorder missed don't break it."""
         out = defaultdict(list)
-        last_seen = {}
+        open_ = set()
         for d in self.days:
+            now = set()
             for tag, r in self.world[d].items():
                 for e in (r.get("enemies") or "").split():
-                    pair = tuple(sorted((tag, e)))
-                    if last_seen.get(pair) == d:
-                        continue
-                    last_seen[pair] = d
-                    spans = out[pair]
-                    if spans and days_between(spans[-1][1], d) <= GAP_DAYS:
-                        spans[-1][1] = d
-                    else:
-                        spans.append([d, d])
+                    now.add(tuple(sorted((tag, e))))
+            for pair in now:
+                if pair in open_:
+                    out[pair][-1][1] = d
+                else:
+                    out[pair].append([d, d])
+            open_ = now
         return out
 
     def series(self, tag, col):
@@ -377,8 +386,9 @@ def wars_section(hoi4, ours, majors):
     if not hoi4.days or not ours.days:
         return out + [f"<p>Needs world.tsv in both (HOI4: {'yes' if hoi4.days else 'no'}, ours: {'yes' if ours.days else 'no'}).</p>"]
     wh, wo = hoi4.wars(), ours.wars()
-    out.append(f"<p>From each country's enemies, day by day; a pair at peace for over {GAP_DAYS} days and at war again "
-               "counts as a new war. Major against major first, then each major's other enemies.</p>")
+    out.append("<p>From each country's enemies on the recorded days (HOI4's recorder gets one every 1-5 days, ours every "
+               "day); a pair at peace on a recorded day and at war again later counts as a new war. Major against major "
+               "first, then each major's other enemies.</p>")
     body = []
     for i, a in enumerate(majors):
         for b in majors[i + 1:]:
