@@ -127,6 +127,7 @@ namespace Hoi4.Units
             };
             options.Meta["player"] = Player != 0 ? tag : "";
             options.Meta["player_id"] = Player.ToString();
+            gameState.Time?.JoinNow(); // the sources' first snapshot reads the game state: wait for hours that are out
             session = SessionRecorder.Start(gameState, options);
             if (session == null) yield break;
             // what the game was set to before recording began (chosen at the start, paused): game rules, AI values

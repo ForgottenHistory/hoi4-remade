@@ -151,57 +151,10 @@ namespace Hoi4.Units
             && Hoi4.Production.Hoi4Production.Instance != null && Hoi4.Production.Hoi4Production.Instance.IsReady
             && Hoi4.Construction.Hoi4Construction.Instance != null && Hoi4.Construction.Hoi4Construction.Instance.IsReady;
 
-        // The hours run on the simulation thread while the main thread renders (the engine's window mode: at a
-        // speed the simulation can't keep up with, a frame waits for one hour instead of four). Menu HOI4 >
-        // Simulation Thread turns it off (the hours inside the frame, as before), remembered per machine: the
-        // comparison when something looks like a threading fault.
-#if UNITY_EDITOR
-        const string ThreadPref = "Hoi4.Simulation.Thread";
-        const string ThreadMenu = "HOI4/Simulation Thread";
-
-        // Menu HOI4 > Simulation Thread Free Running (on by default): frames don't wait for the hours; off is the
-        // engine's window mode, where each frame waits for the hour that is out
-        const string FreePref = "Hoi4.Simulation.Thread.Free";
-        const string FreeMenu = "HOI4/Simulation Thread Free Running";
-
+        // The hours run on the simulation thread and frames don't wait for them (the engine's free mode). The
+        // editor's menu Archon > Simulation Thread overrides it for a comparison (hours inside the frame: Inline)
         static Core.Systems.SimulationThreadMode ThreadModeChoice =>
-            !UnityEditor.EditorPrefs.GetBool(ThreadPref, true) ? Core.Systems.SimulationThreadMode.Inline
-            : UnityEditor.EditorPrefs.GetBool(FreePref, true) ? Core.Systems.SimulationThreadMode.Free : Core.Systems.SimulationThreadMode.Window;
-
-        [UnityEditor.MenuItem(FreeMenu)]
-        static void ToggleFree()
-        {
-            UnityEditor.EditorPrefs.SetBool(FreePref, !UnityEditor.EditorPrefs.GetBool(FreePref, true));
-            var time = Engine.ArchonEngine.Instance?.GameState?.Time;
-            if (UnityEngine.Application.isPlaying && time != null) time.ThreadMode = ThreadModeChoice;
-            ArchonLogger.Log($"Hoi4Simulation: thread mode {ThreadModeChoice}", "game_units");
-        }
-
-        [UnityEditor.MenuItem(FreeMenu, true)]
-        static bool ToggleFreeValidate()
-        {
-            UnityEditor.Menu.SetChecked(FreeMenu, UnityEditor.EditorPrefs.GetBool(FreePref, true));
-            return UnityEditor.EditorPrefs.GetBool(ThreadPref, true);
-        }
-
-        [UnityEditor.MenuItem(ThreadMenu)]
-        static void ToggleThread()
-        {
-            UnityEditor.EditorPrefs.SetBool(ThreadPref, !UnityEditor.EditorPrefs.GetBool(ThreadPref, true));
-            var time = Engine.ArchonEngine.Instance?.GameState?.Time;
-            if (UnityEngine.Application.isPlaying && time != null) time.ThreadMode = ThreadModeChoice; // at once in Play
-            ArchonLogger.Log($"Hoi4Simulation: hours run {(ThreadModeChoice == Core.Systems.SimulationThreadMode.Window ? "on the simulation thread (window mode)" : "inside the frame")}", "game_units");
-        }
-
-        [UnityEditor.MenuItem(ThreadMenu, true)]
-        static bool ToggleThreadValidate()
-        {
-            UnityEditor.Menu.SetChecked(ThreadMenu, UnityEditor.EditorPrefs.GetBool(ThreadPref, true));
-            return true;
-        }
-#else
-        static Core.Systems.SimulationThreadMode ThreadModeChoice => Core.Systems.SimulationThreadMode.Free;
-#endif
+            Core.Systems.SimulationThread.EditorChoice(Core.Systems.SimulationThreadMode.Free);
 
         /// <summary>The player presses, releases or holds something game code acts on this frame: a mouse button
         /// (a click, a drag, a box selection), a key, or a plan tool following the pointer.</summary>
