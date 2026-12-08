@@ -151,13 +151,23 @@ namespace Hoi4.Navy
         public void SimulateHour()
         {
             if (Units == null) return;
+            long t = Stamp();
             SimulateBattles();
+            t = Part(0, t);
             if (gameState.Diplomacy != null && gameState.Diplomacy.GetWarCount() > 0)
             {
                 SimulateSpotting();
+                t = Part(1, t);
                 SimulateRaids();
+                t = Part(2, t);
             }
             else if (spotting.Count > 0) EndSpotting();
+            OrganisationHour();
+            Part(3, t);
+        }
+
+        void OrganisationHour()
+        {
             var queue = Units.MovementQueue;
             foreach (var tf in taskForces.Values)
             {
@@ -201,13 +211,42 @@ namespace Hoi4.Navy
             unitOrder.Clear();
             unitOrder.AddRange(taskForces.Keys);
             unitOrder.Sort();
+            long t = Stamp();
             Repair();
             ReturnDamaged();
+            t = Part(4, t);
             MissionsDay();
             PruneImmune();
+            t = Part(5, t);
             DominanceDay();
+            t = Part(6, t);
             InvasionsDay();
+            t = Part(7, t);
             ConvoysDay();
+            Part(8, t);
+        }
+
+        /// <summary>The navy's parts in perf.tsv (Hoi4Simulation), after its other columns: where the "navy" column's
+        /// time goes.</summary>
+        public static readonly string[] PartNames =
+            { "navy_battles", "navy_spotting", "navy_raids", "navy_org", "navy_repair", "navy_missions", "navy_dominance", "navy_invasions", "navy_convoys" };
+        readonly double[] partMs = new double[9];
+
+        static long Stamp() => System.Diagnostics.Stopwatch.GetTimestamp();
+
+        long Part(int i, long since)
+        {
+            long now = Stamp();
+            partMs[i] += (now - since) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            return now;
+        }
+
+        /// <summary>Milliseconds per part since the last call (perf.tsv), then cleared.</summary>
+        public double[] TakePartMs()
+        {
+            var v = (double[])partMs.Clone();
+            System.Array.Clear(partMs, 0, partMs.Length);
+            return v;
         }
 
         void Repair()

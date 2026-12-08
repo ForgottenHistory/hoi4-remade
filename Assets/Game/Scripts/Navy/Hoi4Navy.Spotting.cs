@@ -120,16 +120,19 @@ namespace Hoi4.Navy
                 var here = atSea[region];
                 if (here.Count < 2) continue;
                 here.Sort();
+                bool summed = false;
                 foreach (ushort s in here)
                 {
                     var stf = taskForces[s];
                     if (!Spots(stf.Mission) || stf.Repairing) continue;
                     ushort country = Units.GetUnit(s).countryID;
-                    FP baseSpot = BaseSpotting(country, here) + DominanceSpottingBonus(country, region); // +5 in a region it controls
                     if (!spotting.TryGetValue(s, out var pair))
                     {
                         ushort target = PickTarget(country, here, diplomacy);
                         if (target == 0) continue;
+                        // the base is only needed to start on a target: summed once a region, when one is found
+                        if (!summed) { SumDetection(here); summed = true; }
+                        FP baseSpot = BaseSpotting(country) + DominanceSpottingBonus(country, region); // +5 in a region it controls
                         pair = (target, FP.Zero);
                         var ttf0 = taskForces[target];
                         if (SubmarinesOnly(ttf0))
@@ -163,17 +166,28 @@ namespace Hoi4.Navy
 
         string Tag(ushort country) => gameState.Countries.GetCountryTag(country);
 
-        /// <summary>The country's base spotting in a region, % (BASE_SPOTTING + navy share).</summary>
-        FP BaseSpotting(ushort country, List<ushort> here)
+        // each country's surface detection summed over its ships in the region being worked on (SumDetection)
+        readonly Dictionary<ushort, FP> detectionHere = new Dictionary<ushort, FP>();
+
+        /// <summary>Sums each country's surface detection in a region once: per spotter it walked every ship there, and
+        /// with ~150 spotters among ~900 ships at sea in 1941 that was most of the navy's time (20 ms a game day).</summary>
+        void SumDetection(List<ushort> here)
         {
-            FP detection = FP.Zero;
+            detectionHere.Clear();
             foreach (ushort u in here)
             {
-                if (Units.GetUnit(u).countryID != country) continue;
+                ushort c = Units.GetUnit(u).countryID;
+                FP sum = detectionHere.TryGetValue(c, out FP had) ? had : FP.Zero;
                 foreach (var s in taskForces[u].Ships)
-                    if (s.DesignData != null) detection += s.DesignData.Stat("surface_detection");
+                    if (s.DesignData != null) sum += s.DesignData.Stat("surface_detection");
+                detectionHere[c] = sum;
             }
-            FP x = detection * SpotterDetection;
+        }
+
+        /// <summary>The country's base spotting in the region SumDetection last summed, % (BASE_SPOTTING + navy share).</summary>
+        FP BaseSpotting(ushort country)
+        {
+            FP x = (detectionHere.TryGetValue(country, out FP detection) ? detection : FP.Zero) * SpotterDetection;
             return SpotBase + SpotFromNavy * x / (FP.One + x);
         }
 

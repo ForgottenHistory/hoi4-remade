@@ -90,7 +90,11 @@ namespace Hoi4.Units
                 sb.Append((frames > 0 ? frameSum / frames : 0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t');
                 sb.Append(frameMax.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t');
                 sb.Append(wars).Append('\t').Append(divisions);
-                recorder.Table("perf", string.Join("\t", PerfNames) + "\t" + string.Join("\t", MaxNames) + "\tsim_ms\tframes\tframe_ms_avg\tframe_ms_max\twars\tdivisions").Row(sb.ToString());
+                // where the "navy" column's time goes, its parts after the other columns
+                var navyParts = Hoi4.Navy.Hoi4Navy.Instance != null ? Hoi4.Navy.Hoi4Navy.Instance.TakePartMs() : new double[Hoi4.Navy.Hoi4Navy.PartNames.Length];
+                foreach (double v in navyParts) sb.Append('\t').Append(v.ToString("0.00", inv));
+                recorder.Table("perf", string.Join("\t", PerfNames) + "\t" + string.Join("\t", MaxNames) + "\tsim_ms\tframes\tframe_ms_avg\tframe_ms_max\twars\tdivisions\t"
+                               + string.Join("\t", Hoi4.Navy.Hoi4Navy.PartNames)).Row(sb.ToString());
             }
             if (recorder != null && !recorder.Stopped)
             {
