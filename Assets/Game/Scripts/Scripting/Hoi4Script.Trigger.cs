@@ -591,6 +591,7 @@ namespace Hoi4.Scripts
                 case "has_political_power": leaf = Number(c => Hoi4PoliticalPower.Of(c).ToDouble()); break;
                 case "has_stability": leaf = Number(c => Hoi4Stability.Stability(c).ToDouble()); break;
                 case "has_war_support": leaf = Number(c => Hoi4Stability.WarSupport(c).ToDouble()); break;
+                case "manpower_per_military_factory": leaf = Number(ManpowerPerMilitaryFactory); break;
                 // a state's
                 case "is_owned_by": leaf = OnState((st, c) => StateOwner(st) == c); break;
                 case "is_controlled_by": leaf = OnState((st, c) => StateController(st) == c); break;

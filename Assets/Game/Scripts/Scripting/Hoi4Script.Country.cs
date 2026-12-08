@@ -199,6 +199,10 @@ namespace Hoi4.Scripts
                 var pools = Hoi4Manpower.Instance;
                 call.Return(Compare(ref call, 1, pools != null && pools.IsReady ? pools.Available(call.Self<CountryScope>().Id).ToDouble() : 0));
             });
+            // the manpower pool per military factory: HOI4's AI weights for conscription and economy laws turn on it
+            // (more conscription below ~800, war economy above 1000), so without it no AI ever changed those laws
+            t.SetMethod("manpower_per_military_factory", (ref ScriptCall call) =>
+                call.Return(Compare(ref call, 1, ManpowerPerMilitaryFactory(call.Self<CountryScope>().Id))));
 
             // ---- land
             t.SetMethod("owns_state", (ref ScriptCall call) =>
@@ -434,6 +438,14 @@ namespace Hoi4.Scripts
         static int Civilian(ushort country) => Hoi4Construction.Instance != null ? Hoi4Construction.Instance.Civilian(country) : 0;
 
         static int Military(ushort country) => Hoi4Construction.Instance != null ? Hoi4Construction.Instance.Military(country) : 0;
+
+        /// <summary>manpower_per_military_factory: the manpower pool over the military factories (at least one).</summary>
+        static double ManpowerPerMilitaryFactory(ushort country)
+        {
+            var pools = Hoi4Manpower.Instance;
+            double men = pools != null && pools.IsReady ? pools.Available(country).ToDouble() : 0;
+            return men / System.Math.Max(1, Military(country));
+        }
 
         static int Dockyards(ushort country)
         {

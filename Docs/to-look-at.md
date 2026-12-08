@@ -64,6 +64,17 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 - - The reference recorder reads land combats only: a naval battle recorder there would let all of the above be
   checked against the real game.
 
+## Benchmark against HOI4 (2026-12-08: HOI4 `obs_1945` against ours `20261208_142003_CUB`, `Tools/benchmark/compare.py`)
+
+- Our run was made before `manpower_per_military_factory` existed: no AI changed economy or conscription laws, so
+  pools sat at zero from 1939 and consumer goods ate every civilian factory (Germany: `civ 93 cg 93 free 0`).
+  Rerun the benchmark before reading the rest of these.
+- **China gone by August 1938** (HOI4: alive to 1945, 36 states at the end). Japan held 81 states in 1945 against 14.
+- **No Barbarossa, the USA never at war, Japan never against the Allies**; Japan fought the Soviet Union from Feb 1939
+  instead. France held to 1942 (HOI4: fell June 1940).
+- **Land battles a day: 2-10 against HOI4's 15-50**; fronts much quieter.
+- Civilian factories flat from 1938 for Germany, Britain and the USA; check again once the laws move.
+
 ## War AI
 
 - **Defensive stance, not yet:** a reserve behind the line (hoi4-custom-ai's fastest fifth, counterattacking a
