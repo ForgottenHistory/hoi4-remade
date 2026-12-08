@@ -116,7 +116,9 @@ namespace Hoi4.Units
                 if (onLine.Contains(p) || p >= hourCtrl.Length || hourCtrl[p] != country) continue;
                 foreach (ushort n in Neighbours(p))
                 {
-                    if (n >= hourCtrl.Length) continue;
+                    // impassable land is no way in, as the line's choice has it (Enemy below): counting it made Italy
+                    // replan every day of 1942 over an Alpine province the line rightly left out
+                    if (n >= hourCtrl.Length || Hoi4Regions.IsImpassable(n)) continue;
                     ushort c = hourCtrl[n];
                     if (c == 0 || c == country || !diplomacy.IsAtWar(country, c)) continue;
                     why = $"line breached: {p} borders the enemy at {n} and is not on the line";

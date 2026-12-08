@@ -24,7 +24,7 @@ namespace Hoi4.Units
     public sealed partial class Hoi4BattlePlans
     {
         const string SaveSection = "battle_plans";
-        const int SaveVersion = 1;
+        const int SaveVersion = 2; // 2: AIState.Uncovered
 
         void RegisterSave()
         {
@@ -265,6 +265,7 @@ namespace Hoi4.Units
             WriteDict(w, st.ArmyTheatre, WI32, WI32);
             WriteU16Set(w, st.Enemies);
             w.Write(st.FrontSize);
+            w.Write(st.Uncovered);
             w.Write(st.Outcomes.Count);
             foreach (var (day, army, outcome) in st.Outcomes) { w.Write(day); w.Write(army); w.Write(outcome); }
             w.Write(st.Lost.Count);
@@ -449,7 +450,7 @@ namespace Hoi4.Units
             for (int i = 0; i < n; i++)
             {
                 ushort c = r.ReadUInt16();
-                aiStates[c] = ReadAIState(r);
+                aiStates[c] = ReadAIState(r, version);
             }
             n = r.ReadInt32();
             for (int i = 0; i < n; i++)
@@ -491,7 +492,7 @@ namespace Hoi4.Units
                 if (byId.TryGetValue(r.ReadInt32(), out var p)) into.Add(p);
         }
 
-        static AIState ReadAIState(BinaryReader r)
+        static AIState ReadAIState(BinaryReader r, int version)
         {
             var st = new AIState();
             int lineCount = r.ReadInt32();
@@ -514,6 +515,7 @@ namespace Hoi4.Units
             st.Enemies = enemies < 0 ? null : new SortedSet<ushort>();
             for (int i = 0; i < enemies; i++) st.Enemies.Add(r.ReadUInt16());
             st.FrontSize = r.ReadInt32();
+            st.Uncovered = version >= 2 ? r.ReadInt32() : 0;
             int n = r.ReadInt32();
             for (int i = 0; i < n; i++) st.Outcomes.Add((r.ReadInt32(), r.ReadInt32(), r.ReadInt32()));
             n = r.ReadInt32();

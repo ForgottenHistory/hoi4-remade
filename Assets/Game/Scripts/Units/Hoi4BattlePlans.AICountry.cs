@@ -131,6 +131,7 @@ namespace Hoi4.Units
             public readonly Dictionary<int, int> ArmyTheatre = new Dictionary<int, int>(); // army -> index in Theatres
             public SortedSet<ushort> Enemies = new SortedSet<ushort>();                    // the enemies its front faced
             public int FrontSize;
+            public int Uncovered; // front provinces beyond every army's section right after the plan (what it accepted)
             // Feedback (step 7): offensive outcomes (+1 reached, -1 given up) and front provinces lost, per army, by day
             public readonly List<(int day, int army, int outcome)> Outcomes = new List<(int, int, int)>();
             public readonly List<(int day, int army, ushort province)> Lost = new List<(int, int, ushort)>();
@@ -287,9 +288,10 @@ namespace Hoi4.Units
             if (reason == null)
             {
                 near = CarrySections(st, FollowHops);
-                int uncovered = 0;
-                foreach (ushort p in front) if (!near.TryGetValue(p, out int a) || !st.ArmyTheatre.ContainsKey(a)) uncovered++;
-                if (uncovered > Math.Max(2, front.Count / 10)) reason = $"{uncovered} front provinces beyond every army's section";
+                int uncovered = Uncovered(st, front, near);
+                // more than the plan left uncovered: a plan that can't reach some (France's small armies overseas)
+                // planned again every day of a world war when this counted from zero
+                if (uncovered - st.Uncovered > Math.Max(2, front.Count / 10)) reason = $"{uncovered} front provinces beyond every army's section ({st.Uncovered} after the plan)";
             }
             Spent("ai_check", t);
             t = CostStart();
@@ -304,6 +306,7 @@ namespace Hoi4.Units
                     var after = ScanFront(country, out var facing, out _);
                     planned.FrontSize = after.Count;
                     planned.Enemies = facing;
+                    planned.Uncovered = Uncovered(planned, after, CarrySections(planned, FollowHops));
                 }
                 Spent("ai_plan", t);
             }
@@ -315,6 +318,14 @@ namespace Hoi4.Units
             t = CostStart();
             ShipReserves(country);
             Spent("ai_ship", t);
+        }
+
+        /// <summary>Front provinces no army's section reaches (NEAR: CarrySections).</summary>
+        static int Uncovered(AIState st, List<ushort> front, Dictionary<ushort, int> near)
+        {
+            int n = 0;
+            foreach (ushort p in front) if (!near.TryGetValue(p, out int a) || !st.ArmyTheatre.ContainsKey(a)) n++;
+            return n;
         }
 
         /// <summary>The front the daily checks watch: our provinces bordering an enemy, a defended landmass's held line
