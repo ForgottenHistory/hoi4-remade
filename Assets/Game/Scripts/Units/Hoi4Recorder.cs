@@ -209,6 +209,13 @@ namespace Hoi4.Units
             ulong nextSnapshot;
             readonly HashSet<ushort> attacking = new HashSet<ushort>(), defending = new HashSet<ushort>(), alive = new HashSet<ushort>();
             readonly List<ushort> gone = new List<ushort>();
+            // An hour's divisions to look at, between the weekly snapshots: those Hoi4UnitChanges marked (moved, ordered,
+            // halted, created, gone, handed over, reassigned to a plan, slot or army) and those whose state can change
+            // without a mark, this hour's and last hour's (in battle, retreating, borrowed for an attack, under a
+            // manual order, on a train). Comparing all of them every hour cost 19 ms a game day in 1944.
+            readonly List<ushort> look = new List<ushort>();
+            readonly HashSet<ushort> lookSet = new HashSet<ushort>();
+            HashSet<ushort> active = new HashSet<ushort>(), wasActive = new HashSet<ushort>();
 
             public DivisionsSource(int snapshotDays) => this.snapshotDays = Math.Max(1, snapshotDays);
 
@@ -216,6 +223,7 @@ namespace Hoi4.Units
             {
                 table = r.Table("divisions", "why\tid\ttag\tprovince\tdest\tplan\tslot\tarmy\tstate\torg\tstr");
                 nextSnapshot = r.Tick;
+                Hoi4UnitChanges.Attach(r.GameState.Units);
                 Record(r); // the starting state
             }
 
@@ -238,10 +246,33 @@ namespace Hoi4.Units
                     if (b.Defenders != null) defending.UnionWith(b.Defenders);
                 }
 
-                var ids = units.GetAllUnits();
+                (active, wasActive) = (wasActive, active);
+                active.Clear();
+                active.UnionWith(attacking);
+                active.UnionWith(defending);
+                active.UnionWith(Hoi4Combat.Retreating);
+                active.UnionWith(Hoi4Redeployment.Redeploying);
+                if (plans != null) { active.UnionWith(plans.Borrowed); active.UnionWith(plans.ManualOrdered); }
+                look.Clear();
+                bool all = Hoi4UnitChanges.Take(look) | snapshot;
+                List<ushort> ids;
+                if (all) ids = units.GetAllUnits();
+                else
+                {
+                    look.AddRange(active);
+                    look.AddRange(wasActive);
+                    lookSet.Clear();
+                    ids = new List<ushort>(look.Count);
+                    foreach (ushort id in look) if (lookSet.Add(id)) ids.Add(id);
+                }
                 ids.Sort();
                 foreach (ushort id in ids)
                 {
+                    if (!units.HasUnit(id))
+                    {
+                        if (!all && last.ContainsKey(id)) gone.Add(id); // gone since it was last seen
+                        continue;
+                    }
                     alive.Add(id);
                     var u = units.GetUnit(id);
                     ushort dest = Destination(gs, id);
@@ -267,7 +298,7 @@ namespace Hoi4.Units
                     string str = d != null && d.MaxStrength.ToFloat() > 0 ? ((int)(100 * d.Strength.ToFloat() / d.MaxStrength.ToFloat())).ToString() : "";
                     table.Row($"{(snapshot ? "snap" : "change")}\t{id}\t{key}\t{org}\t{str}");
                 }
-                foreach (ushort id in last.Keys) if (!alive.Contains(id)) gone.Add(id);
+                if (all) foreach (ushort id in last.Keys) if (!alive.Contains(id)) gone.Add(id);
                 gone.Sort();
                 foreach (ushort id in gone)
                 {

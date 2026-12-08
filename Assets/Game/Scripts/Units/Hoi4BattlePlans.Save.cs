@@ -107,6 +107,26 @@ namespace Hoi4.Units
             return into;
         }
 
+        /// <summary>A plan's slots as WriteDict writes a dictionary (key order).</summary>
+        static void WriteSlots(BinaryWriter w, UnitMap<ushort> slots)
+        {
+            var keys = new List<ushort>(slots.Keys);
+            keys.Sort();
+            w.Write(keys.Count);
+            foreach (ushort k in keys) { w.Write(k); w.Write(slots[k]); }
+        }
+
+        static void ReadSlots(BinaryReader r, UnitMap<ushort> into)
+        {
+            int n = r.ReadInt32();
+            into.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                ushort k = r.ReadUInt16();
+                into[k] = r.ReadUInt16();
+            }
+        }
+
         static readonly Action<BinaryWriter, ushort> WU16 = (w, v) => w.Write(v);
         static readonly Func<BinaryReader, ushort> RU16 = r => r.ReadUInt16();
         static readonly Action<BinaryWriter, int> WI32 = (w, v) => w.Write(v);
@@ -151,7 +171,7 @@ namespace Hoi4.Units
                 WriteU16Set(w, p.Section);
                 WriteU16Set(w, p.Outside);
                 WriteDict(w, p.Want, WU16, WI32);
-                WriteDict(w, (Dictionary<ushort, ushort>)p.Slot, WU16, WU16);
+                WriteSlots(w, p.Slot);
                 var reach = new List<(ushort, int)>(p.Reach.Keys);
                 reach.Sort();
                 w.Write(reach.Count);
@@ -409,7 +429,7 @@ namespace Hoi4.Units
                 p.Section = ReadU16Set(r);
                 p.Outside = ReadU16Set(r);
                 p.Want = ReadDict(r, RU16, RI32);
-                ReadDict(r, RU16, RU16, (Dictionary<ushort, ushort>)p.Slot);
+                ReadSlots(r, p.Slot);
                 int reach = r.ReadInt32();
                 for (int k = 0; k < reach; k++)
                 {

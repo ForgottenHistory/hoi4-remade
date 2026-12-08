@@ -52,7 +52,7 @@ namespace Hoi4.Units
         // An AI defence line's divisions per province (Hoi4BattlePlans.AIDefence): spread by these instead of evenly.
         // Null: evenly.
         public Dictionary<ushort, int> Want;
-        public readonly Dictionary<ushort, ushort> Slot = new Dictionary<ushort, ushort>(); // unit -> the front province it holds
+        public readonly UnitMap<ushort> Slot = new UnitMap<ushort>(); // unit -> the front province it holds (marks changes: Hoi4UnitChanges)
         public readonly Dictionary<(ushort, int), bool> Reach = new Dictionary<(ushort, int), bool>(); // (province, front) reachable by land; cleared with the fronts
         public readonly Dictionary<ushort, int> FrontIndex = new Dictionary<ushort, int>(); // front province -> its front
         // Presentation: one label per front (a pocket gets its own), on that front's longest drawn stretch,
@@ -137,7 +137,7 @@ namespace Hoi4.Units
         float worldPerPxX, worldPerPxZ;
 
         readonly List<Hoi4BattlePlan> plans = new List<Hoi4BattlePlan>();
-        readonly Dictionary<ushort, Hoi4BattlePlan> planOf = new Dictionary<ushort, Hoi4BattlePlan>();
+        readonly UnitMap<Hoi4BattlePlan> planOf = new UnitMap<Hoi4BattlePlan>(); // marks changes (Hoi4UnitChanges)
         int nextId = 1;
         // On a manual order: unit -> the plan it left (0: none). Off its plan until the order is done (it stops),
         // then back to that plan, like HOI4
@@ -146,6 +146,9 @@ namespace Hoi4.Units
         bool borderDirty;
         readonly HashSet<ushort> dirtyCountries = new HashSet<ushort>();   // controllers that gained or lost land since the last refresh
         readonly HashSet<ushort> borrowed = new HashSet<ushort>();         // AI divisions off their line while they attack
+        /// <summary>Divisions borrowed for an AI attack, and those under a manual order (read only: Hoi4Recorder).</summary>
+        public IReadOnlyCollection<ushort> Borrowed => borrowed;
+        public IReadOnlyCollection<ushort> ManualOrdered => manualOrders.Keys;
         readonly HashSet<Hoi4BattlePlan> dirtyPlans = new HashSet<Hoi4BattlePlan>(); // lost a division: spread again this hour
         // Orders the player just gave: the divisions have their places (the line shows its count at once), but
         // the marches there, a path search each, are ordered on the next game hour, not in the frame of the click

@@ -39,6 +39,8 @@ namespace Hoi4.Units
 
         static readonly HashSet<ushort> flagged = new HashSet<ushort>();  // its next (or current) march goes by rail
         static readonly HashSet<ushort> under = new HashSet<ushort>();    // on the train: organisation dropped, held
+        /// <summary>The divisions on a train (read only: Hoi4Recorder).</summary>
+        public static IReadOnlyCollection<ushort> Redeploying => under;
 
         /// <summary>Bumped when a division gets on or off a train or is flagged (presentation: buttons, icons).</summary>
         public static int Version { get; private set; }

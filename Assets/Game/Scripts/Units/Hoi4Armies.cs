@@ -44,7 +44,7 @@ namespace Hoi4.Units
         public static Hoi4Armies Instance { get; private set; }
 
         readonly List<Hoi4Army> armies = new List<Hoi4Army>();
-        readonly Dictionary<ushort, Hoi4Army> armyOf = new Dictionary<ushort, Hoi4Army>();
+        readonly UnitMap<Hoi4Army> armyOf = new UnitMap<Hoi4Army>(); // marks the divisions it reassigns (Hoi4UnitChanges)
         readonly List<Hoi4ArmyGroup> groups = new List<Hoi4ArmyGroup>();
         int nextId = 1, nextGroupId = 1;
 

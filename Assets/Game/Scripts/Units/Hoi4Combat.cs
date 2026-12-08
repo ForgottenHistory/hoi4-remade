@@ -80,6 +80,8 @@ namespace Hoi4.Units
         readonly List<ushort> destroyed = new List<ushort>();
         int lastBattleCount;
         readonly HashSet<ushort> retreating = new HashSet<ushort>(); // broken divisions marching to safety
+        /// <summary>The retreating divisions (read only: Hoi4Recorder).</summary>
+        public static IReadOnlyCollection<ushort> Retreating => Instance != null ? Instance.retreating : (IReadOnlyCollection<ushort>)System.Array.Empty<ushort>();
         // Defenders given a move order while in their battle (HOI4: a withdrawal, the grey arrow): they leave when
         // the march gets there. A march already under way when the attack came stays a march: the division stays
         // in the battle (ArrivalBlocker) and walks on when it is over
