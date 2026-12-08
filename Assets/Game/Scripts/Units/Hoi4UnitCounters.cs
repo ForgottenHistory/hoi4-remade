@@ -91,6 +91,7 @@ namespace Hoi4.Units
             public bool IsBattle; // a battle marker on a border, not a division counter (Count = attacker %)
             public float LowestSupply = 1f; // its divisions: the lowest supply ratio among them
             public int Supply; // the low supply crate: 0 none, 1 yellow, 2 orange, 3 red
+            public (uint, string) Key; // what it is, across rebuilds: its atlas slot stays its own while it lasts
         }
 
         GameState gameState;
@@ -177,6 +178,28 @@ namespace Hoi4.Units
         Texture2D atlas;
         Color32[] atlasPixels;
 
+        // Atlas slots. A counter keeps its slot while it lasts, and a rebuild writes (and sends to the GPU) only the
+        // slots whose picture changed: the whole 2048x2048 atlas was copied and uploaded on every rebuild (11-16 ms
+        // with 3,700 divisions), though most counters look the same from one rebuild to the next
+        const string BattleKey = "\u0001battle";
+        readonly Dictionary<(uint, string), int> slotOf = new Dictionary<(uint, string), int>();
+        readonly SortedSet<int> freeSlots = new SortedSet<int>();
+        readonly List<SlotContent> slotContent = new List<SlotContent>(); // what each slot holds; Valid false: nothing yet
+        readonly HashSet<(uint, string)> liveKeys = new HashSet<(uint, string)>();
+        readonly List<(uint, string)> goneKeys = new List<(uint, string)>();
+        readonly List<int> changedSlots = new List<int>();
+        Texture2D staging; // the changed slots, packed, sent to the GPU and copied into the atlas there
+        Color32[] stagingPixels;
+
+        readonly struct SlotContent
+        {
+            public readonly bool Valid;
+            public readonly CounterKey Key;
+            public readonly int Org, Str; // the bars' filled pixels
+            public SlotContent(CounterKey key, int org, int str) { Valid = true; Key = key; Org = org; Str = str; }
+            public bool Same(SlotContent o) => Valid && o.Valid && Org == o.Org && Str == o.Str && Key.Equals(o.Key);
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
         {
@@ -197,6 +220,7 @@ namespace Hoi4.Units
             if (material != null) Destroy(material);
             if (mesh != null) Destroy(mesh);
             if (atlas != null) Destroy(atlas);
+            if (staging != null) Destroy(staging);
         }
 
         IEnumerator Start()
@@ -515,6 +539,7 @@ namespace Hoi4.Units
                 {
                     byKey[key] = s = new Stack
                     {
+                        Key = key,
                         Template = template,
                         GroupCount = groupSize[groupKey],
                         Color = gameState.Countries.GetCountryColor(u.countryID),
@@ -591,7 +616,8 @@ namespace Hoi4.Units
                 int share = b.AttackerPercent, side = 0;
                 if (player != 0 && Hoi4Occupation.ControllerOf(gameState, b.To) == player) { share = 100 - share; side = share >= 50 ? 2 : 1; }
                 else if (player != 0 && Hoi4Occupation.ControllerOf(gameState, b.From) == player) side = share >= 50 ? 2 : 1;
-                result.Add(new Stack { IsBattle = true, Count = share, Battle = side, Anchor = (p0 + p1) * 0.5f, StacksInProvince = 1 });
+                result.Add(new Stack { IsBattle = true, Count = share, Battle = side, Anchor = (p0 + p1) * 0.5f, StacksInProvince = 1,
+                                       Key = (((uint)b.From << 16) | b.To, BattleKey) });
             }
             // North first so southern counters draw on top (they are nearer the camera)
             result.Sort((a, b) => b.Anchor.z.CompareTo(a.Anchor.z));
@@ -609,12 +635,16 @@ namespace Hoi4.Units
         {
             using (CollectMarker.Auto()) stacks = CollectStacks();
             int cols = AtlasWidth / SlotW;
-            int rows = Mathf.Max(1, (stacks.Count + cols - 1) / cols);
-            // as tall as the counters need, in steps of 256 rows (not the next power of two: the whole atlas is
-            // uploaded on every rebuild, and 1,000 counters need 1,300 rows, not 2,048)
+            AssignSlots();
+            int rows = Mathf.Max(1, (slotContent.Count + cols - 1) / cols);
+            // as tall as the slots need, in steps of 256 rows; grown when they need more (never shrunk: the slots
+            // past the last counter aren't drawn)
             int atlasHeight = Mathf.Max(256, (rows * SlotH + 255) / 256 * 256);
-            if (atlas == null || atlas.height != atlasHeight)
+            bool fullUpload = false;
+            if (atlas == null || atlas.height < atlasHeight)
             {
+                fullUpload = true;
+                for (int i = 0; i < slotContent.Count; i++) slotContent[i] = default; // the new atlas holds nothing yet
                 if (atlas != null) Destroy(atlas);
                 atlas = new Texture2D(AtlasWidth, atlasHeight, TextureFormat.RGBA32, false)
                 {
@@ -627,7 +657,9 @@ namespace Hoi4.Units
             }
             // not cleared: every slot in use is written whole (a cached counter is copied over it, a new one is
             // composed on a slot cleared for it), and slots past the last counter aren't drawn
+            atlasHeight = atlas.height;
             atlasH = atlasHeight;
+            changedSlots.Clear();
 
             ComposeMarker.Begin();
             var verts = new Vector3[stacks.Count * 4];
@@ -637,8 +669,15 @@ namespace Hoi4.Units
             for (int i = 0; i < stacks.Count; i++)
             {
                 var s = stacks[i];
-                int sx = (i % cols) * SlotW, sy = (i / cols) * SlotH; // slot top-left, row 0 = top
-                ComposeCached(s, sx, sy); // the counter itself starts LeftMargin into the slot
+                int slot = slotOf[s.Key];
+                int sx = (slot % cols) * SlotW, sy = (slot / cols) * SlotH; // slot top-left, row 0 = top
+                var content = Content(s);
+                if (!content.Same(slotContent[slot]))
+                {
+                    ComposeCached(s, sx, sy); // the counter itself starts LeftMargin into the slot
+                    slotContent[slot] = content;
+                    changedSlots.Add(slot);
+                }
 
                 // Atlas uv (texture rows are bottom-up)
                 float u0 = (float)sx / AtlasWidth, u1 = (float)(sx + SlotW) / AtlasWidth;
@@ -662,11 +701,7 @@ namespace Hoi4.Units
             }
 
             ComposeMarker.End();
-            using (UploadMarker.Auto())
-            {
-                atlas.SetPixelData(atlasPixels, 0);
-                atlas.Apply(false);
-            }
+            using (UploadMarker.Auto()) Upload(fullUpload, cols);
 
             mesh.Clear();
             mesh.vertices = verts;
@@ -678,6 +713,88 @@ namespace Hoi4.Units
 
             if (GameSettings.Instance?.ShouldLog(LogLevel.Debug) ?? false) // every rebuild: several a second in a war
                 ArchonLogger.Log($"Hoi4UnitCounters: {stacks.Count} counters, atlas {AtlasWidth}x{atlasHeight}", "game_units");
+        }
+
+        /// <summary>
+        /// Slots for this rebuild's counters: those of counters gone are freed, and a new counter takes the lowest
+        /// free one (the atlas stays as short as the counters allow).
+        /// </summary>
+        void AssignSlots()
+        {
+            liveKeys.Clear();
+            foreach (var s in stacks)
+            {
+                // two battles over the same border (rare): the second gets its own key
+                while (!liveKeys.Add(s.Key)) s.Key = (s.Key.Item1, s.Key.Item2 + "+");
+            }
+            goneKeys.Clear();
+            foreach (var kv in slotOf) if (!liveKeys.Contains(kv.Key)) goneKeys.Add(kv.Key);
+            foreach (var k in goneKeys)
+            {
+                int slot = slotOf[k];
+                slotOf.Remove(k);
+                slotContent[slot] = default;
+                freeSlots.Add(slot);
+            }
+            foreach (var s in stacks)
+            {
+                if (slotOf.ContainsKey(s.Key)) continue;
+                int slot;
+                if (freeSlots.Count > 0) { slot = freeSlots.Min; freeSlots.Remove(slot); }
+                else { slot = slotContent.Count; slotContent.Add(default); }
+                slotOf[s.Key] = slot;
+            }
+        }
+
+        /// <summary>What a counter's slot shows: its composed picture and its bars.</summary>
+        SlotContent Content(Stack s)
+        {
+            if (s.IsBattle || barOrg == null || barStr == null) return new SlotContent(Signature(s), 0, 0);
+            return new SlotContent(Signature(s), BarPixels(barOrg, s.MaxOrg > 0 ? s.Org / s.MaxOrg : 1f),
+                                   BarPixels(barStr, s.MaxStr > 0 ? s.Str / s.MaxStr : 1f));
+        }
+
+        static int BarPixels(Sprite bar, float fill) => Mathf.RoundToInt(bar.Width * Mathf.Clamp01(fill));
+
+        /// <summary>
+        /// The changed slots to the GPU: packed into a small staging texture, uploaded, and copied into the atlas on
+        /// the GPU. The whole atlas when it is new, when most slots changed, or without GPU texture copies.
+        /// </summary>
+        void Upload(bool full, int cols)
+        {
+            if (changedSlots.Count == 0 && !full) return;
+            if (full || changedSlots.Count * 2 > slotContent.Count || SystemInfo.copyTextureSupport == UnityEngine.Rendering.CopyTextureSupport.None)
+            {
+                atlas.SetPixelData(atlasPixels, 0);
+                atlas.Apply(false);
+                return;
+            }
+            int rows = (changedSlots.Count + cols - 1) / cols;
+            int height = (rows * SlotH + 63) / 64 * 64;
+            if (staging == null || staging.height < height)
+            {
+                if (staging != null) Destroy(staging);
+                staging = new Texture2D(AtlasWidth, height, TextureFormat.RGBA32, false) { name = "Hoi4UnitCounterStaging" };
+                stagingPixels = new Color32[AtlasWidth * height];
+            }
+            int sh = staging.height, ah = atlasH;
+            for (int k = 0; k < changedSlots.Count; k++)
+            {
+                int slot = changedSlots[k];
+                int ax = (slot % cols) * SlotW, ay = (slot / cols) * SlotH; // top-left, row 0 = top
+                int kx = (k % cols) * SlotW, ky = (k / cols) * SlotH;
+                for (int y = 0; y < SlotH; y++) // texture rows are bottom-up
+                    Array.Copy(atlasPixels, (ah - 1 - (ay + y)) * AtlasWidth + ax, stagingPixels, (sh - 1 - (ky + y)) * AtlasWidth + kx, SlotW);
+            }
+            staging.SetPixelData(stagingPixels, 0);
+            staging.Apply(false);
+            for (int k = 0; k < changedSlots.Count; k++)
+            {
+                int slot = changedSlots[k];
+                int ax = (slot % cols) * SlotW, ay = (slot / cols) * SlotH;
+                int kx = (k % cols) * SlotW, ky = (k / cols) * SlotH;
+                Graphics.CopyTexture(staging, 0, 0, kx, sh - ky - SlotH, SlotW, SlotH, atlas, 0, 0, ax, ah - ay - SlotH);
+            }
         }
 
         CounterKey Signature(Stack s)

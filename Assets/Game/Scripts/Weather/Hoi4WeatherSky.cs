@@ -54,7 +54,11 @@ namespace Hoi4.Weather
         Texture2D cloudTexture, precipTexture;
         ushort[] provinceOf;         // texel -> province id
         int width, height;
-        float[] from, to, scratch;   // 8 floats per texel: cloud rgba (rgb premultiplied while blurring), rain, snow, storm, 0
+        float[] from, to, next, scratch; // 8 floats per texel: cloud rgba (rgb premultiplied while blurring), rain, snow, storm, 0
+        // The next day's weather being blurred on a worker thread (next, scratch): the blur took 8 ms of the frame.
+        // `to` is read here (the fade, lightning), so the worker never touches it
+        System.Threading.Tasks.Task painting;
+        bool shown;
         Color32[] cloudPixels, precipPixels;
         int shownVersion = -1;
         float fadeStart = -100f;
@@ -108,6 +112,7 @@ namespace Hoi4.Weather
                     provinceOf[y * width + x] = tm.GetProvinceID(x * Texel + Texel / 2, y * Texel + Texel / 2); // y from the south
             from = new float[width * height * 8];
             to = new float[width * height * 8];
+            next = new float[width * height * 8];
             scratch = new float[width * height * 8];
             cloudPixels = new Color32[width * height];
             precipPixels = new Color32[width * height];
@@ -163,18 +168,31 @@ namespace Hoi4.Weather
         void Update()
         {
             if (!Ready()) return;
-            // A new day's weather is painted (two blur passes over the map: 8 ms) at most once a real second: at high
-            // game speed the days come several a second, and the sky fades over FadeSeconds anyway
-            if (Hoi4Weather.Version != shownVersion && (shownVersion < 0 || Time.unscaledTime - fadeStart >= RepaintSeconds))
+            // A new day's weather is painted at most once a real second: at high game speed the days come several a
+            // second, and the sky fades over FadeSeconds anyway. The provinces' weather is read here (game state);
+            // the blur (two passes over the map: 8 ms) runs on a worker, and the fade to it starts when it is done
+            if (painting != null)
             {
-                bool first = shownVersion < 0;
+                if (painting.IsCompleted)
+                {
+                    if (painting.IsFaulted) Debug.LogException(painting.Exception);
+                    painting = null;
+                    bool first = !shown;
+                    shown = true;
+                    float k = first ? 1f : Smooth(Mathf.Clamp01((Time.unscaledTime - fadeStart) / FadeSeconds));
+                    for (int i = 0; i < from.Length; i++) from[i] = Mathf.Lerp(from[i], to[i], k); // fade from what is shown
+                    (to, next) = (next, to);
+                    if (first) System.Array.Copy(to, from, to.Length);
+                    fadeStart = Time.unscaledTime;
+                    fading = true;
+                }
+            }
+            else if (Hoi4Weather.Version != shownVersion && (!shown || Time.unscaledTime - fadeStart >= RepaintSeconds))
+            {
                 shownVersion = Hoi4Weather.Version;
-                float k = first ? 1f : Smooth(Mathf.Clamp01((Time.unscaledTime - fadeStart) / FadeSeconds));
-                for (int i = 0; i < from.Length; i++) from[i] = Mathf.Lerp(from[i], to[i], k); // fade from what is shown
-                Paint();
-                if (first) System.Array.Copy(to, from, to.Length);
-                fadeStart = Time.unscaledTime;
-                fading = true;
+                Fill(next);
+                var target = next;
+                painting = System.Threading.Tasks.Task.Run(() => BlurMask(target));
             }
             // The fade rewrites and uploads both textures: 4 ms a frame, and at high game speed a new day's weather
             // starts the next fade as the last one ends. Ten steps a second look the same (clouds drift slowly)
@@ -261,9 +279,10 @@ namespace Hoi4.Weather
         static float Smooth(float t) => t * t * (3f - 2f * t);
         byte Lerp(int i, float t) => (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(from[i], to[i], t) * 255f), 0, 255);
 
-        /// <summary>The weather per texel into `to`, blurred.</summary>
-        void Paint()
+        /// <summary>The weather per texel into DST (main thread: it reads the game's weather).</summary>
+        void Fill(float[] dst)
         {
+            var to = dst;
             for (int p = 0, i = 0; p < provinceOf.Length; p++, i += 8)
             {
                 ushort province = provinceOf[p];
@@ -275,6 +294,11 @@ namespace Hoi4.Weather
                 to[i] = c.r * c.a; to[i + 1] = c.g * c.a; to[i + 2] = c.b * c.a; to[i + 3] = c.a;
                 to[i + 4] = w.x; to[i + 5] = w.y; to[i + 6] = w.z; to[i + 7] = 0f;
             }
+        }
+
+        /// <summary>Blurs a filled mask in place (any thread: it touches only TO and scratch).</summary>
+        void BlurMask(float[] to)
+        {
             for (int pass = 0; pass < 2; pass++)
             {
                 BoxBlur(to, scratch, true);
