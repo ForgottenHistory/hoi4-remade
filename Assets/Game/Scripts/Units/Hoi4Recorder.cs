@@ -25,6 +25,8 @@ namespace Hoi4.Units
     ///   battles.tsv      every battle every hour: who fights, who is within the width, the bar, organisation
     ///   hubs.tsv         supply hubs (Hoi4Railways): every hub at the start, then a row whenever one's controller,
     ///                    connection, rail level, distance (rail links from the capital) or capacity changes; ready_day = the day its own province's rail is converted (0: is)
+    ///   world.tsv        every country daily: factories, dockyards, manpower, divisions, controlled states, ideology,
+    ///                    faction, enemies; states.tsv every state's owner and controller, changes only (WorldSource)
     ///   navy.tsv         task forces (Hoi4Navy): a row whenever one's country, province, destination, mission or number of ships changes
     ///                    ("change"), a full snapshot ("snap") at the start and every snapshotDays, "gone" when it goes
     /// Records after everything else in the hour (Hoi4Simulation) and only reads.
@@ -141,6 +143,7 @@ namespace Hoi4.Units
             session.Add(new ConvoysSource(snapshotDays));
             session.Add(new DominanceSource(snapshotDays));
             session.Add(new ProvinceControlSource(p => !Hoi4Regions.IsWater(p)));
+            session.Add(new WorldSource());
             session.Flush();
         }
 
@@ -619,6 +622,87 @@ namespace Hoi4.Units
                     last.Remove(id);
                     lastFronts.Remove(id);
                 }
+            }
+        }
+
+        /// <summary>world.tsv: every existing country (one that owns a state) once a game day: factories, dockyards,
+        /// manpower pool, divisions, controlled states, ruling ideology, faction and the countries it is at war with.
+        /// states.tsv: every state's owner and controller on the first day, then a row where one changed. Both match
+        /// the HOI4 recorder's tables of the same names (hoi4-recorder countryrec), so a run of ours can be set
+        /// against a real HOI4 game of the same years (Tools/benchmark).</summary>
+        sealed class WorldSource : IRecordingSource
+        {
+            RecordingTable world, statesTable;
+            readonly Dictionary<int, (ushort owner, ushort ctrl)> lastState = new Dictionary<int, (ushort, ushort)>();
+            readonly SortedDictionary<ushort, int> controlled = new SortedDictionary<ushort, int>();
+            readonly Dictionary<ushort, int> divisions = new Dictionary<ushort, int>(), dockyards = new Dictionary<ushort, int>();
+            readonly Dictionary<ushort, SortedSet<string>> enemies = new Dictionary<ushort, SortedSet<string>>();
+            long lastDay = -1;
+
+            public void Begin(SessionRecorder r)
+            {
+                world = r.Table("world", "tag\tnum_of_civilian_factories\tnum_of_military_factories\tnum_of_naval_factories\tmanpower\tnum_divisions\tnum_of_controlled_states\tideology\tfaction\tenemies");
+                statesTable = r.Table("states", "state\towner\tcontroller");
+            }
+
+            public void Record(SessionRecorder r)
+            {
+                var gs = r.GameState;
+                if (gs == null || !Hoi4Regions.Available) return;
+                long day = (long)(gs.Time.CurrentTick / 24);
+                if (day == lastDay) return;
+                lastDay = day;
+
+                var existing = new SortedSet<ushort>();
+                controlled.Clear();
+                foreach (int s in Hoi4Regions.States)
+                {
+                    ushort o = Hoi4.Scripts.Hoi4Script.StateOwner(s), c = Hoi4.Scripts.Hoi4Script.StateController(s);
+                    if (o != 0) existing.Add(o);
+                    if (c != 0) controlled[c] = controlled.TryGetValue(c, out int n) ? n + 1 : 1;
+                    if (lastState.TryGetValue(s, out var before) && before == (o, c)) continue;
+                    lastState[s] = (o, c);
+                    statesTable.Row($"{s}\t{r.Tag(o)}\t{r.Tag(c)}");
+                }
+
+                divisions.Clear();
+                if (Hoi4Divisions.Instance != null)
+                    foreach (ushort id in Hoi4Divisions.Instance.All.Keys)
+                        if (gs.Units.HasUnit(id))
+                        {
+                            ushort c = gs.Units.GetUnit(id).countryID;
+                            divisions[c] = divisions.TryGetValue(c, out int n) ? n + 1 : 1;
+                        }
+                dockyards.Clear();
+                if (Hoi4.Construction.Hoi4Buildings.Available)
+                    foreach (var kv in Hoi4.Construction.Hoi4Buildings.Users(gs))
+                        dockyards[kv.Value] = (dockyards.TryGetValue(kv.Value, out int n) ? n : 0) + Hoi4.Construction.Hoi4Buildings.Level(kv.Key, "dockyard");
+                enemies.Clear();
+                foreach (var w in Hoi4.Diplomacy.Hoi4Diplomacy.Wars)
+                    foreach (ushort a in w.Attackers)
+                        foreach (ushort d in w.Defenders)
+                        {
+                            Enemies(a).Add(r.Tag(d));
+                            Enemies(d).Add(r.Tag(a));
+                        }
+
+                var construction = Hoi4.Construction.Hoi4Construction.Instance;
+                var manpower = Hoi4Manpower.Instance;
+                foreach (ushort c in existing)
+                {
+                    long men = manpower != null ? (long)manpower.Available(c).ToDouble() : 0;
+                    string faction = Hoi4.Diplomacy.Hoi4Diplomacy.FactionName(c) ?? "";
+                    string at = enemies.TryGetValue(c, out var e) ? string.Join(" ", e) : "";
+                    world.Row($"{r.Tag(c)}\t{(construction != null ? construction.Civilian(c) : 0)}\t{(construction != null ? construction.Military(c) : 0)}\t"
+                              + $"{(dockyards.TryGetValue(c, out int dy) ? dy : 0)}\t{men}\t{(divisions.TryGetValue(c, out int dv) ? dv : 0)}\t"
+                              + $"{(controlled.TryGetValue(c, out int cs) ? cs : 0)}\t{Hoi4.Modifiers.Hoi4Politics.Ruling(c)}\t{faction}\t{at}");
+                }
+            }
+
+            SortedSet<string> Enemies(ushort c)
+            {
+                if (!enemies.TryGetValue(c, out var set)) enemies[c] = set = new SortedSet<string>();
+                return set;
             }
         }
     }
