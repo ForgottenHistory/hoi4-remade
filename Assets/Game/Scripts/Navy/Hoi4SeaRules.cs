@@ -91,7 +91,7 @@ namespace Hoi4.Navy
             return FP.Max(FP.One, km);
         }
 
-        public FixedPoint64 GetHeuristic(ushort from, ushort goal) =>
+        public FixedPoint64 GetHeuristic(ushort from, ushort goal, PathContext context) =>
             TryDistanceKm(from, goal, out FP km) ? km : FixedPoint64.Zero;
     }
 }

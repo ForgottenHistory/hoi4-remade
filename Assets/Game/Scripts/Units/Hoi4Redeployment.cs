@@ -86,6 +86,16 @@ namespace Hoi4.Units
         }
 
         /// <summary>A rail path's step cost (PreferRoads): the hours by train, in infantry-march hours.</summary>
+        /// <summary>The cheapest a rail step can ever cost (PathCost at the top speed: the highest railway or
+        /// infrastructure level), for the path heuristic's lower bound.</summary>
+        public static FP MinPathCost(ushort from, ushort to)
+        {
+            FP km = Hoi4Movement.TryDistanceKm(from, to, out FP d) ? d : FP.FromInt(40);
+            FP top = FP.Max(RailBase + RailPerLevel * Hoi4.Supply.Hoi4Railways.MaxLevel,
+                            InfraBase + InfraPerLevel * Hoi4.Construction.Hoi4Construction.MaxInfrastructure);
+            return km / top * WalkKmh / FP.FromInt(40);
+        }
+
         public static FP PathCost(ushort from, ushort to)
         {
             FP km = Hoi4Movement.TryDistanceKm(from, to, out FP d) ? d : FP.FromInt(40);

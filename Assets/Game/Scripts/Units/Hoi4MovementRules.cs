@@ -142,7 +142,46 @@ namespace Hoi4.Units
             return holder == country || (holder != 0 && gameState.Diplomacy != null && gameState.Diplomacy.AreAllied(country, holder));
         }
 
-        public FixedPoint64 GetHeuristic(ushort from, ushort goal) => FixedPoint64.Zero;
+        // The path heuristic (LandmarkHeuristic): one for marching, one for rail (PreferRoads), on the steps' lower
+        // bounds. Without it every search spread like Dijkstra's (the heuristic was zero): a march across a front
+        // looked at hundreds of provinces. Built on first use, again if the province graph changes
+        LandmarkHeuristic walkHeuristic, railHeuristic;
+        int heuristicGraphVersion = -1;
+
+        /// <summary>Test aid: searches without the heuristic (Dijkstra), to check paths against it.</summary>
+        public static bool HeuristicOff;
+
+        public FixedPoint64 GetHeuristic(ushort from, ushort goal, PathContext context)
+        {
+            var adjacency = gameState.Adjacencies;
+            if (adjacency == null || HeuristicOff) return FixedPoint64.Zero;
+            if (walkHeuristic == null || heuristicGraphVersion != adjacency.Version)
+            {
+                EnsureStatic();
+                adjacency.GetCompactGraph(out int[] offsets, out ushort[] neighbors);
+                walkHeuristic = LandmarkHeuristic.Build(offsets, neighbors, (a, b) => LowerBound(a, b, false), Usable);
+                railHeuristic = LandmarkHeuristic.Build(offsets, neighbors, (a, b) => LowerBound(a, b, true), Usable);
+                heuristicGraphVersion = adjacency.Version;
+            }
+            return ((context.Flags & PathContextFlags.PreferRoads) != 0 ? railHeuristic : walkHeuristic).Estimate(from, goal);
+        }
+
+        bool Usable(ushort province) => province < blocked.Length && (water[province] || !blocked[province]);
+
+        /// <summary>
+        /// The cheapest a step can ever cost, whoever moves and whenever (GetMovementCost's cases): on land the
+        /// terrain's cost, by rail the top speed's (Hoi4Redeployment.MinPathCost); at sea SeaCost; onto the sea
+        /// EmbarkCost and off it the land's cost, as if every coast had a usable port. Owners, wars, access and ports
+        /// only forbid steps, so the heuristic stays a lower bound through them.
+        /// </summary>
+        long LowerBound(ushort from, ushort to, bool rail)
+        {
+            if (from >= water.Length || to >= water.Length || !Usable(from) || !Usable(to)) return long.MaxValue;
+            bool seaFrom = water[from], seaTo = water[to];
+            if (!seaFrom && !seaTo) return (rail ? Hoi4Redeployment.MinPathCost(from, to) : cost[to]).RawValue;
+            if (seaFrom && seaTo) return SeaCost.RawValue;
+            return (seaTo ? EmbarkCost : cost[to]).RawValue;
+        }
 
         ushort OwnerOf(ushort province)
         {
