@@ -151,6 +151,36 @@ namespace Hoi4.Units
             && Hoi4.Production.Hoi4Production.Instance != null && Hoi4.Production.Hoi4Production.Instance.IsReady
             && Hoi4.Construction.Hoi4Construction.Instance != null && Hoi4.Construction.Hoi4Construction.Instance.IsReady;
 
+        // The hours run on the simulation thread while the main thread renders (the engine's window mode: at a
+        // speed the simulation can't keep up with, a frame waits for one hour instead of four). Menu HOI4 >
+        // Simulation Thread turns it off (the hours inside the frame, as before), remembered per machine: the
+        // comparison when something looks like a threading fault.
+#if UNITY_EDITOR
+        const string ThreadPref = "Hoi4.Simulation.Thread";
+        const string ThreadMenu = "HOI4/Simulation Thread";
+
+        static Core.Systems.SimulationThreadMode ThreadModeChoice =>
+            UnityEditor.EditorPrefs.GetBool(ThreadPref, true) ? Core.Systems.SimulationThreadMode.Window : Core.Systems.SimulationThreadMode.Inline;
+
+        [UnityEditor.MenuItem(ThreadMenu)]
+        static void ToggleThread()
+        {
+            UnityEditor.EditorPrefs.SetBool(ThreadPref, !UnityEditor.EditorPrefs.GetBool(ThreadPref, true));
+            var time = Engine.ArchonEngine.Instance?.GameState?.Time;
+            if (UnityEngine.Application.isPlaying && time != null) time.ThreadMode = ThreadModeChoice; // at once in Play
+            ArchonLogger.Log($"Hoi4Simulation: hours run {(ThreadModeChoice == Core.Systems.SimulationThreadMode.Window ? "on the simulation thread (window mode)" : "inside the frame")}", "game_units");
+        }
+
+        [UnityEditor.MenuItem(ThreadMenu, true)]
+        static bool ToggleThreadValidate()
+        {
+            UnityEditor.Menu.SetChecked(ThreadMenu, UnityEditor.EditorPrefs.GetBool(ThreadPref, true));
+            return true;
+        }
+#else
+        static Core.Systems.SimulationThreadMode ThreadModeChoice => Core.Systems.SimulationThreadMode.Window;
+#endif
+
         IEnumerator Start()
         {
             WarmUpJit();
@@ -161,6 +191,7 @@ namespace Hoi4.Units
             time.OnHourlyTick += OnHour;
             time.OnDailyTick += OnDay;
             time.AddHold(Loading);
+            time.ThreadMode = ThreadModeChoice;
             // One-time work the first day would otherwise pay for in one frame, done while the game loads. None of
             // it decides anything or touches a division: the same results, earlier. Each step is still done by its
             // own SimulateDay if a day comes first.
