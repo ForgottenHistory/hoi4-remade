@@ -212,6 +212,13 @@ namespace Hoi4.Units
             return Hoi4BattlePlans.Instance != null && Hoi4BattlePlans.Instance.ToolOn;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void OwnThreadMode()
+        {
+            if (!Hoi4Scenes.Active) return;
+            StarterKit.Initializer.GameSetsThreadMode = true; // this class sets it (ThreadModeChoice)
+        }
+
         IEnumerator Start()
         {
             WarmUpJit();
