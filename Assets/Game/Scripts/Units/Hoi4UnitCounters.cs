@@ -284,7 +284,7 @@ namespace Hoi4.Units
         void LateUpdate()
         {
             if (material == null) return;
-            if (dirty && Time.frameCount != holdFrame && Time.unscaledTime - lastRebuild >= (urgent ? MinRebuildInterval * 0.5f : rebuildInterval))
+            if (dirty && Core.Systems.SimulationThread.IsStateAvailable && Time.frameCount != holdFrame && Time.unscaledTime - lastRebuild >= (urgent ? MinRebuildInterval * 0.5f : rebuildInterval))
             {
                 dirty = false;
                 urgent = false;

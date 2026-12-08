@@ -159,6 +159,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (panel == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             var research = Hoi4Research.Instance;
             if (Player == 0 || research == null || !research.IsReady || Hoi4.War.Hoi4War.Instance?.Conference != null)
             {

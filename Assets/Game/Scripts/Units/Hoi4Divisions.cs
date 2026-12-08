@@ -184,7 +184,7 @@ namespace Hoi4.Units
         /// <summary>Equipment archetypes the divisions need (sorted): Hoi4Division.Need/Have and the stockpiles index them.</summary>
         public static string[] Archetypes { get; private set; } = new string[0];
 
-        public Hoi4Division Get(ushort unitId) => divisions.TryGetValue(unitId, out var d) ? d : null;
+        public Hoi4Division Get(ushort unitId) { Core.Systems.SimulationThread.CheckRead(); return divisions.TryGetValue(unitId, out var d) ? d : null; }
 
         public void Remove(ushort unitId) => divisions.Remove(unitId);
 

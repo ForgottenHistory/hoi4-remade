@@ -159,8 +159,29 @@ namespace Hoi4.Units
         const string ThreadPref = "Hoi4.Simulation.Thread";
         const string ThreadMenu = "HOI4/Simulation Thread";
 
+        // Menu HOI4 > Simulation Thread Free Running (off by default, being tested): frames don't wait for the hours
+        const string FreePref = "Hoi4.Simulation.Thread.Free";
+        const string FreeMenu = "HOI4/Simulation Thread Free Running";
+
         static Core.Systems.SimulationThreadMode ThreadModeChoice =>
-            UnityEditor.EditorPrefs.GetBool(ThreadPref, true) ? Core.Systems.SimulationThreadMode.Window : Core.Systems.SimulationThreadMode.Inline;
+            !UnityEditor.EditorPrefs.GetBool(ThreadPref, true) ? Core.Systems.SimulationThreadMode.Inline
+            : UnityEditor.EditorPrefs.GetBool(FreePref, false) ? Core.Systems.SimulationThreadMode.Free : Core.Systems.SimulationThreadMode.Window;
+
+        [UnityEditor.MenuItem(FreeMenu)]
+        static void ToggleFree()
+        {
+            UnityEditor.EditorPrefs.SetBool(FreePref, !UnityEditor.EditorPrefs.GetBool(FreePref, false));
+            var time = Engine.ArchonEngine.Instance?.GameState?.Time;
+            if (UnityEngine.Application.isPlaying && time != null) time.ThreadMode = ThreadModeChoice;
+            ArchonLogger.Log($"Hoi4Simulation: thread mode {ThreadModeChoice}", "game_units");
+        }
+
+        [UnityEditor.MenuItem(FreeMenu, true)]
+        static bool ToggleFreeValidate()
+        {
+            UnityEditor.Menu.SetChecked(FreeMenu, UnityEditor.EditorPrefs.GetBool(FreePref, false));
+            return UnityEditor.EditorPrefs.GetBool(ThreadPref, true);
+        }
 
         [UnityEditor.MenuItem(ThreadMenu)]
         static void ToggleThread()
@@ -181,6 +202,15 @@ namespace Hoi4.Units
         static Core.Systems.SimulationThreadMode ThreadModeChoice => Core.Systems.SimulationThreadMode.Window;
 #endif
 
+        /// <summary>The player presses, releases or holds something game code acts on this frame: a mouse button
+        /// (a click, a drag, a box selection), a key, or a plan tool following the pointer.</summary>
+        static bool PlayerActs()
+        {
+            if (Input.anyKeyDown || Input.GetMouseButton(0) || Input.GetMouseButton(1)) return true;
+            if (Input.GetMouseButtonUp(0) || Input.GetMouseButtonUp(1) || Input.GetMouseButtonUp(2)) return true;
+            return Hoi4BattlePlans.Instance != null && Hoi4BattlePlans.Instance.ToolOn;
+        }
+
         IEnumerator Start()
         {
             WarmUpJit();
@@ -192,6 +222,9 @@ namespace Hoi4.Units
             time.OnDailyTick += OnDay;
             time.AddHold(Loading);
             time.ThreadMode = ThreadModeChoice;
+            // Free mode (frames that don't wait for the hours): a frame the player acts in has the game state
+            Core.Systems.TimeManager.SyncWanted = PlayerActs;
+            global::Utils.Tooltips.MayReadNow = () => Core.Systems.SimulationThread.IsStateAvailable;
             // One-time work the first day would otherwise pay for in one frame, done while the game loads. None of
             // it decides anything or touches a division: the same results, earlier. Each step is still done by its
             // own SimulateDay if a day comes first.

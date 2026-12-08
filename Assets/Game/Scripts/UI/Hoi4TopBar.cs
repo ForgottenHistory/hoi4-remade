@@ -230,6 +230,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (bar == null || time == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
 
             bool visible = player.HasPlayerCountry;
             bar.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;

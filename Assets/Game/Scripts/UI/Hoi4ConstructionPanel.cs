@@ -714,6 +714,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (panel == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             var construction = Hoi4Construction.Instance;
             if (Player == 0 || construction == null || !construction.IsReady || Hoi4.War.Hoi4War.Instance?.Conference != null)
             {

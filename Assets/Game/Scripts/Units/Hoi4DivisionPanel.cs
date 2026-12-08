@@ -202,6 +202,7 @@ namespace Hoi4.Units
         void Update()
         {
             if (panel == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             Hoi4ScrollCapture.Report(this, panel); // the wheel scrolls the list, not the map zoom
             Hoi4ScrollCapture.Report(badgeHover, badge);
             Hoi4ScrollCapture.Report(pickerHover, Hoi4CommanderPicker.Window);

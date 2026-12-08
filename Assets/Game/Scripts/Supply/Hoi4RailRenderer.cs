@@ -113,6 +113,7 @@ namespace Hoi4.Supply
         void Update()
         {
             if (track == null || !track.IsInitialized) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             var network = Hoi4Railways.Network;
             if (network == null) return;
             if (builtNetwork != network.Version || builtNetworkOf != network)

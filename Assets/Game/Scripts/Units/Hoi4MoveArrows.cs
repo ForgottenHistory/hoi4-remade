@@ -144,7 +144,7 @@ namespace Hoi4.Units
         void LateUpdate()
         {
             if (material == null) return;
-            if (dirty)
+            if (dirty && Core.Systems.SimulationThread.IsStateAvailable)
             {
                 dirty = false;
                 Rebuild();

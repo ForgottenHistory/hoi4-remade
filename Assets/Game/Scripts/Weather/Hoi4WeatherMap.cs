@@ -58,7 +58,7 @@ namespace Hoi4.Weather
         {
             if (texture == null || !Hoi4Weather.Available) return;
             float fade = Mathf.Clamp01((Time.unscaledTime - fadeStart) / FadeSeconds);
-            if (Hoi4Weather.Version != shownVersion)
+            if (Hoi4Weather.Version != shownVersion && Core.Systems.SimulationThread.IsStateAvailable)
             {
                 bool first = shownVersion < 0;
                 shownVersion = Hoi4Weather.Version;

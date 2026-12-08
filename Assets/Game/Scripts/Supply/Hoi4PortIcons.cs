@@ -160,10 +160,10 @@ namespace Hoi4.Supply
             var player = StarterKit.Initializer.Instance?.PlayerState;
             ushort viewer = player != null && player.HasPlayerCountry ? player.PlayerCountryId : (ushort)0;
             bool supply = Hoi4SupplyMapMode.Active;
-            if (builtControl != gs.Provinces.ControlVersion || builtPorts != Hoi4Ports.Version || builtViewer != viewer
+            if (Core.Systems.SimulationThread.IsStateAvailable && (builtControl != gs.Provinces.ControlVersion || builtPorts != Hoi4Ports.Version || builtViewer != viewer
                 || builtSupply != supply || (supply && (builtHubs != Hoi4Railways.Version || builtDay != Hoi4Supply.DayVersion
                     || builtOrders != Hoi4.Construction.Hoi4Construction.Version || builtChains != Hoi4RailRenderer.ChainsVersion
-                    || builtPlacing != Hoi4.UI.Hoi4ConstructionPanel.PlacingSupply || builtPlans != Hoi4RailRenderer.PlansVersion)))
+                    || builtPlacing != Hoi4.UI.Hoi4ConstructionPanel.PlacingSupply || builtPlans != Hoi4RailRenderer.PlansVersion))))
             {
                 builtPlans = Hoi4RailRenderer.PlansVersion;
                 builtOrders = Hoi4.Construction.Hoi4Construction.Version;

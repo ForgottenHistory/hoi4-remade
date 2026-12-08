@@ -167,6 +167,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (panel == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             if (Player == 0) { if (open) Close(); return; }
             if (open && global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape)) { Hoi4Escape.Handled(); Close(); }
             Hoi4ScrollCapture.Report(this, open ? panel : null);

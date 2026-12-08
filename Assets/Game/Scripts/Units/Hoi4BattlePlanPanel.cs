@@ -238,6 +238,7 @@ namespace Hoi4.Units
         void Update()
         {
             if (window == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             var plans = Hoi4BattlePlans.Instance;
             bool own = plans.HasOwnSelection;
             bool show = plans.Active || plans.OffensiveActive || plans.FallbackActive || plans.AreaActive || plans.DeleteActive || plans.AssignActive || plans.HasArmyMemberSelected;

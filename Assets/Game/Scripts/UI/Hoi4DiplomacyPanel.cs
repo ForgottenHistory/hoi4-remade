@@ -190,6 +190,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (panel == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             Hoi4ScrollCapture.Report(this, panel);
             if (!open) return;
             if (!HasCountry()) { Close(); return; }

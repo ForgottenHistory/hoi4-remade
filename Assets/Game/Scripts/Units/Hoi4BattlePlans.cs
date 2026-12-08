@@ -828,6 +828,7 @@ namespace Hoi4.Units
         void Update()
         {
             if (!ready) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             UpdateHover();
             UpdateShownArea();
             if (dirtyMesh) { dirtyMesh = false; Rebuild(); }
@@ -1952,7 +1953,7 @@ namespace Hoi4.Units
             // The player's edits redraw at once; the simulation's (lines moving, divisions slotting, AI armies) at
             // most MeshRedrawSeconds apart in real time: at several game hours a frame the mesh of every drawn line
             // was rebuilt every frame (10 ms a frame with the AI lines shown)
-            if (dirtyMesh || (simMeshDirty && Time.unscaledTime >= nextSimRedraw))
+            if (Core.Systems.SimulationThread.IsStateAvailable && (dirtyMesh || (simMeshDirty && Time.unscaledTime >= nextSimRedraw)))
             {
                 dirtyMesh = simMeshDirty = false;
                 nextSimRedraw = Time.unscaledTime + MeshRedrawSeconds;

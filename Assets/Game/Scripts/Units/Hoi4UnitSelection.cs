@@ -127,6 +127,7 @@ namespace Hoi4.Units
         void Update()
         {
             if (gameState == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             bool drawing = Hoi4BattlePlans.Instance != null && Hoi4BattlePlans.Instance.ToolOn;
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape) && selection.Count > 0 && !drawing && !Hoi4.UI.Hoi4ConfirmDialog.IsOpen)
             {

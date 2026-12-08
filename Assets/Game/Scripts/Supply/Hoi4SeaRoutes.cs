@@ -65,6 +65,7 @@ namespace Hoi4.Supply
         void Update()
         {
             if (layer == null || !layer.IsInitialized) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             bool show = Hoi4SupplyMapMode.Active;
             if (layer.enabled != show) layer.enabled = show;
             if (!show) return;

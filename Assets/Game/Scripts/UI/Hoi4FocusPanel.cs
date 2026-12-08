@@ -932,6 +932,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (panel == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             var focus = Hoi4Focus.Instance;
             if (Player == 0 || focus == null || !focus.IsReady || Hoi4.War.Hoi4War.Instance?.Conference != null)
             {

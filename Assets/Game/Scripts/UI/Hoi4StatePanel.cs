@@ -148,6 +148,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (panel == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             Hoi4ScrollCapture.Report(this, panel);
             if (!HasCountry()) { if (province != 0) Hide(); return; }
             if (global::Utils.KeyboardFocus.KeyDown(KeyCode.Escape) && province != 0) { Hoi4Escape.Handled(); Hide(); return; }

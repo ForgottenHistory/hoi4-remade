@@ -132,6 +132,7 @@ namespace Hoi4.Units
         void Update()
         {
             if (bar == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             ushort player = Player;
             bar.style.display = player == 0 ? DisplayStyle.None : DisplayStyle.Flex;
             Hoi4ScrollCapture.Report(this, bar);

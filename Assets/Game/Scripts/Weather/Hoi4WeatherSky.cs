@@ -187,7 +187,7 @@ namespace Hoi4.Weather
                     fading = true;
                 }
             }
-            else if (Hoi4Weather.Version != shownVersion && (!shown || Time.unscaledTime - fadeStart >= RepaintSeconds))
+            else if (Core.Systems.SimulationThread.IsStateAvailable && Hoi4Weather.Version != shownVersion && (!shown || Time.unscaledTime - fadeStart >= RepaintSeconds))
             {
                 shownVersion = Hoi4Weather.Version;
                 Fill(next);

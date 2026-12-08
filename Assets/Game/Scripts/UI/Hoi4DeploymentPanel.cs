@@ -645,6 +645,7 @@ namespace Hoi4.UI
         void Update()
         {
             if (root == null) return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: this frame reads no game state
             var deployment = Hoi4Deployment.Instance;
             if (Player == 0 || deployment == null || !deployment.IsReady || Hoi4.War.Hoi4War.Instance?.Conference != null)
             {
