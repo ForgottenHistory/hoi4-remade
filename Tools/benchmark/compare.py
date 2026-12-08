@@ -60,7 +60,8 @@ def find(root, name):
 
 
 def rows(path):
-    """The TSV's rows as dicts; [] when missing. A row cut off by a stopped session is dropped."""
+    """The TSV's rows as dicts; [] when missing. A row cut off by a stopped session is dropped. When the dates go back
+    (the game started over from an earlier date into the same folder), only the rows from the last start are kept."""
     if not os.path.exists(path):
         return []
     with open(path, encoding="utf-8", newline="") as f:
@@ -68,7 +69,14 @@ def rows(path):
         head = next(r, None)
         if not head:
             return []
-        return [dict(zip(head, p)) for p in r if len(p) == len(head)]
+        out = [dict(zip(head, p)) for p in r if len(p) == len(head)]
+    start, last = 0, None
+    for i, row in enumerate(out):
+        d = day_of(row.get("date"))
+        if d and last and d < last:
+            start = i
+        last = d or last
+    return out[start:]
 
 
 def day_of(text):
@@ -114,13 +122,17 @@ class Run:
                 self.battles[d].add(p)
         self.speed = {}                         # day -> (wall ms, sim/tick ms)
         if game == "hoi4":
-            for f in sorted(glob.glob(os.path.join(path, "tick_bench*.tsv"))):
+            last = None
+            for f in sorted(glob.glob(os.path.join(path, "tick_bench*.tsv"))):     # one per session, by start time
                 with open(f, encoding="utf-8") as h:
                     for line in h:
                         p = line.rstrip("\n").split("\t")
                         d = day_of(p[0]) if p and not p[0].startswith("#") else None
                         if d and len(p) >= 4:
+                            if last and d < last:
+                                self.speed.clear()          # the game started over: keep the last run's days only
                             self.speed[d] = (num(p[2]), num(p[3]))
+                            last = d
         else:
             for r in rows(os.path.join(path, "perf.tsv")):
                 d = day_of(r.get("date"))
