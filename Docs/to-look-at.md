@@ -147,6 +147,23 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 - **The bridge's `advance N` overshoots** by however many hours its last frame ran (`advance 1` took 26 hours once,
   25 the next). Runs compared after `advance` can differ by an hour for that alone: compare at equal ticks.
 
+## Simulation thread
+
+- The peace conference's window stops the clock a few hours after the conference opens (its event is posted to
+  the main thread and arrives after the hours already out). HOI4 behaves much the same, so left as it is; if
+  it ever matters, the stop becomes the simulation's own decision in the hour.
+- Three writes to simulation state from `Update` outside a command: the top bar's pause and speed keys
+  (`TogglePause`, `SetSpeed`), `Hoi4AiWars`' F8 stress-test flag, and `Hoi4BattlePlans.LateUpdate` tracing
+  lines onto the simulation's plan objects (`Arcs`, `Chains`). Safe today because those frames have the game
+  state (a key press waits for the hour; the tracing is guarded), not by construction.
+- `Tools/thread_audit.py` ignores the multiplayer time sync (`NetworkTimeSync.HandleHostTick`) and the logger's
+  file rotation (`FileLogger.RotateLogFile`): both would call main-thread APIs from the simulation thread.
+- The read check (`SimulationThread.CheckRead`) sits in a handful of accessors (units, divisions, province
+  owner and controller, movement, political power, supply ratio, army membership, the date). A per-frame
+  reader of anything else (countries, battles, production) is not caught if its guard is missing.
+- The production panel's slot hover (`Hoi4ProductionPanel.Hover`) was not read for game-state access when the
+  hover handlers were checked for free mode.
+
 ## Docs
 
 - The engine log `Docs/Log/2026/12/05/2-determinism-tick-order-and-load-order.md` has its `Started` / `Arrived`
