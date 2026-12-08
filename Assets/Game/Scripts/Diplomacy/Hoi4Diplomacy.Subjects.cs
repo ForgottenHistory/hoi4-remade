@@ -24,6 +24,9 @@ namespace Hoi4.Diplomacy
         /// <summary>The country as a subject (null: independent).</summary>
         public static Subject SubjectOf(ushort country) => country != 0 && subjects.TryGetValue(country, out var s) ? s : null;
 
+        /// <summary>Every subject, in id order.</summary>
+        public static IEnumerable<ushort> AllSubjects => subjects.Keys;
+
         /// <summary>The country's overlord (0: independent).</summary>
         public static ushort OverlordOf(ushort country) => SubjectOf(country)?.Overlord ?? 0;
 

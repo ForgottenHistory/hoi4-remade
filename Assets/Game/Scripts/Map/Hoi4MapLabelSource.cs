@@ -29,10 +29,11 @@ namespace Hoi4.Map
             MapRendererRegistry.LabelSource = new Hoi4MapLabelSource();
         }
 
-        /// <summary>A country wearing a cosmetic tag is labelled by it (British Raj); else the engine default.</summary>
+        /// <summary>A subject is labelled by its name under its overlord (Manchukuo, not MAN's own Qing China), a
+        /// country wearing a cosmetic tag by the tag's (British Raj); else the engine default.</summary>
         public override string GetLabelText(ushort countryId, CountrySystem countries)
         {
-            string worn = Hoi4.Modifiers.Hoi4Cosmetic.Of(countryId) != null && Hoi4.Modifiers.Hoi4Politics.IsReady
+            string worn = Hoi4.Modifiers.Hoi4Politics.IsReady
                 ? Hoi4.Modifiers.Hoi4Cosmetic.Name(countryId, Hoi4.Modifiers.Hoi4Politics.Ruling(countryId)) : null;
             // a civil war's revolter: its original's name under its ideology (Nationalist Spain)
             if (worn == null && Hoi4.Diplomacy.Hoi4CivilWars.IsRevolter(countryId) && Hoi4.Modifiers.Hoi4Politics.IsReady)

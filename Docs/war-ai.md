@@ -40,8 +40,14 @@ walk to (an ally's colonies across the sea) stays the ally's. The player's lines
   counted in our divisions' worth (attack, defence, breakthrough, times strength and organisation left). Danger =
   `HomeScale` / (`HomeScale` + the enemy's cheapest route from that front to our core victory points), so a front
   needs 0.5x the enemy far from home up to 1.5x at the core. The main effort needs `AttackRatio` x facing.
+- **Own land first:** a front province on an ally's land counts `AllyFrontShare` (0.5) toward the need (the ally
+  holds it too; land we took from the enemy counts in full). Within a theatre a province weighs 1, plus
+  `OwnLandExtra` on our own land and `LiberateExtra` next to our land the enemy holds (`FrontWants`, on top of the
+  pocket weights): armies' budgets and their lines' slots follow it. A theatre's score is times 1 + `LiberateScore`
+  x the share of its front next to our lost land. China's divisions held Shanxi's front in the north while Japan
+  took China's south; the plan note shows each theatre's `own`, `ally` and `liberate` provinces.
 - **Score:** (`ProgressBase` + the enemy's surrender progress) x `ScoreScale` / (1 + route cost on to the enemy's
-  victory points), times 1 + danger, times momentum. No route: the theatre only holds.
+  victory points), times 1 + danger, times the liberation factor (above), times momentum. No route: the theatre only holds.
 - **Posture:** the best score is the main effort; it attacks while its armies have `AttackRatio` (1.5) times what
   faces it. It is kept `CommitDays` (60) and a switch needs `ScoreToSwitch` (1.5) times its score. Any other theatre
   attacks once it has `OverwhelmRatio` (2) times what faces it, else holds.

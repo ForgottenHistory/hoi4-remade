@@ -108,6 +108,9 @@ namespace Hoi4.Modifiers
                     if (id != 0) current[id] = (string)p.Value;
                 }
             ArchonLogger.Log($"Hoi4Cosmetic: {tags.Count} cosmetic tags, {current.Count} worn at the start", "game_economy");
+            // subjects made before the names loaded (Hoi4Diplomacy may start first): their labels are placed again
+            foreach (var kv in current) global::Map.Rendering.Labels.MapLabelText.Invalidate(kv.Key);
+            foreach (ushort c in Hoi4.Diplomacy.Hoi4Diplomacy.AllSubjects) global::Map.Rendering.Labels.MapLabelText.Invalidate(c);
         }
 
         static ushort Id(string tag) => gameState != null && gameState.Countries.HasTag(tag) ? gameState.Countries.GetCountryIdFromTag(tag) : (ushort)0;
@@ -164,7 +167,6 @@ namespace Hoi4.Modifiers
         /// <summary>A subject's overlord or autonomy level changed (Hoi4Diplomacy): its name may have.</summary>
         public static void SubjectChanged(ushort country)
         {
-            if (subjectNames.Count == 0) return;
             Version++;
             global::Map.Rendering.Labels.MapLabelText.Invalidate(country);
         }

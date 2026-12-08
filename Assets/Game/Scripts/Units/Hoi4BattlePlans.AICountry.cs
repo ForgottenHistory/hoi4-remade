@@ -89,6 +89,11 @@ namespace Hoi4.Units
         static FP MomentumBase => Hoi4.AI.Hoi4AIDefines.Acting.Country.MomentumBase;
         static int PressureDays => Hoi4.AI.Hoi4AIDefines.Acting.Country.PressureDays;
         static FP PressureWeight => Hoi4.AI.Hoi4AIDefines.Acting.Country.PressureWeight;
+        // own land first: China's divisions held Shanxi's front in the north while Japan took China's own land in the south
+        static int OwnLandExtra => Hoi4.AI.Hoi4AIDefines.Acting.Country.OwnLandExtra;
+        static int LiberateExtra => Hoi4.AI.Hoi4AIDefines.Acting.Country.LiberateExtra;
+        static FP AllyFrontShare => Hoi4.AI.Hoi4AIDefines.Acting.Country.AllyFrontShare;
+        static FP LiberateScore => Hoi4.AI.Hoi4AIDefines.Acting.Country.LiberateScore;
         // supply: a theatre takes at most what its front provinces feed (HOI4 AI_FRONT_DIVISIONS_PER_SUPPLY_POINT 1.0,
         // AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS 1), counting each division's own need
         static FP DivisionsPerSupplyPoint => Hoi4.AI.Hoi4AIDefines.Acting.Country.DivisionsPerSupplyPoint;
@@ -111,6 +116,7 @@ namespace Hoi4.Units
             public FP HomeCost = FP.MaxValue, Danger;          // the enemy's cheapest route from here to our core VPs; HomeScale / (HomeScale + it)
             public FP Cost = FP.MaxValue, Score;
             public FP Momentum = FP.One, Pressure;             // feedback (step 7): offensives' outcomes, front lost
+            public int Own, Ally, Liberate;                    // front provinces on our land, on an ally's, next to our land the enemy holds
             public ushort BestEnemy;
             public bool Overseas, Main, Attacking;            // Overseas: not on the landmass with the capital
             public Dictionary<ushort, int> ArmyOf;            // province -> army id
@@ -678,7 +684,7 @@ namespace Hoi4.Units
             var own = gameState.Units.GetCountryUnits(country);
             own.Sort();
             if (!same) using (Cost(ArmyLinesMarker, "ai_army_lines")) UpdateArmyLines(country, st.Theatres);
-            ApplyPocketWants(country, PocketWants(country, section.Keys)); // daily: the pockets' defenders come and go
+            ApplyPocketWants(country, FrontWants(country, section.Keys)); // daily: the pockets' defenders come and go
             using (Cost(MembershipMarker, "ai_membership")) UpdateMembership(country, st, st.Theatres, own, labels);
             UpdatePosture(st, st.Theatres);
         }
@@ -894,6 +900,17 @@ namespace Hoi4.Units
                 foreach (ushort p in g) if (homeCost.TryGetValue(p, out FP hc) && hc < t.HomeCost) t.HomeCost = hc;
                 t.Danger = t.HomeCost == FP.MaxValue ? FP.Zero : HomeScale / (HomeScale + t.HomeCost);
                 t.Need = Math.Max(1, Math.Max(g.Count, FP.Ceiling(FP.FromInt(t.Facing) * (HoldMin + (HoldMax - HoldMin) * t.Danger)).ToInt()));
+                // Own land first: a front on an ally's land is the ally's to hold too, so it needs AllyFrontShare of
+                // ours per province there (land we took from the enemy counts in full: nobody else holds it)
+                foreach (ushort p in g)
+                {
+                    ushort o = hourOwner[p];
+                    if (o == country) t.Own++;
+                    else if (o != 0 && !IsEnemy(o)) t.Ally++;
+                    if (NextToOurLost(country, p)) t.Liberate++;
+                }
+                if (t.Ally > 0)
+                    t.Need = Math.Max(1, FP.Ceiling(FP.FromInt(t.Need) * (FP.One - (FP.One - AllyFrontShare) * FP.FromInt(t.Ally) / g.Count)).ToInt());
                 foreach (ushort p in g)
                     foreach (ushort q in Neighbours(p))
                     {
@@ -906,6 +923,8 @@ namespace Hoi4.Units
                 FP progress = war != null ? war.SurrenderProgress(t.BestEnemy) : FP.Zero;
                 // a front near home is the better place to attack too: it pushes the enemy away from our cores
                 t.Score = t.Cost == FP.MaxValue ? FP.Zero : (ProgressBase + progress) * ScoreScale / (FP.One + t.Cost) * (FP.One + t.Danger);
+                // and a front next to our land the enemy holds is where to attack: it takes our land back
+                if (t.Liberate > 0) t.Score *= FP.One + LiberateScore * FP.FromInt(t.Liberate) / g.Count;
                 // Supply: the hub supply of its front provinces and the pools of their states (each once), fed to
                 // divisions of the country's average need (Hoi4Supply); never under one per front province
                 var poolStates = new HashSet<int>();
@@ -1149,7 +1168,7 @@ namespace Hoi4.Units
             // pocket gets the divisions to attack it, not a share by length
             var sectionProvinces = new List<ushort>();
             foreach (var t in theatres) foreach (var kv in t.ArmyOf) sectionProvinces.Add(kv.Key);
-            var pocketWant = PocketWants(country, sectionProvinces);
+            var pocketWant = FrontWants(country, sectionProvinces);
             int Weight(ushort p) => pocketWant.TryGetValue(p, out int w) ? w : 1;
             st.Budget.Clear();
             st.Anchor.Clear();
@@ -1214,7 +1233,7 @@ namespace Hoi4.Units
                     foreach (var kv in t.ArmyOf) if (kv.Value == a) n++;
                     parts.Add($"{army?.Name ?? a.ToString()} {army?.Units.Count ?? 0}/{st.Budget[a]} on {n}p");
                 }
-                summary.Add($"{TheatreName(t)}{(t.Main ? " MAIN" : "")}{(t.Attacking ? " ATTACK" : "")}{(t.Overseas ? " OVERSEAS" : "")} {t.Provinces.Count}p danger {t.Danger.ToFloat():0.00} momentum {t.Momentum.ToFloat():0.00} pressure {t.Pressure.ToFloat():0.00} need {t.Need} supply {t.Supply.ToFloat():0.0} (cap {t.SupplyCap}) budget {t.Budget}: {string.Join(", ", parts)}");
+                summary.Add($"{TheatreName(t)}{(t.Main ? " MAIN" : "")}{(t.Attacking ? " ATTACK" : "")}{(t.Overseas ? " OVERSEAS" : "")} {t.Provinces.Count}p (own {t.Own} ally {t.Ally} liberate {t.Liberate}) danger {t.Danger.ToFloat():0.00} momentum {t.Momentum.ToFloat():0.00} pressure {t.Pressure.ToFloat():0.00} need {t.Need} supply {t.Supply.ToFloat():0.0} (cap {t.SupplyCap}) budget {t.Budget}: {string.Join(", ", parts)}");
             }
             Core.Recording.SessionRecorder.Note("ai_country", "theatres", country, 0, 0, st.MainEnemy,
                 $"plan ({reason}): {own.Count} divisions, reserve target {reserve}; {string.Join(" | ", summary)}");
@@ -1416,7 +1435,41 @@ namespace Hoi4.Units
         /// </summary>
         Dictionary<ushort, int> PocketWants(ushort country, IEnumerable<ushort> sections)
         {
-            var result = new Dictionary<ushort, int>();
+            return PocketWants(country, sections, new Dictionary<ushort, int>());
+        }
+
+        /// <summary>Whether a front province borders land we own that an enemy controls (taking it back).</summary>
+        bool NextToOurLost(ushort country, ushort p)
+        {
+            foreach (ushort n in Neighbours(p))
+                if (n < hourOwner.Length && hourOwner[n] == country && hourCtrl[n] != country && hourCtrl[n] != 0
+                    && gameState.Diplomacy.IsAtWar(country, hourCtrl[n]) && !Hoi4Regions.IsImpassable(n)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// A section province's weight in its theatre: its pocket weight (PocketWants), plus OwnLandExtra on our own
+        /// land and LiberateExtra next to our land the enemy holds. Armies' budgets and their lines' slots follow it,
+        /// so a front over an ally's land and ours holds ours first (China's divisions stood on Shanxi's front in the
+        /// north while Japan took China's south) and gathers where our land can be taken back.
+        /// </summary>
+        Dictionary<ushort, int> FrontWants(ushort country, IEnumerable<ushort> sections)
+        {
+            var list = sections as ICollection<ushort> ?? new List<ushort>(sections);
+            var result = PocketWants(country, list);
+            if (OwnLandExtra <= 0 && LiberateExtra <= 0) return result;
+            foreach (ushort p in list)
+            {
+                int extra = 0;
+                if (hourOwner[p] == country) extra += OwnLandExtra;
+                if (LiberateExtra > 0 && NextToOurLost(country, p)) extra += LiberateExtra;
+                if (extra > 0) result[p] = (result.TryGetValue(p, out int w) ? w : 1) + extra;
+            }
+            return result;
+        }
+
+        Dictionary<ushort, int> PocketWants(ushort country, IEnumerable<ushort> sections, Dictionary<ushort, int> result)
+        {
             var enemies = new HashSet<ushort>(gameState.Diplomacy.GetEnemies(country));
             if (enemies.Count == 0) return result;
             var mine = new HashSet<ushort>(sections);
@@ -1476,8 +1529,8 @@ namespace Hoi4.Units
                 plan.Want = want;
                 dirtyPlans.Add(plan);
                 Core.Recording.SessionRecorder.Note("ai_country", "pocket", country, 0, 0, plan.Country,
-                    want == null ? $"plan {plan.Id} (army {plan.ArmyId}): no pocket on its line"
-                                 : $"plan {plan.Id} (army {plan.ArmyId}): ring weights {string.Join(" ", System.Linq.Enumerable.Select(new SortedDictionary<ushort, int>(want), kv => $"{kv.Key}:{kv.Value}"))}");
+                    want == null ? $"plan {plan.Id} (army {plan.ArmyId}): no weights on its line"
+                                 : $"plan {plan.Id} (army {plan.ArmyId}): weights {string.Join(" ", System.Linq.Enumerable.Select(new SortedDictionary<ushort, int>(want), kv => $"{kv.Key}:{kv.Value}"))}");
             }
         }
 

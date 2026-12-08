@@ -59,6 +59,10 @@ namespace Hoi4.AI
             public FP MomentumBase = FP.FromInt(2);
             public int PressureDays = 14;
             public FP PressureWeight = FP.One;
+            public int OwnLandExtra = 1;                   // a front province on our own land weighs 1 + this in its theatre (an ally's 1)
+            public int LiberateExtra = 1;                  // ... and this more next to our land the enemy holds
+            public FP AllyFrontShare = FP.FromFraction(1, 2); // a theatre's need counts a front province on an ally's land this much (the ally holds it too)
+            public FP LiberateScore = FP.One;              // a theatre's score times 1 + this x the share of its front next to our land the enemy holds
             public FP DivisionsPerSupplyPoint = FP.One;    // HOI4 AI_FRONT_DIVISIONS_PER_SUPPLY_POINT
             public int MinPerProvinceForSupply = 1;        // HOI4 AI_FRONT_MINIMUM_UNITS_PER_PROVINCE_FOR_SUPPLY_CALCULATIONS
             public FP SupplyOverstack = FP.FromInt(2);     // a front takes this many times what its supply feeds (ratio 0.5: where the org cap starts)

@@ -250,6 +250,7 @@ namespace Hoi4.Units
         public static void SettleStanding(GameState gameState)
         {
             if (gameState?.Units == null || gameState.Diplomacy == null) return;
+            ReturnToOwners(gameState);
             var units = gameState.Units;
             var diplomacy = gameState.Diplomacy;
             var all = units.GetAllUnits();
@@ -270,22 +271,43 @@ namespace Hoi4.Units
                     if (c != country && diplomacy.IsAtWar(country, c)) { enemy = true; break; }
                 }
                 if (enemy) continue;
-                bool liberates = owner != country && !diplomacy.IsAtWar(owner, country);
-                gameState.Provinces.SetProvinceController(p, liberates ? owner : country);
+                gameState.Provinces.SetProvinceController(p, !diplomacy.IsAtWar(owner, country) ? owner : country);
                 Core.Recording.SessionRecorder.Note("occupation", "settle", country, u, p, controller, "stood on the enemy's land without holding it");
             }
         }
 
-        /// <summary>Who takes a province a division of COUNTRY walks into from FROM: the country holding the land it
-        /// pushed from, when that is a co-belligerent of COUNTRY at war with the province's controller (Germans
-        /// pushing out of Italy take land for Italy), else COUNTRY itself.</summary>
+        /// <summary>
+        /// Daily, before SettleStanding: land held by a country not at war with its owner goes back to the owner, as
+        /// HOI4 hands an ally's land back (Yunnan held four Chinese provinces Chinese divisions had taken from
+        /// Japan, through TakerFrom, before arrivals checked the owner). Impassable provinces follow their
+        /// surroundings (Hoi4ImpassableControl) and lakes their shores, so they are left alone.
+        /// </summary>
+        static void ReturnToOwners(GameState gameState)
+        {
+            var provinces = gameState.Provinces;
+            var diplomacy = gameState.Diplomacy;
+            foreach (int s in Hoi4Regions.States)
+            foreach (ushort p in Hoi4Regions.ProvincesOf(s))
+            {
+                if (Hoi4Regions.IsWater(p) || Hoi4Regions.IsImpassable(p)) continue;
+                ushort owner = provinces.GetProvinceOwner(p), controller = provinces.GetProvinceController(p);
+                if (owner == 0 || controller == 0 || controller == owner || diplomacy.IsAtWar(owner, controller)) continue;
+                provinces.SetProvinceController(p, owner);
+                Core.Recording.SessionRecorder.Note("occupation", "returned", controller, 0, p, owner, "held land of a country it isn't at war with");
+            }
+        }
+
+        /// <summary>Who takes a province a division of COUNTRY walks into from FROM: its owner when the owner isn't at
+        /// war with the taker (an ally's land, our own); else the country holding the land it pushed from, when that
+        /// is a co-belligerent of COUNTRY at war with the province's controller (Germans pushing out of Italy take
+        /// land for Italy), else COUNTRY itself.</summary>
         ushort TakerFrom(ushort country, ushort from, ushort controller)
         {
             if (from == 0 || Hoi4Regions.IsWater(from)) return country; // landing from the sea: its own
             ushort held = ControllerOf(gameState, from);
             var diplomacy = gameState.Diplomacy;
             if (held == 0 || held == country || diplomacy.IsAtWar(held, country) || !diplomacy.IsAtWar(held, controller)) return country;
-            return held;
+            return held;   // OnArrived gives land whose owner isn't at war with the taker to its owner first
         }
 
         void OnArrived(ushort unitId, ushort from, ushort province)
@@ -303,14 +325,17 @@ namespace Hoi4.Units
             // province Japan had just taken handed it back to China, under Japan's cavalry
             if (EnemyStands(country, province, unitId)) return;
 
-            // Land of a country it isn't at war with (an enemy held it: an ally's, or a third country's the enemy
-            // occupied) goes back to its owner rather than being kept (HOI4 liberation)
-            bool liberates = owner != country && !diplomacy.IsAtWar(owner, country);
-            gameState.Provinces.SetProvinceController(province, liberates ? owner : TakerFrom(country, from, controller));
+            // Land of a country it isn't at war with (an enemy held it: an ally's, our own, or a third country's the
+            // enemy occupied) goes back to its owner rather than being kept (HOI4 liberation); else the taker's
+            // (TakerFrom), unless that one isn't at war with the owner either: a Chinese division pushing out of
+            // Yunnan's land into China's gave it to Yunnan
+            ushort taker = !diplomacy.IsAtWar(owner, country) ? owner : TakerFrom(country, from, controller);
+            if (taker != owner && !diplomacy.IsAtWar(owner, taker)) taker = owner;
+            gameState.Provinces.SetProvinceController(province, taker);
             // Taking an enemy province costs the division a fifth of its organisation (ORG_LOSS_FACTOR_ON_CONQUER)
-            var taker = Hoi4Divisions.Instance?.Get(unitId);
-            if (taker != null)
-                taker.Organisation = FP.Max(FP.Zero, taker.Organisation - taker.MaxOrganisation * Hoi4Combat.ConquerOrgLoss);
+            var div = Hoi4Divisions.Instance?.Get(unitId);
+            if (div != null)
+                div.Organisation = FP.Max(FP.Zero, div.Organisation - div.MaxOrganisation * Hoi4Combat.ConquerOrgLoss);
         }
     }
 }
