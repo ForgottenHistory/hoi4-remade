@@ -263,6 +263,12 @@ namespace Hoi4.Units
             }
         }
 
+        static readonly System.Action RefreshSupplyViews = () =>
+        {
+            Hoi4UnitCounters.Instance?.MarkDirtyNextFrame(); // the low supply crates follow the day's ratios (drawn a frame later)
+            Hoi4.Supply.Hoi4SupplyMapMode.Refresh(); // and the supply map mode, at once
+        };
+
         void OnDay(int day)
         {
             Hoi4.AI.Hoi4AIDefines.Poll(); // editor: the AI defines file edited in play applies from this day
@@ -276,8 +282,7 @@ namespace Hoi4.Units
             // AI armies without a general get one (cheap: a pass over the armies, refreshes only on change)
             Hoi4CommanderEffects.SimulateDay(Engine.ArchonEngine.Instance.GameState, RunsAI, PlayerCountry);
             Measure(18, () => Hoi4.Supply.Hoi4Supply.SimulateDay(Engine.ArchonEngine.Instance.GameState, Hoi4Divisions.Instance)); // province supply, division supply ratios
-            Hoi4UnitCounters.Instance?.MarkDirtyNextFrame(); // the low supply crates follow the day's ratios (drawn a frame later)
-            Hoi4.Supply.Hoi4SupplyMapMode.Refresh(); // and the supply map mode, at once
+            Core.Systems.SimulationThread.PostToMain(RefreshSupplyViews); // presentation: on the main thread, after the hours
             Measure(4, () => Hoi4Combat.Instance?.SimulateDay()); // entrenchment
             Hoi4Training.SimulateDay(Engine.ArchonEngine.Instance.GameState, Hoi4Divisions.Instance); // exercises: experience (cheap: only the divisions on one)
             Hoi4.Modifiers.Hoi4Stability.SimulateDay(day); // landmarks follow control, the weekly drift, stability and war support again

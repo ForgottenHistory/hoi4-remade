@@ -245,7 +245,7 @@ namespace Hoi4.Units
                 coastal = new bool[landNeighbours.Length];
                 foreach (ushort p in landProvinces)
                 {
-                    var n = gameState.Adjacencies.GetNeighbors(p, Unity.Collections.Allocator.Temp);
+                    var n = gameState.Adjacencies.GetNeighbors(p, Core.Systems.TempMemory.Allocator);
                     foreach (ushort q in n) if (q != 0 && Hoi4Regions.IsWater(q)) { coastal[p] = true; break; }
                     n.Dispose();
                 }

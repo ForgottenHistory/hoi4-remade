@@ -316,13 +316,17 @@ namespace Hoi4.AI
         public static void Poll()
         {
             if (profiles == null || !baseLoaded) return;
-            if (!UnityEngine.Application.isEditor && !UnityEngine.Debug.isDebugBuild) return;
-            float now = UnityEngine.Time.unscaledTime;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // real seconds from a clock of our own: the day tick may run on the simulation thread, where Unity's Time can't be read
+            float now = (float)pollClock.Elapsed.TotalSeconds;
             if (now < nextPoll) return;
             nextPoll = now + 1f;
             if (Stamp(loadedPath) == loadedStamp) return;
             ArchonLogger.Log($"Hoi4AIDefines: {File_} changed, reloading", "game_ai");
             LoadBase();
+#endif
         }
+
+        static readonly System.Diagnostics.Stopwatch pollClock = System.Diagnostics.Stopwatch.StartNew();
     }
 }

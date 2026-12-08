@@ -54,6 +54,8 @@ namespace Hoi4.Units
 
         /// <summary>Fires when armies are created, change or are disbanded.</summary>
         public event Action Changed;
+        // Presentation listens: raised on the main thread, after the hours that caused it (SimulationThread.PostToMain)
+        void RaiseChanged() => Core.Systems.SimulationThread.PostToMain(() => Changed?.Invoke());
 
         /// <summary>Bumped on any change to any country's armies, army groups or commanders (membership, a commander
         /// assigned or promoted), the player's or not (Hoi4CommanderEffects recomputes what commanders give).</summary>
@@ -81,7 +83,7 @@ namespace Hoi4.Units
 
         void Notify(Hoi4Army army)
         {
-            if (army == null || army.Owner == Player) Changed?.Invoke();
+            if (army == null || army.Owner == Player) RaiseChanged();
         }
 
         /// <summary>The army's colour (its cards' side markers, its front lines and areas): by its colour slot among its
@@ -156,7 +158,7 @@ namespace Hoi4.Units
                 group.Armies.Add(id);
                 added++;
             }
-            if (added > 0) { PruneGroups(); Changed?.Invoke(); }
+            if (added > 0) { PruneGroups(); RaiseChanged(); }
             return added;
         }
 
@@ -178,7 +180,7 @@ namespace Hoi4.Units
             if (id == null || promoted.ContainsKey(Key(owner, id))) return;
             promoted[Key(owner, id)] = hour;
             Version++;
-            Changed?.Invoke();
+            RaiseChanged();
         }
 
         /// <summary>Promoted less than RecentlyPromotedDays ago.</summary>
@@ -214,7 +216,7 @@ namespace Hoi4.Units
             if (groupId != 0) { var g = Group(groupId); if (g != null) g.Marshal = id; }
             else { var a = Get(armyId); if (a != null) a.General = id; }
             Version++;
-            Changed?.Invoke();
+            RaiseChanged();
         }
 
         /// <summary>Take an army out of its group (a group left without armies goes).</summary>
@@ -224,13 +226,13 @@ namespace Hoi4.Units
             if (group == null) return;
             group.Armies.Remove(armyId);
             PruneGroups();
-            Changed?.Invoke();
+            RaiseChanged();
         }
 
         /// <summary>The group goes; its armies stay, ungrouped.</summary>
         public void DisbandGroup(Hoi4ArmyGroup group)
         {
-            if (groups.Remove(group)) { Version++; Changed?.Invoke(); }
+            if (groups.Remove(group)) { Version++; RaiseChanged(); }
         }
 
         /// <summary>The divisions of the group's armies.</summary>
@@ -345,7 +347,7 @@ namespace Hoi4.Units
             }
             StopExercise(left); // an exercise is the army's: out of the army, out of the exercise
             Prune();
-            if (player) Changed?.Invoke();
+            if (player) RaiseChanged();
         }
 
         /// <summary>Move divisions into an army. Returns how many were added.</summary>
@@ -489,7 +491,7 @@ namespace Hoi4.Units
         void OnLoaded()
         {
             Version++;
-            Changed?.Invoke(); // the army cards
+            RaiseChanged(); // the army cards
         }
 
         static string Ordinal(int n)

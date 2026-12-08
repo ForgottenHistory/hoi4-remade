@@ -400,7 +400,7 @@ namespace Hoi4.Units
         /// <summary>Land provinces and their land neighbours, sorted (the engine's adjacency map has no fixed order).</summary>
         void BuildLandGraph()
         {
-            var ids = gameState.Provinces.GetAllProvinceIds(Unity.Collections.Allocator.Temp);
+            var ids = gameState.Provinces.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
             var land = new List<ushort>(ids.Length);
             int max = 0;
             foreach (ushort id in ids)
@@ -416,7 +416,7 @@ namespace Hoi4.Units
             foreach (ushort p in landProvinces)
             {
                 buffer.Clear();
-                var n = gameState.Adjacencies.GetNeighbors(p, Unity.Collections.Allocator.Temp);
+                var n = gameState.Adjacencies.GetNeighbors(p, Core.Systems.TempMemory.Allocator);
                 foreach (ushort q in n) if (q != 0 && q <= max && !Hoi4Regions.IsWater(q)) buffer.Add(q);
                 n.Dispose();
                 buffer.Sort();
@@ -1209,6 +1209,8 @@ namespace Hoi4.Units
             return true;
         }
 
+        System.Action refreshPreview;
+
         void SetPreview(ushort province)
         {
             previewProvinces.Clear();
@@ -1754,7 +1756,12 @@ namespace Hoi4.Units
 
         /// <summary>Presentation: the drawn line and its label from the traced border (player plans only).
         /// Empty when the border renderer exposes no arcs; the plan works the same without it.</summary>
-        void TraceLine(Hoi4BattlePlan plan)
+        // Drawing a plan (its line, its labels, the plan texture) is presentation: it reads the heightmap and the
+        // map's transforms, so it runs on the main thread. Called there (the player's tools, LateUpdate) it runs at
+        // once; called from the simulation's hour it is posted, and the line follows when the hours are done.
+        void TraceLine(Hoi4BattlePlan plan) => Core.Systems.SimulationThread.PostToMain(() => TraceLineNow(plan));
+
+        void TraceLineNow(Hoi4BattlePlan plan)
         {
             if (!ready) { plan.Arcs = new List<BorderArc>(); plan.Chains = new List<List<Vector3>>(); return; }
             if (plan.IsFallback) { TraceFallback(plan); return; }
@@ -1884,7 +1891,7 @@ namespace Hoi4.Units
                     $"AI plans {aiPlansMs:0}; {plans.Count} plans, {changedCountries.Count} countries changed land");
             ctrl = null; // outside a refresh, read live controllers (the caches stay: EnsureRefreshCaches)
             EndFrontsMemo();
-            if (Active) SetPreview(hoverProvince);
+            if (Active) Core.Systems.SimulationThread.PostToMain(refreshPreview ??= () => { if (Active) SetPreview(hoverProvince); }); // the tool's preview: presentation
             if (any)
             {
                 simMeshDirty = true;
@@ -1892,7 +1899,10 @@ namespace Hoi4.Units
             }
         }
 
-        void RebuildTexture()
+        System.Action rebuildTextureNow;
+        void RebuildTexture() => Core.Systems.SimulationThread.PostToMain(rebuildTextureNow ??= RebuildTextureNow);
+
+        void RebuildTextureNow()
         {
             if (!dirtyTex) return;
             dirtyTex = false;
@@ -2902,7 +2912,9 @@ namespace Hoi4.Units
         /// stretch belongs to the front it was traced for (ChainFront, TraceLine), and a front's label sits
         /// halfway along its longest stretch.
         /// </summary>
-        void ComputeLabelAnchor(Hoi4BattlePlan plan)
+        void ComputeLabelAnchor(Hoi4BattlePlan plan) => Core.Systems.SimulationThread.PostToMain(() => ComputeLabelAnchorNow(plan));
+
+        void ComputeLabelAnchorNow(Hoi4BattlePlan plan)
         {
             plan.Labels.Clear();
             var counters = Hoi4UnitCounters.Instance;

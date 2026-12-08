@@ -182,7 +182,7 @@ namespace Hoi4.Production
                 Amount = amount == 0 ? -1 : amount, NextName = string.IsNullOrEmpty(name) ? null : name,
             };
             lines.Add(l);
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return l;
         }
 
@@ -191,7 +191,7 @@ namespace Hoi4.Production
             var l = NavalLineOf(country, id);
             if (l == null) return false;
             l.Requested = System.Math.Clamp(requested, 0, LineCap(l.Design));
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -200,7 +200,7 @@ namespace Hoi4.Production
             var l = NavalLineOf(country, id);
             if (l == null) return false;
             naval[country].Remove(l);
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -216,7 +216,7 @@ namespace Hoi4.Production
             l.Design = design;
             l.Requested = System.Math.Min(l.Requested, LineCap(design));
             l.NextName = null;
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -264,7 +264,7 @@ namespace Hoi4.Production
                         navy?.Commission(country, l.Design, l.NextName, "built");
                         l.NextName = null;
                     }
-                    if (l.Amount == 0) { lines.RemoveAt(i--); LinesChanged?.Invoke(country); }
+                    if (l.Amount == 0) { lines.RemoveAt(i--); RaiseLinesChanged(country); }
                 }
             }
         }

@@ -54,7 +54,11 @@ namespace Hoi4.War
         /// <summary>The player's conference, open while the conference screen shows.</summary>
         public Hoi4PeaceConference Conference { get; private set; }
         public event Action<Hoi4PeaceConference> ConferenceOpened;
+        // Presentation listens: raised on the main thread, after the hours that caused it (SimulationThread.PostToMain)
+        void RaiseConferenceOpened(Hoi4PeaceConference conference) => Core.Systems.SimulationThread.PostToMain(() => ConferenceOpened?.Invoke(conference));
         public event Action ConferenceClosed;
+        // Presentation listens: raised on the main thread, after the hours that caused it (SimulationThread.PostToMain)
+        void RaiseConferenceClosed() => Core.Systems.SimulationThread.PostToMain(() => ConferenceClosed?.Invoke());
         bool resumeAfterConference;
 
         public bool IsReady => gameState != null;
@@ -150,7 +154,7 @@ namespace Hoi4.War
             if (Conference == null) return;
             Conference = null;
             resumeAfterConference = false;
-            ConferenceClosed?.Invoke();
+            RaiseConferenceClosed();
         }
 
         void AfterLoad()
@@ -408,7 +412,7 @@ namespace Hoi4.War
                 var time = gameState.Time;
                 resumeAfterConference = !time.IsPaused;
                 if (!time.IsPaused) time.PauseTime();
-                ConferenceOpened?.Invoke(conference);
+                RaiseConferenceOpened(conference);
             }
             else
             {
@@ -439,7 +443,7 @@ namespace Hoi4.War
             if (conference == null || conference.Loser != loser) return;
             conference.Conclude(demands);
             Conference = null;
-            ConferenceClosed?.Invoke();
+            RaiseConferenceClosed();
             if (resumeAfterConference && gameState.Time.IsPaused) gameState.Time.TogglePause();
             resumeAfterConference = false;
         }

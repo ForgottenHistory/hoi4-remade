@@ -382,7 +382,7 @@ namespace Hoi4.Deployment
             {
                 ushort p = queue.Dequeue();
                 if (provinces.GetProvinceOwner(p) == country) states.Add(Hoi4.Map.Hoi4Regions.State(p));
-                var neighbours = gameState.Adjacencies.GetNeighbors(p, Unity.Collections.Allocator.Temp);
+                var neighbours = gameState.Adjacencies.GetNeighbors(p, Core.Systems.TempMemory.Allocator);
                 foreach (ushort q in neighbours)
                     if (q != 0 && !seen.Contains(q) && !Hoi4.Map.Hoi4Regions.IsWater(q) && provinces.GetProvinceController(q) == country)
                     {

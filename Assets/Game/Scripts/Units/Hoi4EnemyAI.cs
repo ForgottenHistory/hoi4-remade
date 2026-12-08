@@ -91,7 +91,7 @@ namespace Hoi4.Units
                    || !Engine.ArchonEngine.Instance.GameState.Pathfinding.IsInitialized)
                 yield return null;
             gameState = Engine.ArchonEngine.Instance.GameState;
-            var ids = gameState.Provinces.GetAllProvinceIds(Allocator.Temp);
+            var ids = gameState.Provinces.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
             provinceIds = ids.ToArray();
             ids.Dispose();
             System.Array.Sort(provinceIds);

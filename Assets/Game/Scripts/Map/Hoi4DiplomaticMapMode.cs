@@ -96,7 +96,7 @@ namespace Hoi4.Map
                 };
             }
             System.Array.Clear(pixels, 0, pixels.Length);
-            using var ids = engine.GameState.Countries.GetAllCountryIds(Allocator.Temp);
+            using var ids = engine.GameState.Countries.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
             for (int i = 0; i < ids.Length; i++)
                 if (ids[i] < PaletteWidth) pixels[ids[i]] = For(ids[i]);
             countryColors.SetPixels32(pixels);

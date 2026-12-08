@@ -90,6 +90,8 @@ namespace Hoi4.Events
 
         /// <summary>The player's open events changed (one opened, answered or timed out).</summary>
         public event System.Action OpenChanged;
+        // Presentation listens: raised on the main thread, after the hours that caused it (SimulationThread.PostToMain)
+        void RaiseOpenChanged() => Core.Systems.SimulationThread.PostToMain(() => OpenChanged?.Invoke());
 
         struct Pending { public long Id; public int Event; public ushort Country, From; public ulong Due; }
 
@@ -411,7 +413,7 @@ namespace Hoi4.Events
                 var offered = Offered(events[o.Event], o.Country, o.From);
                 open.RemoveAt(i);
                 if (offered.Count > 0) Answer(events[o.Event], offered[0], o.Country, o.From, "timeout");
-                OpenChanged?.Invoke();
+                RaiseOpenChanged();
             }
         }
 
@@ -436,7 +438,7 @@ namespace Hoi4.Events
                     Id = p.Id, Event = e.Index, Country = p.Country, From = p.From,
                     Expires = gameState.Time.CurrentTick + (ulong)(TimeoutDays * 24),
                 });
-                OpenChanged?.Invoke();
+                RaiseOpenChanged();
                 return;
             }
             Answer(e, AiPick(e, offered, p), p.Country, p.From, "ai");
@@ -484,7 +486,7 @@ namespace Hoi4.Events
             if (o == null) return;
             open.Remove(o);
             Answer(events[o.Event], option, o.Country, o.From, "chosen");
-            OpenChanged?.Invoke();
+            RaiseOpenChanged();
         }
 
         static ushort Player
@@ -562,6 +564,6 @@ namespace Hoi4.Events
             }
         }
 
-        void AfterLoad() => OpenChanged?.Invoke();
+        void AfterLoad() => RaiseOpenChanged();
     }
 }

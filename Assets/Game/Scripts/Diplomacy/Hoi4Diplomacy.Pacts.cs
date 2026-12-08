@@ -95,7 +95,7 @@ namespace Hoi4.Diplomacy
             foreach (ushort g in d.GetGuaranteeing(country)) RevokeGuarantee(country, g, quiet: true);
             foreach (var key in new List<(ushort, ushort)>(pacts.Keys))
                 if (key.Item1 == country || key.Item2 == country) BreakPact(key.Item1, key.Item2, quiet: true);
-            var ids = gameState.Countries.GetAllCountryIds(Unity.Collections.Allocator.Temp);
+            var ids = gameState.Countries.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
             foreach (ushort c in ids)
             {
                 if (d.HasMilitaryAccess(country, c)) RevokeAccess(country, c, quiet: true);

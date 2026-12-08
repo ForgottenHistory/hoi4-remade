@@ -137,7 +137,7 @@ namespace Hoi4.Diplomacy
         public static bool Exists(ushort country)
         {
             if (gameState == null || country == 0) return false;
-            var owned = new Unity.Collections.NativeList<ushort>(16, Unity.Collections.Allocator.Temp);
+            var owned = new Unity.Collections.NativeList<ushort>(16, Core.Systems.TempMemory.Allocator);
             gameState.Provinces.GetCountryProvinces(country, owned);
             bool any = owned.Length > 0;
             owned.Dispose();

@@ -343,7 +343,7 @@ namespace Hoi4.Diplomacy
                 foreach (ushort p in Hoi4Regions.ProvincesOf(s))
                 {
                     if (Hoi4Regions.IsWater(p)) continue;
-                    var n = gs.Adjacencies.GetNeighbors(p, Unity.Collections.Allocator.Temp);
+                    var n = gs.Adjacencies.GetNeighbors(p, Core.Systems.TempMemory.Allocator);
                     foreach (ushort q in n)
                     {
                         int t = Hoi4Regions.State(q);

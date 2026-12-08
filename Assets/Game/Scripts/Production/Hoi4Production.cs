@@ -141,6 +141,8 @@ namespace Hoi4.Production
 
         /// <summary>Raised after a command changed a country's lines (UI refresh).</summary>
         public event System.Action<ushort> LinesChanged;
+        // Presentation listens: raised on the main thread, after the hours that caused it (SimulationThread.PostToMain)
+        void RaiseLinesChanged(ushort country) => Core.Systems.SimulationThread.PostToMain(() => LinesChanged?.Invoke(country));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
@@ -172,7 +174,7 @@ namespace Hoi4.Production
             foreach (var kv in src.Buildable) c.Buildable[kv.Key] = kv.Value;
             c.Obsolete.UnionWith(src.Obsolete);
             countries[to] = c;
-            LinesChanged?.Invoke(to);
+            RaiseLinesChanged(to);
         }
 
         // ---- queries ------------------------------------------------------------------------------------
@@ -306,7 +308,7 @@ namespace Hoi4.Production
             if (!(obsolete ? c.Obsolete.Add(equipment) : c.Obsolete.Remove(equipment))) return false;
             Core.Recording.SessionRecorder.Note("production", "obsolete", country, 0, 0, 0,
                 $"{equipment} marked {(obsolete ? "outdated" : "current")}");
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -338,7 +340,7 @@ namespace Hoi4.Production
                 Core.Recording.SessionRecorder.Note("production", "unlock", country, 0, 0, 0,
                     $"{eq} ({def.Id}) replaces {(now.Equipment ?? "nothing")} for new lines");
             }
-            if (any) LinesChanged?.Invoke(country);
+            if (any) RaiseLinesChanged(country);
         }
 
         /// <summary>Make EQUIPMENT (a new tank design, Hoi4TankDesigns) what new lines of the archetype build; the
@@ -354,7 +356,7 @@ namespace Hoi4.Production
             c.Obsolete.Remove(equipment);
             Core.Recording.SessionRecorder.Note("production", "unlock", country, 0, 0, 0,
                 $"{equipment} ({why}) replaces {(now.Equipment ?? "nothing")} for new lines");
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
         }
 
         /// <summary>The country made VARIANT of BASE (Hoi4EquipmentVariants.Create): it knows it, and new lines build
@@ -367,7 +369,7 @@ namespace Hoi4.Production
             if (c.Buildable.TryGetValue(archetype, out var now)
                 && Hoi4EquipmentCatalog.Root(now.Equipment) == Hoi4EquipmentCatalog.Root(variant))
                 c.Buildable[archetype] = Describe(country, variant);
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
         }
 
         /// <summary>The country renames an equipment it knows (RenameEquipmentCommand, the Create Variant window's
@@ -386,7 +388,7 @@ namespace Hoi4.Production
                 c.Buildable[a] = b;
             }
             Core.Recording.SessionRecorder.Note("production", "rename", country, 0, 0, 0, $"{equipment} is now \"{name}\"");
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -425,7 +427,7 @@ namespace Hoi4.Production
             l.Archetype = archetype;
             l.Progress = FP.Zero;
             l.StartEfficiency = FP.Zero; // no longer a 1936 line
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -728,7 +730,7 @@ namespace Hoi4.Production
             };
             c.Lines.Add(line);
             AllocateFactories();
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return line.Id;
         }
 
@@ -738,7 +740,7 @@ namespace Hoi4.Production
             if (l == null) return false;
             l.Requested = System.Math.Max(0, System.Math.Min(MaxFactoriesPerLine, factories));
             AllocateFactories();
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -749,7 +751,7 @@ namespace Hoi4.Production
             if (i < 0) return false;
             c.Lines.RemoveAt(i);
             AllocateFactories();
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -763,7 +765,7 @@ namespace Hoi4.Production
             c.Lines.RemoveAt(i);
             c.Lines.Insert(System.Math.Max(0, System.Math.Min(c.Lines.Count, position)), line);
             AllocateFactories();
-            LinesChanged?.Invoke(country);
+            RaiseLinesChanged(country);
             return true;
         }
 
@@ -916,7 +918,7 @@ namespace Hoi4.Production
                 }
             var ids = new SortedSet<ushort>(countries.Keys);
             ids.UnionWith(naval.Keys);
-            foreach (ushort c in ids) LinesChanged?.Invoke(c);
+            foreach (ushort c in ids) RaiseLinesChanged(c);
         }
     }
 }

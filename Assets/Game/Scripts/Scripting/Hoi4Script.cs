@@ -210,7 +210,7 @@ end
 
             noCountry = new CountryScope(countryType, 0, "");
             noState = new StateScope(stateType, -1);
-            var ids = state.Countries.GetAllCountryIds(Unity.Collections.Allocator.Temp);
+            var ids = state.Countries.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
             foreach (ushort id in ids)
             {
                 string tag = state.Countries.GetCountryTag(id);

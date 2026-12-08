@@ -90,6 +90,8 @@ namespace Hoi4.Focus
         public event System.Action<ushort> Changed;
         /// <summary>A country finished a focus (country, focus index; bypassed ones too).</summary>
         public event System.Action<ushort, int> Completed;
+        // Presentation listens: raised on the main thread, after the hours that caused it (SimulationThread.PostToMain)
+        void RaiseCompleted(ushort country, int focus) => Core.Systems.SimulationThread.PostToMain(() => Completed?.Invoke(country, focus));
 
         sealed class CountryFocus
         {
@@ -204,7 +206,7 @@ namespace Hoi4.Focus
                 Core.Recording.SessionRecorder.Note("focus", "done", id, 0, 0, 0, focuses[focus].Id + " (by script)");
                 var reward = focuses[focus].Reward;
                 if (reward.IsValid) call.Engine.Call(reward, Hoi4Script.Country(id), out _);
-                Completed?.Invoke(id, focus);
+                RaiseCompleted(id, focus);
                 Changed?.Invoke(id);
             });
             // unlock_national_focus: done without its reward (Germany's Hess events, before uncompleting it)
@@ -216,7 +218,7 @@ namespace Hoi4.Focus
                 if (focus < 0 || !countries.TryGetValue(id, out var c) || !c.Done.Add(focus)) return;
                 if (c.Current == focus) { c.Current = -1; c.Progress = 0; }
                 Core.Recording.SessionRecorder.Note("focus", "unlock", id, 0, 0, 0, focuses[focus].Id);
-                Completed?.Invoke(id, focus);
+                RaiseCompleted(id, focus);
                 Changed?.Invoke(id);
             });
             country.SetMethod("uncomplete_national_focus", (ref ScriptCall call) =>
@@ -547,7 +549,7 @@ namespace Hoi4.Focus
                 c.Done.Add(focus);
                 Core.Recording.SessionRecorder.Note("focus", "bypass", country, 0, 0, 0, f.Id);
                 Hoi4Script.RunEffect(f.OnBypass, country, focus);
-                Completed?.Invoke(country, focus);
+                RaiseCompleted(country, focus);
                 Changed?.Invoke(country);
                 return;
             }
@@ -586,7 +588,7 @@ namespace Hoi4.Focus
                     c.Done.Add(focus);
                     Core.Recording.SessionRecorder.Note("focus", "bypass", country, 0, 0, 0, focuses[focus].Id + " (while running)");
                     Hoi4Script.RunEffect(focuses[focus].OnBypass, country, focus);
-                    Completed?.Invoke(country, focus);
+                    RaiseCompleted(country, focus);
                     Changed?.Invoke(country);
                 }
             if (finishing == null) return;
@@ -609,7 +611,7 @@ namespace Hoi4.Focus
             Core.Recording.SessionRecorder.Note("focus", "done", country, 0, 0, 0, f.Id);
             if (!Hoi4Script.RunEffect(f.Reward, country, focus))
                 Core.Recording.SessionRecorder.Note("focus", "error", country, 0, 0, 0, $"{f.Id}: {Hoi4Script.Engine.LastError}");
-            Completed?.Invoke(country, focus);
+            RaiseCompleted(country, focus);
         }
 
         // ---- saves (section "focus", Docs/save-load.md) ----------------------------------------------------

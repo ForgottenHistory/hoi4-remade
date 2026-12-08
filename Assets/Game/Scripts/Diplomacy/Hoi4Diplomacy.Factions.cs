@@ -204,7 +204,7 @@ namespace Hoi4.Diplomacy
             want.ExceptWith(opposed);
 
             var have = new SortedSet<(ushort, ushort)>();
-            var ids = gameState.Countries.GetAllCountryIds(Unity.Collections.Allocator.Temp);
+            var ids = gameState.Countries.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
             foreach (ushort c in ids)
                 foreach (ushort a in diplomacy.GetAllies(c)) if (c < a) have.Add((c, a));
             ids.Dispose();

@@ -60,7 +60,7 @@ namespace Hoi4.War
                    || Hoi4Divisions.Instance == null || !Hoi4Divisions.Instance.IsLoaded)
                 yield return null;
             gameState = Engine.ArchonEngine.Instance.GameState;
-            var ids = gameState.Provinces.GetAllProvinceIds(Unity.Collections.Allocator.Temp);
+            var ids = gameState.Provinces.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
             var all = ids.ToArray();
             ids.Dispose();
             System.Array.Sort(all);
