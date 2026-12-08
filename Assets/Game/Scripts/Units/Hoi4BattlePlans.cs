@@ -1015,8 +1015,8 @@ namespace Hoi4.Units
             cost.Clear();
             Core.Recording.SessionRecorder.Note("plans", "cost", 0, 0, 0, 0, sb.ToString());
             Core.Recording.SessionRecorder.Note("plans", "paths", 0, 0, 0, 0,
-                $"{pathSearches} path searches this week, {pathExplored} provinces explored ({(pathSearches > 0 ? pathExplored / pathSearches : 0)} each), {pathFailed} found none, {pathCopies} forbidden-set copies");
-            pathSearches = pathExplored = pathFailed = pathCopies = 0;
+                $"{pathSearches} path searches this week, {pathExplored} provinces explored ({(pathSearches > 0 ? pathExplored / pathSearches : 0)} each), {pathFailed} found none");
+            pathSearches = pathExplored = pathFailed = 0;
         }
 
         /// <summary>The hourly step's parts, for alloc.tsv: what each allocated (heap growth; a collection inside
@@ -2617,26 +2617,21 @@ namespace Hoi4.Units
         /// through an enemy province is an attack there (Hoi4Combat), so a plan that routed a division to its spot
         /// that way had it attack every hour, at any organisation (a broken division drops the order, the plan gave
         /// it again the next hour). The division's own start and target stay open: the pathfinder never checks the
-        /// start (a unit may always leave where it stands), so only a forbidden target needs a copy of the set
-        /// without it (a copy of the whole enemy land per order was made for every division standing on it).
+        /// start (a unit may always leave where it stands) and lets the goal in (GoalAlwaysAllowed). AVOIDBATTLES (a
+        /// march being ordered, not a reach check): not through a province under attack either (HOI4: troops don't
+        /// march through a battle), though it may end in one (reinforcing it). Enemy land and the battles go to the
+        /// pathfinder as two sets, neither copied.
         /// </summary>
-        /// <summary>A path over land the country may cross. AVOIDBATTLES (a march being ordered, not a reach check):
-        /// not through a province under attack (HOI4: troops don't march through a battle), though it may end in one
-        /// (reinforcing it).</summary>
         Core.Systems.PathResult FriendlyPath(ushort from, ushort to, ushort country, bool rail = false, bool avoidBattles = false)
         {
             var options = Hoi4Redeployment.Options(country, rail);
-            var forbidden = EnemyLand(country);
-            bool battles = avoidBattles && Hoi4Combat.Battles.Count > 0;
-            if (forbidden.Contains(to) || battles)
-            {
-                forbidden = new HashSet<ushort>(forbidden);
-                if (battles) foreach (var b in Hoi4Combat.Battles) forbidden.Add(b.To);
-                forbidden.Remove(to);
-                forbidden.Remove(from);
-                pathCopies++;
-            }
-            options.ForbiddenProvinces = forbidden;
+            // enemy land as it is, the battles' provinces beside it, the target always open (the start is never
+            // checked): copying the enemy's land for every march in a world war was most of the plans' path cost
+            options.ForbiddenProvinces = EnemyLand(country);
+            battleProvinces.Clear();
+            if (avoidBattles) foreach (var b in Hoi4Combat.Battles) battleProvinces.Add(b.To);
+            options.MoreForbiddenProvinces = battleProvinces;
+            options.GoalAlwaysAllowed = true;
             var result = gameState.Pathfinding.FindPathWithOptions(from, to, options);
             pathSearches++;
             pathExplored += result.NodesExplored;
@@ -2645,7 +2640,8 @@ namespace Hoi4.Units
         }
 
         // FriendlyPath this week, for the plans / paths note (diagnostics only)
-        long pathSearches, pathExplored, pathFailed, pathCopies;
+        long pathSearches, pathExplored, pathFailed;
+        readonly HashSet<ushort> battleProvinces = new HashSet<ushort>(); // FriendlyPath's, refilled each search
 
         /// <summary>Land provinces grouped by controller, this hour (one pass over the map for every EnemyLand).</summary>
         Dictionary<ushort, List<ushort>> LandByController()
