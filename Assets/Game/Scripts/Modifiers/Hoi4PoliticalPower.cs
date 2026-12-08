@@ -34,7 +34,7 @@ namespace Hoi4.Modifiers
                 missing: () => power.Clear());
         }
 
-        public static FP Of(ushort country) => power.TryGetValue(country, out FP p) ? p : FP.Zero;
+        public static FP Of(ushort country) { Core.Systems.SimulationThread.CheckRead(); return power.TryGetValue(country, out FP p) ? p : FP.Zero; }
 
         /// <summary>Political power the country gains a day.</summary>
         public static FP DailyGain(ushort country) =>

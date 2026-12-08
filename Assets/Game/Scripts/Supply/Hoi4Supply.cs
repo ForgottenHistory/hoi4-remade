@@ -285,7 +285,7 @@ namespace Hoi4.Supply
             (attritionOf.TryGetValue(unitId, out FP a) ? a : FP.Zero) + Hoi4.Units.Hoi4Training.Attrition(unitId);
 
         /// <summary>The division's supply ratio (1: fully supplied). 1 for a division never allocated.</summary>
-        public static FP Ratio(ushort unitId) => ratio.TryGetValue(unitId, out FP r) ? r : FP.One;
+        public static FP Ratio(ushort unitId) { Core.Systems.SimulationThread.CheckRead(); return ratio.TryGetValue(unitId, out FP r) ? r : FP.One; }
 
         /// <summary>The ratio the division's supply moves toward (what it got today / what it needs).</summary>
         public static FP TargetRatio(ushort unitId) => target.TryGetValue(unitId, out FP r) ? r : Ratio(unitId);

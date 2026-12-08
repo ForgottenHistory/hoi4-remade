@@ -369,12 +369,13 @@ namespace Hoi4.UI
         {
             e.RegisterCallback<PointerEnterEvent>(_ =>
             {
+                Engine.ArchonEngine.Instance?.GameState?.Time?.JoinNow(); // the figures read the country: wait for the hour that is out
                 preview = design.Clone();
                 preview.SetModule(pickSlot, module);
                 Hoi4TankDesigns.SettleRole(preview);
                 RefreshFigures();
             });
-            e.RegisterCallback<PointerLeaveEvent>(_ => { preview = null; RefreshFigures(); });
+            e.RegisterCallback<PointerLeaveEvent>(_ => { Engine.ArchonEngine.Instance?.GameState?.Time?.JoinNow(); preview = null; RefreshFigures(); });
             e.RegisterCallback<ClickEvent>(_ =>
             {
                 design.SetModule(pickSlot, module);

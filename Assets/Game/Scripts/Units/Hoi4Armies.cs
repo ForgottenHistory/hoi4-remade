@@ -252,7 +252,7 @@ namespace Hoi4.Units
             Hoi4BattlePlans.Instance?.PruneArmyless(); // a gone army's lines and offensives go now (paused too)
         }
 
-        public Hoi4Army ArmyOf(ushort unitId) => armyOf.TryGetValue(unitId, out var a) ? a : null;
+        public Hoi4Army ArmyOf(ushort unitId) { Core.Systems.SimulationThread.CheckRead(); return armyOf.TryGetValue(unitId, out var a) ? a : null; }
 
         public Hoi4Army Get(int armyId)
         {
