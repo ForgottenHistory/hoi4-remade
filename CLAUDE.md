@@ -185,7 +185,7 @@ Work happens in the Unity editor: open `Hoi4Test.unity` and press Play. To catch
 
 ### Simulation thread
 
-The hours are being moved to a thread of their own (`Assets/Archon-Engine/Docs/Planning/simulation-thread.md`; `TimeManager.ThreadMode`, the bridge's `simthread [inline|blocking]`, inline by default). Code the hour or day tick can reach must not call Unity APIs that only work on the main thread (`Time.*`, textures, shader globals, UI elements, object searches): `python Tools/thread_audit.py` lists every such call with its call chain (it reads the assemblies Unity last compiled). Presentation the simulation triggers is posted with `Core.Systems.SimulationThread.PostToMain`; an event only UI listens to is raised through it (`RaiseLinesChanged`...). Scratch native memory in simulation code is `Core.Systems.TempMemory.Allocator`, never `Allocator.Temp`.
+The hours are being moved to a thread of their own (`Assets/Archon-Engine/Docs/Planning/simulation-thread.md`; `TimeManager.ThreadMode`, the bridge's `simthread [inline|blocking|window]`, inline by default; window runs the hours while the main thread renders). Code the hour or day tick can reach must not call Unity APIs that only work on the main thread (`Time.*`, textures, shader globals, UI elements, object searches): `python Tools/thread_audit.py` lists every such call with its call chain (it reads the assemblies Unity last compiled). Presentation the simulation triggers is posted with `Core.Systems.SimulationThread.PostToMain`; an event only UI listens to is raised through it (`RaiseLinesChanged`...). Scratch native memory in simulation code is `Core.Systems.TempMemory.Allocator`, never `Allocator.Temp`.
 
 ### Checking against real HOI4
 
