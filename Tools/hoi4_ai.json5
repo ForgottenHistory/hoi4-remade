@@ -39,13 +39,9 @@
     ShipTries: 3,  // divisions with no way to a port before the port is given up for the day
     RestPerDay: 24,  // at most this many rest orders a country a day
   },
-  // Defensive stance (Hoi4BattlePlans.AIDefence): when to defend and how the line is cut.
+  // Reserve lines (Hoi4BattlePlans.AIDefence): where the reserve waits behind the front, and how a line is cut.
   Defence: {
-    DefendEnter: 0.6,  // our power / the enemy's below this: defend
-    DefendLeave: 0.85,  // ... above this: back to the border
     EnemyHops: 10,  // enemy divisions this many land hops from our land count
-    LineDays: 28,  // a line is chosen again at most this old ...
-    LineBrokenShare: 0.25,  // ... or when an enemy holds this share of its front
     Hold: 2,  // the cut's price of holding a plains province from one side
     EdgeShare: 0.6,  // each direction a province is attacked from: this share of it
     Reserve: 1.5,  // a province uses up to this many times what its battle takes
@@ -63,6 +59,9 @@
     PriceMax: 2000,
     Depths: 8,
     CutHops: 15,  // the cut looks at our land this close to the enemy
+    ReserveLines: 3,  // reserve lines one behind the other, at most
+    ReserveGap: 3,  // provinces between the front (or the line before) and a reserve line
+    ReserveLineDays: 30,  // reserve lines are solved again at most this old
   },
   // AI offensives (Hoi4BattlePlans.AIOffensives), after HOI4's NAI.AIFC_*.
   Offensives: {
@@ -147,6 +146,8 @@
   // Decisions (Hoi4DecisionsAI).
   Decisions: {
     CycleDays: 7,
+    MinWeight: 1,  // ours: a decision weighing less waits (HOI4's low weights wait for its ideas)
+    PriorityRandomizer: 0.1,  // NAI.DECISION_PRIORITY_RANDOMIZER: a lower weight within this share may go first
   },
   // National focus picks (Hoi4FocusAI).
   Focus: {

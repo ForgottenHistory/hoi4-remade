@@ -12,7 +12,8 @@ namespace Hoi4.Deployment
 {
     /// <summary>
     /// GAME: the AI's army plan (prototype: Tools/prototypes/ai_templates/design_templates.py). Each AI country keeps
-    /// one division template per role, improved in place (no copies, no decommissioning as HOI4's AI does):
+    /// one division template per role, improved in place while no division uses it, else as a new template beside it
+    /// (HOI4's AI: Sanjiao Jun obsolete, Infantry 1937 A new; the old one's divisions keep it, nothing to refit):
     ///   defence      - defence infantry: holds the line cheaply (defense, organisation, HP); engineers and support
     ///                  artillery always (the engineers' terrain and entrenchment bonuses aren't in the designer sums)
     ///   offence      - offensive infantry: soft attack and breakthrough, artillery heavy (4+ military factories)
@@ -27,7 +28,8 @@ namespace Hoi4.Deployment
     /// combat width (diminishing returns, minus equipment IC and manpower, an organisation floor per role), and plan
     /// production: factories split by the IC the recruitment mix (Mix) needs per archetype. An archetype under half a
     /// factory drops out and the roles are designed again without it, so designs and plan agree. A role's template is
-    /// saved (SaveTemplateCommand) when the design scores ImproveToSave better; the rest of the country's templates train
+    /// saved (SaveTemplateCommand) when the design scores ImproveToSave better or lacks a required support company
+    /// (over it while unused, else as a new template that becomes the role's); the rest of the country's templates train
     /// no more (their AI orders are cancelled) and are deleted once no division uses them.
     /// Hoi4DeploymentAI trains by the plan's role shares, Hoi4ProductionAI aims its factories at the plan's split.
     ///
@@ -536,21 +538,29 @@ namespace Hoi4.Deployment
                 bool missing = d.Current != null && Rules[r].Required.Any(s => d.Layout.Support.Contains(s) && !d.Current.Support.Contains(s));
                 bool save = d.Template == null || d.CurrentScore <= 0 || missing || d.Score > d.CurrentScore * ImproveToSave;
                 string fresh = r == Mobile && d.Layout.Columns.Any(c => c.battalions.Contains("cavalry")) ? "Cavalry Division" : NewNames[r];
-                string name = d.Template ?? Unique(fresh, taken);
+                bool changes = save && (d.Template == null || d.Layout.Key() != d.Current?.Key());
+                // A changed design goes to a new template while divisions in the field use the old one, as HOI4's AI does
+                // (its China kept Sanjiao Jun for its army and trained Infantry 1937 A beside it): saved over the old
+                // one, every division in the field needed the new one's equipment. China's 62 divisions grew from 6
+                // to 8 battalions with artillery and engineers two weeks before Japan attacked, its whole production
+                // went into refitting them, and it trained 3 new divisions in a year (HOI4's China: 57 to 81).
+                bool fielded = changes && d.Template != null && divisions.All.Values.Any(x => x.Tag == tag && x.Template == d.Template);
+                string original = fielded ? null : d.Template;
+                string name = original ?? Unique(fresh, taken);
                 taken.Add(name);
-                if (save && (d.Template == null || d.Layout.Key() != d.Current?.Key()))
+                if (changes)
                 {
                     int priority = d.Template != null ? divisions.TemplatePriority(tag, d.Template) : Hoi4Divisions.Normal;
                     var design = d.Layout.ToDesign(name, priority);
                     // a design costs army experience like the player's (HOI4's AI pays too): without it, wait
                     int xp = divisions.ExperienceCost(d.Template != null ? divisions.Design(tag, d.Template) : null, design);
                     int have = Hoi4Experience.Of(country, Hoi4Experience.Kind.Army).ToInt();
-                    bool canSave = divisions.CanSave(tag, d.Template, design, out string why);
+                    bool canSave = divisions.CanSave(tag, original, design, out string why);
                     if (canSave && xp > have) why = $"needs {xp} army experience, has {have}";
                     if (canSave && xp <= have
-                        && gameState.TryExecuteCommand(new SaveTemplateCommand { CountryId = country, Original = d.Template ?? "", Design = design }, out _))
+                        && gameState.TryExecuteCommand(new SaveTemplateCommand { CountryId = country, Original = original ?? "", Design = design }, out _))
                         Core.Recording.SessionRecorder.Note("army", "design", country, 0, 0, 0,
-                            $"{RoleNames[r]} {name}: {Text(d.Layout)} (score {d.CurrentScore:0.00} -> {d.Score:0.00})");
+                            $"{RoleNames[r]} {name}: {Text(d.Layout)} (score {d.CurrentScore:0.00} -> {d.Score:0.00})" + (fielded ? $"; new beside {d.Template}, which its divisions keep" : ""));
                     else if (d.Template == null)
                     {
                         // the army's bulk can't wait for its design: meanwhile it trains the country's most common

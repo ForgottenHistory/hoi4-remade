@@ -6,43 +6,35 @@ using FP = Core.Data.FixedPoint64;
 namespace Hoi4.Units
 {
     /// <summary>
-    /// GAME: the war AI's defensive stance (Docs/war-ai.md "Defensive stance"; prototype
-    /// Tools/prototypes/defence/lines.py, after hoi4-custom-ai's defence.py and defend.py).
+    /// GAME: the war AI's reserve lines (Docs/war-ai.md "Reserve lines"; prototype Tools/prototypes/defence/lines.py,
+    /// after hoi4-custom-ai's defence.py and defend.py). The armies hold the front itself, every province of it, as
+    /// HOI4's AI does; the reserve the armies didn't take (PostReserves) waits on lines behind it, one after another
+    /// while it lasts, so a breakthrough runs into a line instead of empty land.
     ///
-    /// Stance, per landmass at each plan: our divisions' power there (strength share x (soft attack + defence))
-    /// against the enemy's within EnemyHops land hops of it. Below DefendEnter the landmass defends, above
-    /// DefendLeave it fights as before (the border, a main effort, offensives).
-    ///
-    /// The line: the edge of the land we keep, a minimum cut (Core.Graph.MinCut) over our land on the landmass.
+    /// A line: the edge of the land we keep, a minimum cut (Core.Graph.MinCut) over our land on the landmass behind a
+    /// band ReserveGap provinces deep (behind the front for the first line, behind the line before for the next).
     /// Holding a province costs, for each side the attacker can come from, Hold x the attack the attacker keeps
     /// there (terrain, river) x its combat width share; giving it up costs its worth (its victory points, its
     /// share of its state's factories, a little for the land) x a price. Swept over prices from cheap to dear and
     /// over depths of the attacker's reach (land beyond a depth kept whatever it costs), every distinct kept piece
     /// (the connected piece worth most) is a candidate; those nothing beats on victory points, factories and
-    /// divisions needed remain. The main line keeps the most victory points our divisions hold, still above the
+    /// divisions needed remain. The line keeps the most victory points the reserve holds, still above the
     /// surrender limit with Buffer to spare after losing its most valuable front province; if none can be held,
-    /// the most victory points with a division for each front province (within DefVpSlack, the cheapest): land
-    /// given up without a fight is victory points handed over, so a hopeless defence holds what it can cover. A province's need: the fewest of our divisions whose fight takes no more damage per
-    /// division than it deals (both armies' attack, defence and breakthrough per width, the attack cut by terrain
-    /// and river, the line dug in), plus a rotation reserve, at most what its battle and a reserve take; a line
-    /// needs at least one division per front province.
-    /// Holding it: divisions per front province by need, smoothed by the enemy that can attack it next; a city
-    /// with ten per cent of our victory points, the capital, or one whose loss leaves no buffer a full stack (the
-    /// critical ones at most half the line). The theatre's armies hold it as AI fallback lines (Hoi4BattlePlan.Line,
-    /// with Want per province); the line is chosen again when a quarter of its front is lost, or LineDays old.
-    /// Tactical (Hoi4EnemyAI.Attack): a defending landmass attacks only to take back land inside its line, at good
-    /// odds or where nobody defends; pockets still break out.
-    /// Notes: ai_defence (stance, line).
+    /// the most victory points with a division for each front province (within DefVpSlack, the cheapest); none of
+    /// those: no line. A province's need: the fewest of our divisions whose fight takes no more damage per division
+    /// than it deals (both armies' attack, defence and breakthrough per width, the attack cut by terrain and river,
+    /// the line dug in), plus a rotation reserve, at most what its battle and a reserve take.
+    /// Manning it: as many of the reserve as its need (at least one per front province), per front province by
+    /// need, smoothed by the enemy that can attack it next; a city with ten per cent of our victory points, the
+    /// capital, or one whose loss leaves no buffer a full stack (the critical ones at most half the line).
+    /// Lines aren't fought on, so they are solved rarely (ReservePosts: ReserveLineDays, or the front or the
+    /// reserve changed much). Notes: ai_country (reserve_lines).
     /// </summary>
     public sealed partial class Hoi4BattlePlans
     {
         static readonly Unity.Profiling.ProfilerMarker DefenceMarker = new Unity.Profiling.ProfilerMarker("Hoi4.ai_country.defence");
 
-        static FP DefendEnter => Hoi4.AI.Hoi4AIDefines.Acting.Defence.DefendEnter;   // our power / the enemy's below this: defend
-        static FP DefendLeave => Hoi4.AI.Hoi4AIDefines.Acting.Defence.DefendLeave; // ... above this: back to the border
         static int EnemyHops => Hoi4.AI.Hoi4AIDefines.Acting.Defence.EnemyHops;                                   // enemy divisions this many land hops from our land count
-        static int LineDays => Hoi4.AI.Hoi4AIDefines.Acting.Defence.LineDays;                                    // a line is chosen again at most this old
-        static FP LineBrokenShare => Hoi4.AI.Hoi4AIDefines.Acting.Defence.LineBrokenShare; // ... or when an enemy holds this share of its front
         static FP DefHold => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Hold;                 // the cut's price of holding a plains province from one side
         static FP DefEdgeShare => Hoi4.AI.Hoi4AIDefines.Acting.Defence.EdgeShare;   // each direction a province is attacked from: this share of it
         static FP DefReserve => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Reserve;      // a province uses up to this many times what its battle takes
@@ -61,6 +53,8 @@ namespace Hoi4.Units
         static int DefDepths => Hoi4.AI.Hoi4AIDefines.Acting.Defence.Depths;
         const long CutScale = 100000;                               // FP capacities to integers
         static int CutHops => Hoi4.AI.Hoi4AIDefines.Acting.Defence.CutHops;                                     // the cut looks at our land this close to the enemy; further back is kept
+        static int ReserveLineCount => Hoi4.AI.Hoi4AIDefines.Acting.Defence.ReserveLines;                       // reserve lines one behind the other, at most
+        static int ReserveGap => Hoi4.AI.Hoi4AIDefines.Acting.Defence.ReserveGap;                               // provinces between the front (or the line before) and a line
 
         sealed class DefenceLine
         {
@@ -80,121 +74,59 @@ namespace Hoi4.Units
             public FP Power;
         }
 
-        /// <summary>The province is on a landmass where the country defends a line. inside: it is in the land the
-        /// line keeps (an enemy there broke through: taking it back is allowed).</summary>
-        public bool Defends(ushort country, ushort province, out bool inside)
-        {
-            inside = false;
-            if (!aiStates.TryGetValue(country, out var st) || st.Defence.Count == 0) return false;
-            foreach (var line in st.Defence.Values) if (line.Keep.Contains(province)) { inside = true; return true; }
-            int[] labels = Landmasses(country);
-            foreach (ushort n in Neighbours(province))
-                if (n < labels.Length && labels[n] >= 0 && st.Defence.ContainsKey(labels[n])) return true;
-            return false;
-        }
-
-        /// <summary>The line's front provinces we still hold, in order.</summary>
-        List<ushort> HeldLineFront(ushort country, DefenceLine line)
-        {
-            var held = new List<ushort>();
-            foreach (ushort p in line.Front) if (hourCtrl[p] == country) held.Add(p);
-            return held;
-        }
-
-        bool LineBroken(ushort country, DefenceLine line, out string why)
-        {
-            why = null;
-            int lost = line.Front.Count - HeldLineFront(country, line).Count;
-            if (FP.FromInt(lost) > LineBrokenShare * line.Front.Count) { why = $"line broken: {lost} of {line.Front.Count} front provinces lost"; return true; }
-            // A gap: land we keep that now borders the enemy but isn't on the line, so nobody holds it. Waiting for a
-            // quarter of the front to fall let Italy take Aksum, walk into empty Macalle behind it and cut off
-            // Adwa's six divisions (Ethiopia lost five of its 21 there in the first month).
-            var diplomacy = gameState.Diplomacy;
-            var onLine = new HashSet<ushort>(line.Front);
-            foreach (ushort p in line.Keep)
-            {
-                if (onLine.Contains(p) || p >= hourCtrl.Length || hourCtrl[p] != country) continue;
-                foreach (ushort n in Neighbours(p))
-                {
-                    // impassable land is no way in, as the line's choice has it (Enemy below): counting it made Italy
-                    // replan every day of 1942 over an Alpine province the line rightly left out
-                    if (n >= hourCtrl.Length || Hoi4Regions.IsImpassable(n)) continue;
-                    ushort c = hourCtrl[n];
-                    if (c == 0 || c == country || !diplomacy.IsAtWar(country, c)) continue;
-                    why = $"line breached: {p} borders the enemy at {n} and is not on the line";
-                    return true;
-                }
-            }
-            if (Today - line.Day >= LineDays) { why = $"line {Today - line.Day} days old"; return true; }
-            return false;
-        }
-
         /// <summary>
-        /// At a plan: which landmasses (walk labels with front provinces) defend, and their lines (chosen anew when
-        /// missing, broken or LineDays old). Stance changes and new lines are noted.
+        /// The reserve lines of a landmass (walk label) for DIVISIONS reserve divisions: one after another, each
+        /// behind a band ReserveGap provinces deep (behind the front, then behind the line before), while the reserve
+        /// left can man one (see the class summary). Empty: no front there, or too few to man a line.
         /// </summary>
-        HashSet<int> UpdateDefence(ushort country, AIState st, List<ushort> front, int[] labels)
+        List<DefenceLine> SolveReserveLines(ushort country, int label, int divisions)
         {
-            using var _ = Cost(DefenceMarker, "ai_defence");
-            var diplomacy = gameState.Diplomacy;
-            var frontLabels = new SortedSet<int>();
-            foreach (ushort p in front) if (labels[p] >= 0) frontLabels.Add(labels[p]);
-            foreach (int l in new List<int>(st.Defending)) if (!frontLabels.Contains(l)) { st.Defending.Remove(l); st.Defence.Remove(l); }
-            var enemies = new HashSet<ushort>(diplomacy.GetEnemies(country));
-            var lands = new Dictionary<int, HashSet<ushort>>();
-            foreach (int label in frontLabels)
+            using var cost = Cost(DefenceMarker, "ai_reserve_lines");
+            var lines = new List<DefenceLine>();
+            int[] labels = Landmasses(country);
+            var enemies = new HashSet<ushort>(gameState.Diplomacy.GetEnemies(country));
+            if (enemies.Count == 0) return lines;
+            var land = new HashSet<ushort>();
+            foreach (ushort p in landProvinces)
+                if (p < labels.Length && labels[p] == label && hourCtrl[p] == country && !Hoi4Regions.IsImpassable(p)) land.Add(p);
+            // the front: our land next to the enemy's
+            var seeds = new List<ushort>();
+            foreach (ushort p in land)
+                foreach (ushort q in Neighbours(p))
+                    if (enemies.Contains(hourCtrl[q]) && !Hoi4Regions.IsImpassable(q)) { seeds.Add(p); break; }
+            if (seeds.Count == 0) return lines;
+            seeds.Sort();
+            var nearest = NearestLand(new Dictionary<int, HashSet<ushort>> { [label] = land });
+            Forces(country, label, land, nearest, enemies, out var us, out var them, null, out _);
+            var keep = land;
+            int left = divisions;
+            for (int k = 0; k < ReserveLineCount && left > 0; k++)
             {
-                var land = new HashSet<ushort>();
-                foreach (ushort p in landProvinces)
-                    if (labels[p] == label && hourCtrl[p] == country && !Hoi4Regions.IsImpassable(p)) land.Add(p);
-                if (land.Count > 0) lands[label] = land;
-            }
-            var nearest = NearestLand(lands);
-            // Divisions on our landmasses without a front can come by sea (ShipReserves): they count for every
-            // landmass's stance (not for its line, which is held by those there). Without them Japan's 30 divisions in
-            // Korea weighed alone against all 87 Chinese ones (ratio 0.59) and dug in for a year, with 60 more at home
-            var spare = new List<Hoi4Division>();
-            var divisionsAll = Hoi4Divisions.Instance;
-            foreach (ushort u in gameState.Units.GetCountryUnits(country))
-            {
-                ushort at = gameState.Units.GetUnit(u).provinceID;
-                if (Hoi4Regions.IsWater(at) || at >= labels.Length || labels[at] < 0 || frontLabels.Contains(labels[at])) continue;
-                var d = divisionsAll?.Get(u);
-                if (d != null) spare.Add(d);
-            }
-            foreach (int label in frontLabels)
-            {
-                if (!lands.TryGetValue(label, out var land)) continue;
-                Forces(country, label, land, nearest, enemies, out var us, out var them, spare, out var usAll);
-                FP ratio = them.Power > FP.Zero ? usAll.Power / them.Power : FP.FromInt(99);
-                bool was = st.Defending.Contains(label);
-                bool now = was ? ratio <= DefendLeave : ratio < DefendEnter;
-                if (now != was)
+                // the band: within ReserveGap hops of the seeds, through the kept land
+                var band = new HashSet<ushort>(seeds);
+                var ring = new List<ushort>(seeds);
+                for (int h = 1; h < ReserveGap && ring.Count > 0; h++)
                 {
-                    if (now) st.Defending.Add(label); else { st.Defending.Remove(label); st.Defence.Remove(label); }
-                    Core.Recording.SessionRecorder.Note("ai_defence", now ? "defend" : "stand_up", country, 0, 0, 0,
-                        $"landmass {label} ({land.Count} provinces): power {usAll.Power.ToFloat():0} ({us.Count} divisions there with allies, {usAll.Count - us.Count} spare elsewhere) against {them.Power.ToFloat():0} ({them.Count}), ratio {ratio.ToFloat():0.00}");
+                    var next = new List<ushort>();
+                    foreach (ushort p in ring)
+                        foreach (ushort n in Neighbours(p))
+                            if (keep.Contains(n) && band.Add(n)) next.Add(n);
+                    next.Sort();
+                    ring = next;
                 }
-                if (!now) continue;
-                string why = null;
-                if (!st.Defence.TryGetValue(label, out var line)) why = "first line";
-                else if (!LineBroken(country, line, out why)) continue;
-                long lineStart = CostStart();
-                var chosen = ChooseLine(country, label, land, enemies, us, them);
-                Spent("ai_defence_line", lineStart); // inside ai_defence too
-                if (chosen == null) { st.Defence.Remove(label); continue; }
-                chosen.Ratio = ratio;
-                st.Defence[label] = chosen;
-                var parts = new List<string>();
-                foreach (ushort p in chosen.Front)
-                    parts.Add($"{p}:{chosen.Want[p]}{(chosen.Critical.Contains(p) ? "!" : "")}");
-                Core.Recording.SessionRecorder.Note("ai_defence", "line", country, 0, chosen.Front.Count > 0 ? chosen.Front[0] : (ushort)0, (ushort)chosen.Enemy,
-                    $"{why}: landmass {label}, keeps {chosen.Keep.Count} of {land.Count} provinces, {chosen.Vp.ToFloat():0.00} VP, {chosen.Factories.ToFloat():0.00} factories; " +
-                    $"front {chosen.Front.Count}, need {chosen.Need.ToFloat():0.0} for {chosen.Divisions} divisions, ratio {ratio.ToFloat():0.00}; " +
-                    $"us soft {us.Soft.ToFloat():0.00} def {us.Def.ToFloat():0.00} brk {us.Brk.ToFloat():0.00} w {us.Width.ToFloat():0}, " +
-                    $"them soft {them.Soft.ToFloat():0.00} def {them.Def.ToFloat():0.00} brk {them.Brk.ToFloat():0.00} w {them.Width.ToFloat():0}; want {string.Join(" ", parts)}; {lastCut}");
+                var inner = new HashSet<ushort>();
+                foreach (ushort p in keep) if (!band.Contains(p)) inner.Add(p);
+                if (inner.Count == 0) break;
+                // our land outside it counts as lost: the line faces the band and what lies beyond
+                var line = ChooseLine(country, label, inner, enemies, us, them, p => land.Contains(p) && !inner.Contains(p), left);
+                if (line == null) break;
+                lines.Add(line);
+                left -= line.Divisions;
+                keep = new HashSet<ushort>(line.Keep);
+                keep.IntersectWith(inner);
+                seeds = new List<ushort>(line.Front);
             }
-            return new HashSet<int>(st.Defence.Keys);
+            return lines;
         }
 
         /// <summary>For every province within EnemyHops land hops of the landmasses: the nearest one (fewest hops; on a
@@ -316,12 +248,14 @@ namespace Hoi4.Units
 
         string lastCut; // ChooseLine's last cut, for the line note
 
-        /// <summary>The line to hold on a landmass (null: none found). See the class summary.</summary>
-        DefenceLine ChooseLine(ushort country, int label, HashSet<ushort> land, HashSet<ushort> enemies, in ForceStats us, in ForceStats them)
+        /// <summary>The line on LAND for DIVISIONS divisions (null: none they can man). LOST: our land counted as the
+        /// enemy's (the band in front of the line). See the class summary.</summary>
+        DefenceLine ChooseLine(ushort country, int label, HashSet<ushort> land, HashSet<ushort> enemies, in ForceStats us, in ForceStats them,
+                               Func<ushort, bool> lost, int divisions)
         {
             var war = Hoi4.War.Hoi4War.Instance;
             int Vp(ushort p) => war != null ? war.VictoryPoints(p) : 0;
-            bool Enemy(ushort p) => enemies.Contains(hourCtrl[p]) && !Hoi4Regions.IsImpassable(p);
+            bool Enemy(ushort p) => lost(p) || enemies.Contains(hourCtrl[p]) && !Hoi4Regions.IsImpassable(p);
             // the cut's land: within CutHops of the enemy; the rest (far) is kept whatever the line
             long partT = CostStart(); // timing only: the cost note's def_* parts (inside ai_defence_line)
             var near = new Dictionary<ushort, int>();
@@ -530,7 +464,7 @@ namespace Hoi4.Units
             if (safe.Count == 0) safe = best;
             DefenceLine main = null;
             foreach (var l in safe)
-                if (l.Need <= FP.FromInt(us.Count)
+                if (l.Need <= FP.FromInt(divisions)
                     && (main == null || l.Vp > main.Vp || (l.Vp == main.Vp && (l.Factories > main.Factories || (l.Factories == main.Factories && l.Keep.Count > main.Keep.Count))))) main = l;
             if (main == null)
             {
@@ -538,8 +472,7 @@ namespace Hoi4.Units
                 // fell back line after line and surrendered on 02-13 with 10 divisions alive, a month sooner than
                 // holding the border). Keep the most victory points among the lines with a division for every front
                 // province; within VpSlack of that, the one needing fewest
-                int ourCount = us.Count;
-                var covered = safe.FindAll(l => l.Approaches.Count <= ourCount);
+                var covered = safe.FindAll(l => l.Approaches.Count <= divisions);
                 if (covered.Count > 0)
                 {
                     FP top = FP.Zero;
@@ -547,12 +480,11 @@ namespace Hoi4.Units
                     foreach (var l in covered)
                         if (l.Vp >= top - DefVpSlack && (main == null || l.Need < main.Need || (l.Need == main.Need && l.Vp > main.Vp))) main = l;
                 }
-                else
-                    foreach (var l in safe)
-                        if (main == null || l.Need < main.Need || (l.Need == main.Need && l.Keep.Count > main.Keep.Count)) main = l;
+                if (main == null) return null; // not even a division for each front province of any line
             }
             main.Day = Today;
-            main.Divisions = us.Count;
+            // the line's need, at least one a front province, from what there is
+            main.Divisions = Math.Min(divisions, Math.Max(main.Approaches.Count, FP.Ceiling(main.Need).ToInt()));
             long allocT = CostStart();
             OrderFront(main);
             Allocate(country, main, us, them, enemies);
@@ -780,33 +712,6 @@ namespace Hoi4.Units
             line.Need = FP.Zero;
             foreach (ushort p in line.Front) line.Need += need[p];
             line.Need = FP.Max(line.Need, FP.FromInt(line.Front.Count));
-        }
-
-        /// <summary>A theatre for a defended landmass: the line's front provinces we hold, along the line.</summary>
-        Theatre DefenceTheatre(ushort country, DefenceLine line, int home)
-        {
-            var g = HeldLineFront(country, line);
-            if (g.Count == 0) return null;
-            var t = new Theatre { Provinces = new List<ushort>(g), Order = new List<ushort>(g), Links = new Dictionary<ushort, List<ushort>>(), Defence = line };
-            t.Provinces.Sort();
-            var gs = new HashSet<ushort>(g);
-            foreach (ushort p in g)
-            {
-                var l = new List<ushort>();
-                foreach (ushort n in Neighbours(p)) if (gs.Contains(n)) l.Add(n);
-                l.Sort();
-                t.Links[p] = l;
-            }
-            // stretches joined in line order, so an army's section is one run along the walk
-            for (int i = 1; i < g.Count; i++)
-                if (!t.Links[g[i - 1]].Contains(g[i])) { t.Links[g[i - 1]].Add(g[i]); t.Links[g[i]].Add(g[i - 1]); t.Links[g[i - 1]].Sort(); t.Links[g[i]].Sort(); }
-            if (line.Enemy != 0) t.Enemies.Add((ushort)line.Enemy);
-            t.BestEnemy = (ushort)line.Enemy;
-            t.Label = line.Label;
-            t.Overseas = line.Label != home;
-            t.Need = line.Need.ToInt();
-            t.SupplyCap = int.MaxValue;
-            return t;
         }
     }
 }

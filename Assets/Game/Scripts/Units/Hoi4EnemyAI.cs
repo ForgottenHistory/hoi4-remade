@@ -430,20 +430,9 @@ namespace Hoi4.Units
                 // defends is walked into wherever it lies: the bulge rule left empty land untaken where it touched
                 // our line with one province only (the foot of Italy, the rest of Greece)
                 bool undefended = defendersOf[t].Count == 0;
-                // A defending landmass holds its line (Hoi4BattlePlans.AIDefence): it attacks only to take back land
-                // inside it, at good odds or where nobody defends, never out past it (Ethiopia walked single
-                // divisions into empty Italian provinces and lost them cut off)
-                bool insideLine = false;
-                bool defends = plansAI != null && !breakout && plansAI.Defends(country, t, out insideLine);
-                if (defends && (!insideLine || !undefended && odds < GoodOdds))
-                {
-                    turnedDown++;
-                    if (odds > bestRejected) bestRejected = odds;
-                    continue;
-                }
                 // An enemy pocket is attacked on any front at PocketOdds: a win destroys its divisions, and waiting
                 // only lets them dig in (Dutch divisions sat in their ringed capital for months, unattacked)
-                if (pocket && !defends)
+                if (pocket)
                 {
                     if (odds < PocketOdds)
                     {
@@ -452,7 +441,7 @@ namespace Hoi4.Units
                         continue;
                     }
                 }
-                else if (!defends && !onMain && !breakout && !undefended && (odds < StrongOdds || OwnNeighbours(t, ctrl, country) < 2))
+                else if (!onMain && !breakout && !undefended && (odds < StrongOdds || OwnNeighbours(t, ctrl, country) < 2))
                 {
                     turnedDown++;
                     if (odds > bestRejected) bestRejected = odds;

@@ -332,13 +332,13 @@ def main():
 
     # --- naval dominance (naval/control notes) and invasions (invasion notes) ----------------------------------
     print("\n## Naval control and invasions")
-    control = [r for r in notes if r["system"] == "naval" and r["kind"] == "control"]
+    naval_control = [r for r in notes if r["system"] == "naval" and r["kind"] == "control"]
     inv = [r for r in notes if r["system"] == "invasion"]
     blocked = Counter(r["country"] for r in notes if r["system"] == "convoy" and r["kind"] in ("route_blocked", "sea_blocked"))
-    if not control and not inv:
+    if not naval_control and not inv:
         print("none")
     last_control = {}
-    for r in control:
+    for r in naval_control:
         m = re.match(r"region (\d+) (.*?): (\w[\w ]*?) \(", r["text"])
         if m:
             last_control[(m.group(1), r["country"])] = (m.group(2), m.group(3), r["date"])
@@ -622,21 +622,19 @@ def main():
         plans = ", ".join(f"{k} {n}" for k, n in why.get(c, Counter()).most_common(4))
         print(f"{c:6} plans {sum(why.get(c, Counter()).values())} ({plans}); joined {joined[c]}, to reserve {reserved[c]}, armies disbanded {disbanded[c]}; last {r['date']}: {r['text'][:600]}")
 
-    # --- war AI defensive stance (Hoi4BattlePlans.AIDefence, Docs/war-ai.md "Defensive stance") ----
-    print("\n## War AI defence (stance changes; lines chosen per country, the first and last)")
-    aid = [r for r in notes if r["system"] == "ai_defence" and (not only or r["country"] == only)]
-    if not aid:
+    # --- war AI reserve lines (Hoi4BattlePlans.AIDefence / AIReserves, Docs/war-ai.md "Reserve lines") ----
+    print("\n## War AI reserve lines (solved per country: how often and why, the first and last)")
+    rl = [r for r in notes if r["system"] == "ai_country" and r["kind"] == "reserve_lines" and (not only or r["country"] == only)]
+    if not rl:
         print("none")
-    for r in [r for r in aid if r["kind"] in ("defend", "stand_up")][:30]:
-        print(f"{r['date']}  {r['country']:6} {r['kind']:8} {r['text'][:300]}")
-    lines_by = defaultdict(list)
-    for r in aid:
-        if r["kind"] == "line":
-            lines_by[r["country"]].append(r)
-    for c, ls in sorted(lines_by.items(), key=lambda kv: -len(kv[1]))[:a.top + 8]:
-        print(f"{c:6} {len(ls)} lines; first {ls[0]['date']}: {ls[0]['text'][:500]}")
+    by = defaultdict(list)
+    for r in rl:
+        by[r["country"]].append(r)
+    for c, ls in sorted(by.items(), key=lambda kv: -len(kv[1]))[:a.top + 8]:
+        whys = Counter(re.sub(r"[0-9]+", "N", r["text"].split(":")[0]) for r in ls)
+        print(f"{c:6} {len(ls)} solves ({', '.join(f'{k} {n}' for k, n in whys.most_common(4))}); first {ls[0]['date']}: {ls[0]['text'][:400]}")
         if len(ls) > 1:
-            print(f"{'':6} last {ls[-1]['date']}: {ls[-1]['text'][:500]}")
+            print(f"{'':6} last {ls[-1]['date']}: {ls[-1]['text'][:400]}")
 
     # --- war AI offensives (Hoi4BattlePlans.AIOffensives, Docs/war-ai.md) ---------------
     print("\n## War AI offensives (picked; reached with median days; stale; out of reach; ended by others; picked waiting)")
@@ -718,8 +716,9 @@ def main():
         n = len(nums)
         print(f"\n## Battle plans path searches (per game week, {n} weeks)")
         print(f"searches {sum(v[0] for v in nums) / n:.0f}, provinces explored {sum(v[1] for v in nums) / n:.0f} "
-              f"({sum(v[1] for v in nums) / max(1, sum(v[0] for v in nums)):.0f} each), found none {sum(v[3] for v in nums) / n:.0f}, "
-              f"forbidden-set copies {sum(v[4] for v in nums) / n:.0f}")
+              f"({sum(v[1] for v in nums) / max(1, sum(v[0] for v in nums)):.0f} each), found none {sum(v[3] for v in nums) / n:.0f}"
+              # older recordings also counted forbidden-set copies
+              + (f", forbidden-set copies {sum(v[4] for v in nums) / n:.0f}" if all(len(v) > 4 for v in nums) else ""))
 
     # weekly cost notes: the recorder's own parts (engine SessionRecorder) and the decision AI's categories
     for system, label in (("plans", "Battle plans cost"), ("recording", "Recording cost"), ("decision_ai", "Decision AI cost")):

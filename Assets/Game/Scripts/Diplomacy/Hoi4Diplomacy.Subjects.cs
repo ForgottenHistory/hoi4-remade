@@ -58,6 +58,7 @@ namespace Hoi4.Diplomacy
             {
                 Country = country, Overlord = overlord, Autonomy = autonomy ?? "autonomy_puppet", Freedom = freedom,
             };
+            Hoi4.Modifiers.Hoi4Cosmetic.SubjectChanged(country);
             foreach (var w in new List<War>(wars))
             {
                 var enemies = w.EnemiesOf(overlord);
@@ -82,6 +83,7 @@ namespace Hoi4.Diplomacy
             if (s == null || s.Overlord != overlord) { MakeSubject(overlord, country, autonomy, freedom); return; }
             if (autonomy != null) s.Autonomy = autonomy;
             s.Freedom = freedom;
+            Hoi4.Modifiers.Hoi4Cosmetic.SubjectChanged(country);
             Note("autonomy", overlord, country, $"{Tag(country)} now {s.Autonomy}");
             Touch();
         }
@@ -92,6 +94,7 @@ namespace Hoi4.Diplomacy
             var s = SubjectOf(country);
             if (s == null) return;
             subjects.Remove(country);
+            Hoi4.Modifiers.Hoi4Cosmetic.SubjectChanged(country);
             Hoi4.Events.Hoi4OnActions.Queue("on_subject_free", country, s.Overlord);   // ROOT the subject, FROM the old overlord
             if (quiet) return;
             Note("release", s.Overlord, country, $"{Tag(country)} released by {Tag(s.Overlord)}");

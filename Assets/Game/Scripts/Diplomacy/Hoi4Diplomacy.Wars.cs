@@ -302,18 +302,22 @@ namespace Hoi4.Diplomacy
         }
 
         /// <summary>
-        /// Whether a capitulating country's side fights on without it: some war it is in has a major on its side
-        /// that hasn't capitulated (HOI4: a country fighting alongside majors surrenders only once all of them
-        /// have). False when it fights alone or only beside minors: it then gets its peace conference at once.
+        /// Whether a capitulating country's side fights on without it: some war it is in has a major or its faction's
+        /// leader on its side that hasn't capitulated (HOI4: a country fighting alongside majors surrenders only once
+        /// all of them have). The faction leader holds a faction of minors as a major would: the Chinese united
+        /// front (China and the warlords, all minors) capitulated whole, 59 Chinese divisions with it, when Shanxi
+        /// lost its capital (1938-03-16). False when it fights alone or only beside other minors: it then gets its
+        /// peace conference at once, and a faction falls with its leader.
         /// </summary>
         public static bool SideFightsOn(ushort country)
         {
+            ushort leader = FactionLeaderOf(country);
             foreach (var w in wars)
             {
                 var side = w.SideOf(country);
                 if (side == null) continue;
                 foreach (ushort m in side)
-                    if (m != country && !capitulated.Contains(m) && IsMajor(m) && Exists(m)) return true;
+                    if (m != country && !capitulated.Contains(m) && (IsMajor(m) || m == leader) && Exists(m)) return true;
             }
             return false;
         }

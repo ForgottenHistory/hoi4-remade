@@ -53,6 +53,82 @@ namespace Hoi4.Units
             IssuePeaceOrders(country, ps);
         }
 
+        /// <summary>How likely a war with each neighbour is, asked once a neighbour (peace garrisons, war reserves'
+        /// border posts): a war goal, a justification or a running focus that leads to war with it (Prepares) either
+        /// way 3, also between the two blocs (each country with its
+        /// faction, overlord and subjects: they join the war it starts or is attacked in; the warlords stood idle while
+        /// Japan justified against China, their faction's leader, and Manchukuo while Japan justified); a war strategy
+        /// on either side (Hoi4DiplomacyAI.WarIntents: conquer, antagonize, declare_war above 0) 2; a neighbour at war
+        /// with someone else 1; else 0.</summary>
+        sealed class NeighbourThreats
+        {
+            readonly Hoi4BattlePlans plans;
+            readonly ushort country;
+            readonly Dictionary<ushort, double> intents;
+            public readonly Dictionary<ushort, int> Weight = new Dictionary<ushort, int>();
+            public readonly Dictionary<ushort, string> Why = new Dictionary<ushort, string>();
+
+            public NeighbourThreats(Hoi4BattlePlans plans, ushort country)
+            {
+                this.plans = plans;
+                this.country = country;
+                intents = Hoi4.Diplomacy.Hoi4DiplomacyAI.WarIntents(country);
+            }
+
+            public int Of(ushort t)
+            {
+                if (Weight.TryGetValue(t, out int w)) return w;
+                string r = null;
+                if (Prepares(country, t)) { w = 3; r = "our war goal"; }
+                else if (Prepares(t, country)) { w = 3; r = "their war goal"; }
+                else if (BlocGoal(Bloc(country), Bloc(t), out string between)) { w = 3; r = between; }
+                else if (intents.TryGetValue(t, out double v) && v > 0) { w = 2; r = "our strategy"; }
+                else if (Hoi4.Diplomacy.Hoi4DiplomacyAI.WarIntents(t).TryGetValue(country, out double o) && o > 0) { w = 2; r = "their strategy"; }
+                else if (plans.gameState.Diplomacy.IsAtWar(t)) { w = 1; r = "at war"; }
+                Weight[t] = w;
+                Why[t] = r ?? "neighbour";
+                return w;
+            }
+            List<ushort> ours;
+            List<ushort> Bloc(ushort c)
+            {
+                if (c == country && ours != null) return ours;
+                var set = new SortedSet<ushort> { c };
+                ushort top = Hoi4.Diplomacy.Hoi4Diplomacy.OverlordOf(c);
+                if (top != 0) set.Add(top);
+                foreach (ushort x in new List<ushort>(set))
+                {
+                    var f = Hoi4.Diplomacy.Hoi4Diplomacy.FactionOf(x);
+                    if (f != null) foreach (ushort m in f.Members) set.Add(m);
+                }
+                foreach (ushort x in new List<ushort>(set))
+                    foreach (ushort s in Hoi4.Diplomacy.Hoi4Diplomacy.SubjectsOf(x)) set.Add(s);
+                var list = new List<ushort>(set);
+                if (c == country) ours = list;
+                return list;
+            }
+
+            /// <summary>A is getting ready for war on B: a war goal, a justification, or a running focus that leads to war
+            /// with it (will_lead_to_war_with; HOI4 warns B as for a justification).</summary>
+            static bool Prepares(ushort a, ushort b) =>
+                Hoi4.Diplomacy.Hoi4Diplomacy.HasWarGoal(a, b) || Hoi4.Diplomacy.Hoi4Diplomacy.IsJustifying(a, b)
+                || (Hoi4.Focus.Hoi4Focus.Instance?.LeadsToWar(a, b) ?? false);
+
+            /// <summary>A war goal or justification between the blocs (WHY: whose, for the notes).</summary>
+            static bool BlocGoal(List<ushort> us, List<ushort> them, out string why)
+            {
+                why = null;
+                foreach (ushort a in us)
+                    foreach (ushort b in them)
+                    {
+                        if (a == b) continue;
+                        if (Prepares(a, b)) { why = "our bloc's war goal"; return true; }
+                        if (Prepares(b, a)) { why = "their bloc's war goal"; return true; }
+                    }
+                return false;
+            }
+        }
+
         static int ThreatShare(int worst) => worst >= 3 ? 75 : worst == 2 ? 60 : worst == 1 ? 35 : 0;
 
         bool PeaceFree(ushort u)
@@ -65,7 +141,6 @@ namespace Hoi4.Units
         void PlanPeace(ushort country, PeaceState ps)
         {
             SnapshotHour();
-            var diplomacy = gameState.Diplomacy;
             var units = gameState.Units;
             var queue = units.MovementQueue;
             var divs = Hoi4Divisions.Instance;
@@ -73,22 +148,10 @@ namespace Hoi4.Units
             int Label(ushort p) => p < lab.Length ? lab[p] : -1;
 
             // how likely a war with each neighbour is
-            var intents = Hoi4.Diplomacy.Hoi4DiplomacyAI.WarIntents(country);
-            var weight = new Dictionary<ushort, int>();
-            var why = new Dictionary<ushort, string>();
-            int Threat(ushort t)
-            {
-                if (weight.TryGetValue(t, out int w)) return w;
-                string r = null;
-                if (Hoi4.Diplomacy.Hoi4Diplomacy.HasWarGoal(country, t) || Hoi4.Diplomacy.Hoi4Diplomacy.IsJustifying(country, t)) { w = 3; r = "our war goal"; }
-                else if (Hoi4.Diplomacy.Hoi4Diplomacy.HasWarGoal(t, country) || Hoi4.Diplomacy.Hoi4Diplomacy.IsJustifying(t, country)) { w = 3; r = "their war goal"; }
-                else if (intents.TryGetValue(t, out double v) && v > 0) { w = 2; r = "our strategy"; }
-                else if (Hoi4.Diplomacy.Hoi4DiplomacyAI.WarIntents(t).TryGetValue(country, out double o) && o > 0) { w = 2; r = "their strategy"; }
-                else if (diplomacy.IsAtWar(t)) { w = 1; r = "at war"; }
-                weight[t] = w;
-                if (r != null) why[t] = r;
-                return w;
-            }
+            var neighbours = new NeighbourThreats(this, country);
+            var weight = neighbours.Weight;
+            var why = neighbours.Why;
+            int Threat(ushort t) => neighbours.Of(t);
 
             // border provinces: their worst threat
             var border = new Dictionary<int, SortedDictionary<ushort, int>>(); // landmass -> province -> threat

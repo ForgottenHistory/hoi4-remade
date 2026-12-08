@@ -14,6 +14,9 @@ HTML report (default Recordings/benchmark/<HOI4>_vs_<ours>.html) with:
   Majors       factories (civilian, military, naval), divisions, manpower pool and controlled states over time
   Territory    state counts held by each major at milestone dates, and the world map (state controllers) at each
   Battles      land battles going on each day
+  Fronts       how much of each major's front has a division on it (Tools/recorder/fronts.py)
+  Activity     the share of divisions in battle, moving or idle each day (HOI4: unit_snapshots.tsv and
+               battle_divisions.tsv; ours: divisions.tsv and battles.tsv)
 
 Both recorders write world.tsv (every country daily) and states.tsv (state owner/controller changes) in the same
 columns; the HOI4 one from 2026-12-08 on. A section whose files a recording lacks says so and is skipped.
@@ -526,6 +529,155 @@ def battles_section(hoi4, ours):
     return out
 
 
+def hoi4_activity(path):
+    """HOI4: {day: (divisions, {fought}, {moved} or None)} from unit_snapshots.tsv (every division, most days) and
+    battle_divisions.tsv. Moved = another province than the day before, so it is known (not None) only on days whose
+    previous snapshot is the day before (the recorder skips days at speed 5). Divisions keyed (owner, id)."""
+    snaps = os.path.join(path, "unit_snapshots.tsv")
+    if not os.path.exists(snaps):
+        return {}
+    days = {}
+    prev, prev_day, cur, day, cols = {}, None, {}, None, None
+
+    def close():
+        if day:  # moved only when the previous snapshot is the day before (None: not known)
+            one = prev_day and days_between(prev_day, day) == 1
+            days[day] = [len(cur), set(), {k for k, p in cur.items() if k in prev and prev[k] != p} if one else None]
+
+    with open(snaps, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if p[0] == "#snap":
+                d = day_of(p[1])
+                if d != day:
+                    if day and d < day:              # the game started over: keep the last run
+                        days.clear(); prev, prev_day, cur, day = {}, None, {}, None
+                    if day:
+                        close()
+                        prev, prev_day = cur, day
+                    cur, day = {}, d
+                cols = [c for c in p[3:] if not c.startswith("class=")]
+                continue
+            if cols is None or len(p) < len(cols) + 1:
+                continue
+            row = dict(zip(cols, p[1:]))
+            try:
+                if int(row["i30"]) == 0 and max(int(row[k]) for k in ("i20", "i28", "i78")) == 0:
+                    continue                         # at sea or still deploying
+                cur[(row["c1c8"], p[0])] = int(row["i1e0.a4"])
+            except (KeyError, ValueError):
+                continue
+    close()
+    for r in rows(os.path.join(path, "battle_divisions.tsv")):
+        d = day_of(r.get("date"))
+        if d in days:
+            days[d][1].add((r.get("owner"), r.get("division")))
+    return {d: (n, f, m) for d, (n, f, m) in days.items()}
+
+
+def our_activity(run):
+    """Ours: {day: (divisions, {fought}, {moved})} from divisions.tsv (a row at every province change), battles.tsv
+    (each hour's attackers and defenders) and world.tsv (divisions per country)."""
+    moved, fought = defaultdict(set), defaultdict(set)
+    last = {}
+    for r in rows(os.path.join(run.path, "divisions.tsv")):
+        d, i = day_of(r.get("date")), r.get("id")
+        if not d or r.get("why") == "gone":
+            continue
+        if i in last and last[i] != r.get("province"):
+            moved[d].add(i)
+        last[i] = r.get("province")
+    for r in rows(os.path.join(run.path, "battles.tsv")):
+        d = day_of(r.get("date"))
+        for side in ("attackers", "defenders"):
+            fought[d].update(i for i in (r.get(side) or "").split(",") if i)
+    out = {}
+    for d in run.days:
+        n = int(sum(num(r.get("num_divisions")) for r in run.world[d].values()))
+        if n:
+            out[d] = (n, fought.get(d, set()), moved.get(d, set()))
+    return out
+
+
+def fronts_section(hoi4, ours, majors):
+    """Front coverage (Tools/recorder/fronts.py): how much of each major's front has a division on it."""
+    out = ["<h2>Fronts</h2>"]
+    sys.path.insert(0, os.path.join(PROJECT, "Tools", "recorder"))
+    import fronts
+    try:
+        data = [(run, fronts.measure(run.path, set(majors))) for run in (hoi4, ours)]
+    except (OSError, KeyError, ValueError) as e:
+        return out + [f"<p>Not measured: {esc(str(e))}</p>"]
+    out.append("<p>A country's front provinces are the land provinces it controls that border a province held by an enemy; "
+               "a front province is covered when a division of the country or an ally in that war stands in it "
+               "(<code>Tools/recorder/fronts.py</code>, which also lists each country's gaps and dips). <b>could</b>: the "
+               "coverage its own divisions allow at one a province; <b>on front</b>: the share of its divisions standing on "
+               f"its front. Fronts shorter than {fronts.MIN_FRONT} provinces are left out; HOI4 only on its snapshot days.</p>")
+    years = sorted({d[:4] for _, m in data for s in m.values() for d in s})
+    for tag in majors:
+        if not any(tag in m for _, m in data):
+            continue
+        body = []
+        for y in years:
+            row = [y]
+            for _, m in data:
+                v = [x for d, x in m.get(tag, {}).items() if d.startswith(y) and x[0] >= fronts.MIN_FRONT]
+                if not v:
+                    row += ["", "", "", "", ""]
+                    continue
+                n = sum(x[0] for x in v)
+                row += [f"{n / len(v):.0f}", f"{sum(x[1] for x in v) / n:.0%}", f"{sum(min(x[0], x[3]) for x in v) / n:.0%}",
+                        f"{sum(x[3] for x in v) / len(v):.0f}", f"{sum(x[4] for x in v) / max(1, sum(x[3] for x in v)):.0%}"]
+            if any(row[1:]):
+                body.append(row)
+        if body:
+            out.append(f"<h4>{tag}</h4>")
+            out.append(table(["year", "HOI4 front", "HOI4 covered", "HOI4 could", "HOI4 divisions", "HOI4 on front",
+                              "ours front", "ours covered", "ours could", "ours divisions", "ours on front"], body))
+    return out
+
+
+def activity_section(hoi4, ours):
+    out = ["<h2>Activity</h2>"]
+    acts = [(hoi4, hoi4_activity(hoi4.path), HOI4_COLOUR), (ours, our_activity(ours), OURS_COLOUR)]
+    if not acts[0][1] or not acts[1][1]:
+        return out + ["<p>Needs HOI4's unit_snapshots.tsv and battle_divisions.tsv, and our divisions.tsv and battles.tsv.</p>"]
+    out.append("<p>What the divisions do each day, as shares of all divisions: <b>in battle</b> (on either side of a land "
+               "battle that day), <b>moved</b> (in another province than the day before, and not in battle), <b>idle</b> "
+               "(neither). HOI4's recorder skips days at speed 5: in battle counts every recorded day, moved and idle "
+               "only days whose previous snapshot is the day before (days: recorded (with movement known)). HOI4 leaves out divisions at sea or still deploying (no strength and no organisation).</p>")
+    shares = {}
+    for run, act, _ in acts:
+        f = {d: len(fs) / n for d, (n, fs, ms) in act.items()}
+        m = {d: len(ms - fs) / n for d, (n, fs, ms) in act.items() if ms is not None}
+        shares[run.label()] = (f, m)
+    out.append(line_chart([(f"{r.label()} in battle", monthly({d: v * 100 for d, v in shares[r.label()][0].items()}), c)
+                           for r, _, c in acts]
+                          + [(f"{r.label()} moved", monthly({d: v * 100 for d, v in shares[r.label()][1].items()}), c)
+                             for r, _, c in acts],
+                          "Divisions in battle and moving (% of all, monthly mean)", "%"))
+    years = sorted({d[:4] for _, act, _ in acts for d in act})
+    body = []
+    for y in years:
+        row = [y]
+        for _, act, _ in acts:
+            ds = [v for d, v in act.items() if d.startswith(y)]
+            n = sum(v[0] for v in ds)
+            if not n:
+                row += ["", "", "", "", ""]
+                continue
+            f = sum(len(v[1]) for v in ds)
+            known = [v for v in ds if v[2] is not None]          # days whose movement is known
+            kn = sum(v[0] for v in known)
+            kf, km = sum(len(v[1]) for v in known), sum(len(v[2] - v[1]) for v in known)
+            row += [f"{len(ds)} ({len(known)})", f"{n / len(ds):.0f}", f"{f / n:.1%}",
+                    f"{km / kn:.1%}" if kn else "", f"{max(0, kn - kf - km) / kn:.1%}" if kn else ""]
+        body.append(row)
+    out.append(table(["year", "HOI4 days", "HOI4 divisions", "HOI4 in battle", "HOI4 moved", "HOI4 idle",
+                      "ours days", "ours divisions", "ours in battle", "ours moved", "ours idle"], body))
+    return out
+
+
 CSS = """body{font:14px/1.45 system-ui,Segoe UI,sans-serif;margin:24px auto;max-width:1500px;color:#222;padding:0 16px}
 h1{margin-bottom:0}h2{border-bottom:2px solid #ccc;padding-bottom:4px;margin-top:36px}
 table{border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ddd;padding:3px 8px;vertical-align:top;text-align:left}
@@ -557,7 +709,8 @@ def main():
              "differ a lot between themselves too, so read big gaps, not small ones.</p>"]
     for section in (speed_section(hoi4, ours), wars_section(hoi4, ours, majors), countries_section(hoi4, ours),
                     governments_section(hoi4, ours, majors), majors_section(hoi4, ours, majors),
-                    territory_section(hoi4, ours, majors, not a.no_maps), battles_section(hoi4, ours)):
+                    territory_section(hoi4, ours, majors, not a.no_maps), battles_section(hoi4, ours),
+                    activity_section(hoi4, ours), fronts_section(hoi4, ours, majors)):
         parts += section
     parts.append("</body></html>")
     out = a.out or os.path.join(OURS_ROOT, "benchmark", f"{hoi4.name}_vs_{ours.name}.html")

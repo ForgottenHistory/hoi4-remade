@@ -34,6 +34,8 @@ namespace Hoi4.Modifiers
 
         static readonly Dictionary<string, Tag> tags = new Dictionary<string, Tag>();
         static readonly Dictionary<ushort, string> current = new Dictionary<ushort, string>();
+        // a subject's names by overlord and autonomy level: MAN_JAP_fascism_autonomy_wtt_imperial_protectorate (_DEF, _ADJ)
+        static readonly Dictionary<string, string> subjectNames = new Dictionary<string, string>();
         static readonly Dictionary<ushort, UnityEngine.Color32> ownColor = new Dictionary<ushort, UnityEngine.Color32>();
         static GameState gameState;
 
@@ -44,6 +46,7 @@ namespace Hoi4.Modifiers
         static void Reset()
         {
             tags.Clear();
+            subjectNames.Clear();
             current.Clear();
             ownColor.Clear();
             relabel.Clear();
@@ -86,6 +89,9 @@ namespace Hoi4.Modifiers
                         t.Color = new UnityEngine.Color32((byte)(int)rgb[0], (byte)(int)rgb[1], (byte)(int)rgb[2], 255);
                     tags[p.Name] = t;
                 }
+            if (root["subjects"] is JObject subs)
+                foreach (var p in subs.Properties())
+                    if (p.Value.Type == JTokenType.String) subjectNames[p.Name] = (string)p.Value;
             // countries whose start cosmetic tag recoloured them: their own colour, for when they drop it
             if (root["base_colors"] is JObject bases)
                 foreach (var p in bases.Properties())
@@ -141,10 +147,34 @@ namespace Hoi4.Modifiers
 
         static Tag TagOf(ushort country) => current.TryGetValue(country, out var c) && tags.TryGetValue(c, out var t) ? t : null;
 
-        /// <summary>The cosmetic tag's name under an ideology (its plain name without one); null when the country
-        /// wears none or it has no names (the country's own then).</summary>
+        /// <summary>A subject's name under its overlord and autonomy level, as HOI4 looks it up before any other
+        /// (COS_OVERLORD_ideology_autonomy, then TAG_OVERLORD_ideology_autonomy; SUFFIX "", "_DEF" or "_ADJ"):
+        /// Japan's puppet MAN is Manchukuo, its own MAN_fascism (Qing China) once free. Null: none.</summary>
+        static string SubjectName(ushort country, string ideology, string suffix)
+        {
+            if (subjectNames.Count == 0 || ideology == null || gameState == null) return null;
+            var s = Hoi4.Diplomacy.Hoi4Diplomacy.SubjectOf(country);
+            if (s == null || s.Autonomy == null) return null;
+            string rest = "_" + gameState.Countries.GetCountryTag(s.Overlord) + "_" + ideology + "_" + s.Autonomy + suffix;
+            string cos = Of(country);
+            if (cos != null && subjectNames.TryGetValue(cos + rest, out string n)) return n;
+            return subjectNames.TryGetValue(gameState.Countries.GetCountryTag(country) + rest, out n) ? n : null;
+        }
+
+        /// <summary>A subject's overlord or autonomy level changed (Hoi4Diplomacy): its name may have.</summary>
+        public static void SubjectChanged(ushort country)
+        {
+            if (subjectNames.Count == 0) return;
+            Version++;
+            global::Map.Rendering.Labels.MapLabelText.Invalidate(country);
+        }
+
+        /// <summary>The name HOI4 gives the country before its own: a subject's (SubjectName), else its cosmetic
+        /// tag's under an ideology (its plain name without one); null when neither has one (the country's own then).</summary>
         public static string Name(ushort country, string ideology)
         {
+            string sub = SubjectName(country, ideology, "");
+            if (sub != null) return sub;
             var t = TagOf(country);
             if (t == null) return null;
             int i = Hoi4Politics.Index(ideology);
@@ -153,6 +183,8 @@ namespace Hoi4.Modifiers
 
         public static string Def(ushort country, string ideology)
         {
+            string sub = SubjectName(country, ideology, "_DEF") ?? SubjectName(country, ideology, "");
+            if (sub != null) return sub;
             var t = TagOf(country);
             if (t == null) return null;
             int i = Hoi4Politics.Index(ideology);
@@ -161,6 +193,8 @@ namespace Hoi4.Modifiers
 
         public static string Adj(ushort country, string ideology)
         {
+            string sub = SubjectName(country, ideology, "_ADJ");
+            if (sub != null) return sub;
             var t = TagOf(country);
             if (t == null) return null;
             int i = Hoi4Politics.Index(ideology);

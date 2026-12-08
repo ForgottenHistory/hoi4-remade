@@ -287,9 +287,11 @@ def start_missions(hoi4):
 
 
 # history effects no data file carries, run by the game on the first day (start_effect): the dynamic countries a
-# history makes (Spain's reserved civil war sides), state and country flags and variables set inside scopes or ifs
+# history makes (Spain's reserved civil war sides), state and country flags and variables set inside scopes or ifs,
+# global event targets (China's WTT_current_china_leader: without it no warlord could start the Xi'an incident, so
+# the Chinese united front never formed)
 START_EFFECTS = {"create_dynamic_country", "every_owned_state", "every_state", "every_country", "for_each_scope_loop",
-                 "set_country_flag", "set_global_flag"}
+                 "set_country_flag", "set_global_flag", "save_global_event_target_as"}
 NESTED_EFFECTS = START_EFFECTS | {"set_variable"}   # a top-level set_variable is start_variable's
 
 

@@ -150,6 +150,7 @@ namespace Hoi4.Diplomacy
                     s.Autonomy = "autonomy_puppet";
                 }
                 subjects[s.Country] = s;
+                Hoi4.Modifiers.Hoi4Cosmetic.SubjectChanged(s.Country);
             }
 
             n = r.ReadInt32();
@@ -222,6 +223,7 @@ namespace Hoi4.Diplomacy
             Hoi4DiplomacyRules.Load();
             ResetWars();
             ResetFactions();   // countryRules too
+            foreach (ushort s in subjects.Keys) Hoi4.Modifiers.Hoi4Cosmetic.SubjectChanged(s);   // names by overlord go
             ResetSubjects();
             ResetPacts();
             ResetWarGoals();

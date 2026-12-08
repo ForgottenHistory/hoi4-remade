@@ -13,7 +13,7 @@ namespace Hoi4.Units
     /// area defence) with its fronts, section, divisions and slots; the offensives and the armies executing; the
     /// divisions on manual orders, borrowed by AI attacks, unassigned or pinned to an offensive; and the war AI's
     /// memory, so a loaded AI carries on instead of planning from scratch: each country's AI state (theatres,
-    /// armies' sections and budgets, main effort, feedback, AI offensives, defence lines), the peace garrisons, the
+    /// armies' sections and budgets, main effort, feedback, AI offensives), the peace garrisons, the war reserves' posts and reserve lines, the
     /// route costs and offensive entry costs it keeps for a plan's lifetime, the divisions it is shipping.
     /// Not saved: presentation (traced arcs, chains, labels, arrows' paths, the tools), the hour's caches and the
     /// refresh caches (rebuilt on use), diagnostics.
@@ -24,13 +24,47 @@ namespace Hoi4.Units
     public sealed partial class Hoi4BattlePlans
     {
         const string SaveSection = "battle_plans";
-        const int SaveVersion = 2; // 2: AIState.Uncovered
+        const int SaveVersion = 4; // 2: AIState.Uncovered; 3: the war reserves' posts; 4: reserve lines, no defensive stance
 
         void RegisterSave()
         {
             Hoi4Saves.Register(SaveSection, SaveVersion, SaveState, LoadState, missing: ClearState);
             Hoi4Saves.Loaded -= AfterLoad;
             Hoi4Saves.Loaded += AfterLoad;
+        }
+
+        // the peace garrisons' and the war reserves' places: per country (in id order) the last plan's day and each
+        // division's province (in division order)
+        static void WritePlaces(BinaryWriter w, Dictionary<ushort, PeaceState> states)
+        {
+            var countries = new List<ushort>(states.Keys);
+            countries.Sort();
+            w.Write(countries.Count);
+            foreach (ushort c in countries)
+            {
+                var ps = states[c];
+                w.Write(c);
+                w.Write(ps.LastPlan);
+                w.Write(ps.Target.Count);
+                foreach (var kv in ps.Target) { w.Write(kv.Key); w.Write(kv.Value); }
+            }
+        }
+
+        static void ReadPlaces(BinaryReader r, Dictionary<ushort, PeaceState> states)
+        {
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                ushort c = r.ReadUInt16();
+                var ps = new PeaceState { LastPlan = r.ReadInt32() };
+                int m = r.ReadInt32();
+                for (int k = 0; k < m; k++)
+                {
+                    ushort u = r.ReadUInt16();
+                    ps.Target[u] = r.ReadUInt16();
+                }
+                states[c] = ps;
+            }
         }
 
         // ---- writing helpers (null: count -1) ---------------------------------------------------------
@@ -211,17 +245,9 @@ namespace Hoi4.Units
                 w.Write(c);
                 WriteAIState(w, aiStates[c]);
             }
-            var peace = new List<ushort>(peaceStates.Keys);
-            peace.Sort();
-            w.Write(peace.Count);
-            foreach (ushort c in peace)
-            {
-                var ps = peaceStates[c];
-                w.Write(c);
-                w.Write(ps.LastPlan);
-                w.Write(ps.Target.Count);
-                foreach (var kv in ps.Target) { w.Write(kv.Key); w.Write(kv.Value); }
-            }
+            WritePlaces(w, peaceStates);
+            WritePlaces(w, reservePosts);
+            WriteReserveLines(w);
             w.Write(routesDay);
             var enemies = new List<ushort>(routes.Keys);
             enemies.Sort();
@@ -252,17 +278,6 @@ namespace Hoi4.Units
 
         void WriteAIState(BinaryWriter w, AIState st)
         {
-            // the defence lines, each once (a theatre holding a line shares the object with the state's table)
-            var lines = new List<DefenceLine>();
-            var lineIndex = new Dictionary<DefenceLine, int>();
-            void Collect(DefenceLine l) { if (l != null && !lineIndex.ContainsKey(l)) { lineIndex[l] = lines.Count; lines.Add(l); } }
-            var defenceKeys = new List<int>(st.Defence.Keys);
-            defenceKeys.Sort();
-            foreach (int k in defenceKeys) Collect(st.Defence[k]);
-            if (st.Theatres != null) foreach (var t in st.Theatres) Collect(t.Defence);
-            w.Write(lines.Count);
-            foreach (var l in lines) WriteDefenceLine(w, l);
-
             w.Write(st.MainEnemy);
             WriteIntSet(w, st.MainArmies);
             WriteIntSet(w, st.AttackArmies);
@@ -279,7 +294,7 @@ namespace Hoi4.Units
                 for (int i = 0; i < st.Theatres.Count; i++)
                 {
                     theatreIndex[st.Theatres[i]] = i;
-                    WriteTheatre(w, st.Theatres[i], lineIndex);
+                    WriteTheatre(w, st.Theatres[i]);
                 }
             }
             WriteDict(w, st.ArmyTheatre, WI32, WI32);
@@ -311,9 +326,49 @@ namespace Hoi4.Units
             WriteDict(w, st.OffBlocked, WU16, WI32);
             WriteDict(w, st.OffZone, WU16, WI32);
             WriteDict(w, st.OffArmies, WI32, WBool);
-            WriteIntSet(w, st.Defending);
-            w.Write(st.Defence.Count);
-            foreach (int k in defenceKeys) { w.Write(k); w.Write(lineIndex[st.Defence[k]]); }
+        }
+
+        // the reserve lines: per country (in id order), per landmass (in label order), what they were solved for and
+        // the lines, front first
+        void WriteReserveLines(BinaryWriter w)
+        {
+            var countries = new List<ushort>(reserveLines.Keys);
+            countries.Sort();
+            w.Write(countries.Count);
+            foreach (ushort c in countries)
+            {
+                w.Write(c);
+                var sets = reserveLines[c];
+                w.Write(sets.Count);
+                foreach (var kv in sets)
+                {
+                    w.Write(kv.Key);
+                    w.Write(kv.Value.Day);
+                    w.Write(kv.Value.Front);
+                    w.Write(kv.Value.Reserve);
+                    w.Write(kv.Value.Lines.Count);
+                    foreach (var l in kv.Value.Lines) WriteDefenceLine(w, l);
+                }
+            }
+        }
+
+        void ReadReserveLines(BinaryReader r)
+        {
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                ushort c = r.ReadUInt16();
+                var sets = reserveLines[c] = new SortedDictionary<int, ReserveLineSet>();
+                int m = r.ReadInt32();
+                for (int j = 0; j < m; j++)
+                {
+                    int label = r.ReadInt32();
+                    var set = new ReserveLineSet { Day = r.ReadInt32(), Front = r.ReadInt32(), Reserve = r.ReadInt32() };
+                    int k = r.ReadInt32();
+                    for (int q = 0; q < k; q++) set.Lines.Add(ReadDefenceLine(r));
+                    sets[label] = set;
+                }
+            }
         }
 
         static void WriteDefenceLine(BinaryWriter w, DefenceLine l)
@@ -334,7 +389,7 @@ namespace Hoi4.Units
             w.WriteFP(l.Ratio);
         }
 
-        static void WriteTheatre(BinaryWriter w, Theatre t, Dictionary<DefenceLine, int> lineIndex)
+        static void WriteTheatre(BinaryWriter w, Theatre t)
         {
             WriteU16List(w, t.Provinces);
             WriteU16List(w, t.Order);
@@ -359,7 +414,6 @@ namespace Hoi4.Units
             WriteDict(w, t.ArmyOf, WU16, WI32);
             if (t.Armies == null) w.Write(-1);
             else { w.Write(t.Armies.Count); foreach (int a in t.Armies) w.Write(a); }
-            w.Write(t.Defence != null ? lineIndex[t.Defence] : -1);
         }
 
         // ---- load ------------------------------------------------------------------------------------
@@ -389,6 +443,8 @@ namespace Hoi4.Units
             executing.Clear();
             aiStates.Clear();
             peaceStates.Clear();
+            reservePosts.Clear();
+            reserveLines.Clear();
             routes.Clear();
             routesDay = -1;
             offEnter = null; offEnterDay = null; // read again (a cleared table would pass for this week's)
@@ -472,19 +528,9 @@ namespace Hoi4.Units
                 ushort c = r.ReadUInt16();
                 aiStates[c] = ReadAIState(r, version);
             }
-            n = r.ReadInt32();
-            for (int i = 0; i < n; i++)
-            {
-                ushort c = r.ReadUInt16();
-                var ps = new PeaceState { LastPlan = r.ReadInt32() };
-                int m = r.ReadInt32();
-                for (int k = 0; k < m; k++)
-                {
-                    ushort u = r.ReadUInt16();
-                    ps.Target[u] = r.ReadUInt16();
-                }
-                peaceStates[c] = ps;
-            }
+            ReadPlaces(r, peaceStates);
+            if (version >= 3) ReadPlaces(r, reservePosts);
+            if (version >= 4) ReadReserveLines(r);
             routesDay = r.ReadInt32();
             n = r.ReadInt32();
             for (int i = 0; i < n; i++)
@@ -515,9 +561,7 @@ namespace Hoi4.Units
         static AIState ReadAIState(BinaryReader r, int version)
         {
             var st = new AIState();
-            int lineCount = r.ReadInt32();
-            var lines = new List<DefenceLine>(lineCount);
-            for (int i = 0; i < lineCount; i++) lines.Add(ReadDefenceLine(r));
+            if (version < 4) { int lineCount = r.ReadInt32(); for (int i = 0; i < lineCount; i++) ReadDefenceLine(r); } // the old defensive stance's lines: dropped
 
             st.MainEnemy = r.ReadUInt16();
             ReadIntSet(r, st.MainArmies);
@@ -529,7 +573,7 @@ namespace Hoi4.Units
             st.LastPlan = r.ReadInt32();
             int theatres = r.ReadInt32();
             st.Theatres = theatres < 0 ? null : new List<Theatre>(theatres);
-            for (int i = 0; i < theatres; i++) st.Theatres.Add(ReadTheatre(r, lines));
+            for (int i = 0; i < theatres; i++) st.Theatres.Add(ReadTheatre(r, version));
             ReadDict(r, RI32, RI32, st.ArmyTheatre);
             int enemies = r.ReadInt32();
             st.Enemies = enemies < 0 ? null : new SortedSet<ushort>();
@@ -557,12 +601,11 @@ namespace Hoi4.Units
             ReadDict(r, RU16, RI32, st.OffBlocked);
             ReadDict(r, RU16, RI32, st.OffZone);
             ReadDict(r, RI32, RBool, st.OffArmies);
-            ReadIntSet(r, st.Defending);
-            n = r.ReadInt32();
-            for (int i = 0; i < n; i++)
+            if (version < 4)
             {
-                int label = r.ReadInt32(), index = r.ReadInt32();
-                if (index >= 0 && index < lines.Count) st.Defence[label] = lines[index];
+                ReadIntSet(r, new HashSet<int>()); // the old defensive stance: dropped
+                n = r.ReadInt32();
+                for (int i = 0; i < n; i++) { r.ReadInt32(); r.ReadInt32(); }
             }
             return st;
         }
@@ -586,7 +629,7 @@ namespace Hoi4.Units
             return l;
         }
 
-        static Theatre ReadTheatre(BinaryReader r, List<DefenceLine> lines)
+        static Theatre ReadTheatre(BinaryReader r, int version)
         {
             var t = new Theatre
             {
@@ -617,8 +660,7 @@ namespace Hoi4.Units
             int armies = r.ReadInt32();
             t.Armies = armies < 0 ? null : new List<int>(armies);
             for (int i = 0; i < armies; i++) t.Armies.Add(r.ReadInt32());
-            int line = r.ReadInt32();
-            t.Defence = line >= 0 && line < lines.Count ? lines[line] : null;
+            if (version < 4) r.ReadInt32(); // the old defensive stance's line
             return t;
         }
 

@@ -95,9 +95,52 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 
 ## War AI
 
-- **Defensive stance, not yet:** a reserve behind the line (hoi4-custom-ai's fastest fifth, counterattacking a
-  breach at 1.5x or blocking around it); dig-in kept explicitly (fallback lines don't move with the border, and
-  holders keep their slot); no stack in a province with one way out; pulling back early from a closing pocket.
+- **Reserve lines, not yet** (they replaced the defensive stance, 2026-12-08): the reserve on them counterattacking a
+  breach or blocking around it (hoi4-custom-ai's fastest fifth at 1.5x); an army taking the nearest line's divisions
+  when it is short (now any reserve division); no stack in a province with one way out; pulling back early from a
+  closing pocket. Whether a weak country (Ethiopia, Poland) still needs to give its border up for a line, now that it
+  fights for every province: measure Ethiopia against Italy. On a small landmass a line can keep almost nothing
+  (JAP 1943-02-11: front 1, keeps 1 province, 6 divisions; GXC keeps 5): such a line should go to garrisons instead. `Hoi4BattlePlan.Want` (a fallback line's divisions per
+  province) has no AI user left.
+- **Empty fronts** (2026-12-08, `Tools/recorder/fronts.py` and the benchmark's Fronts section; HOI4 `obs_1945`
+  against ours `20261208_213217_CUB` and the stress run `20261208_220437_CUB`). HOI4's majors keep 90-99% of their
+  front provinces covered and 50-73% of their divisions on the front; ours 40-75%, and Germany 5-17% on the front
+  from 1941. Three causes seen:
+  - **Armies of ended wars sat idle.** Germany mid-1943 (stress run): 365 of 538 divisions without a plan, 290 of
+    them idle 16+ provinces behind the front, in France, Switzerland and Yugoslavia (wars that ended). The surplus
+    now waits at ports, then borders, then garrisons (`PostReserves`, 2026-12-08). Left: the surplus exists because
+    supply caps the theatres' budgets; whether a capped front should still take more (HOI4 keeps 60-70% of its
+    divisions on its fronts) is open. In the 1941 run 93 of the plan against France stood 6-15 provinces back.
+  - **The defence line flipped.** SOV against JAP (1941-09-26, ratio 0.55): the border plans removed, a defence line
+    inside and the border empty while the divisions marched there; new solves on 10-01 and 10-05 moved it and back.
+    Coverage 61% to 18% for six weeks. Gone with the stance (2026-12-08): the armies hold the border, the line
+    solver only places the reserve. Check the SOV front in the next run.
+  - **Stacked, not spread.** SOV mid-1943 (stress run): 96 of 143 front provinces empty while 35 hold 2-6 divisions
+    each and 87 divisions stand 1-5 provinces back; the AI pool counted 221 of 249 divisions tired.
+- **China dies in a year** (HOI4 `obs_1945`: still fighting in 1941; ours capitulated 1938-03-23, and 1938-06-03 after
+  the reserve lines). Three causes found (2026-12-08):
+  - **No united front.** `WTT_current_china_leader` was never set (a history `save_global_event_target_as` the
+    converter didn't run), so no warlord could take `CHI_instigate_xian_incident`. Fixed in `hoi4_decisions.py`
+    `START_EFFECTS`; now the warlords join, but far too early (below). HOI4 has 30-50 warlord divisions on China's side.
+  - **Decision AI takes any lone decision.** `Hoi4DecisionsAI` picks at random by relative weight, so an only open
+    decision is taken whatever its weight: Yunnan took the Xi'an decision on 1936-01-19 at weight 0.03 (HOI4:
+    1936-12-08, the day its "before 1936.12.8 x0.1" factor lifted; 1937-05-06 in another session), and Mengkukuo,
+    not yet Japan's subject, joined the front. HOI4 picks by priority (`DECISION_PRIORITY_RANDOMIZER` 0.1) with
+    decisions competing for political power against ideas scored 100-200 (`MIN/MAX_SCALED_IDEA_WEIGHT_TO_COMPARE_
+    WITH_DECISIONS`, `MIN_SCORE_FOR_LOWER_PRIO_TASKS` 100): low weights wait.
+  - **China doesn't recruit.** 57 to 62 divisions by mid-1937 (HOI4 57 to 81, 92 in 1938). Cause found
+    (2026-12-08): the army AI redesigned Sanjiao Jun in place on 1937-06-21 (6 to 8 battalions, artillery and
+    engineers, forced by the defence role's required support though its score fell 2.52 to 2.43), so all 62 divisions
+    needed refitting and production went there; 3 new divisions in a year. Fixed: a changed design goes to a new
+    template while divisions use the old one (HOI4's AI: Sanjiao Jun obsolete, Infantry 1937 A new). Check the next
+    run's division count. Left: in 1936 the plan put 5 of 11 factories on artillery for a design that waited for
+    army experience; 207 guns sat in stock unused.
+  - **The faction fell whole** with Shanxi (1938-03-16): a faction of minors had no major to fight on for. Fixed
+    (`SideFightsOn`: the faction leader holds it); the next run lasted to 1938-07-07, the warlords fighting on.
+  - **One-province stacks pocketed.** 19 Chinese divisions held province 6904 for a month and all died retreating on
+    1937-12-23 (1590, its last way out, fell): the "no stack in a province with one way out" item above.
+- **The Soviet army is small:** 66 divisions in 1941 against HOI4's 365, 192 in 1942 against 382 (same run). Worth
+  seeing whether it's the 1939 war with Japan, manpower or production.
 - **Measure the defence with several runs per version.** One run each (Ethiopia against Italy, 2026-12-01) is only a
   first read: old AI runs ranged 1936-03-05 to 06-11. A bridge command to restart from the start would help.
 

@@ -69,14 +69,10 @@ namespace Hoi4.AI
             public int RestPerDay = 24;                    // at most this many rest orders a country a day
         }
 
-        /// <summary>Defensive stance (Hoi4BattlePlans.AIDefence): when to defend and how the line is cut.</summary>
+        /// <summary>Reserve lines (Hoi4BattlePlans.AIDefence): where the reserve waits behind the front, and how a line is cut.</summary>
         public sealed class DefenceDefines
         {
-            public FP DefendEnter = FP.FromFraction(6, 10);   // our power / the enemy's below this: defend
-            public FP DefendLeave = FP.FromFraction(85, 100); // ... above this: back to the border
             public int EnemyHops = 10;                        // enemy divisions this many land hops from our land count
-            public int LineDays = 28;                         // a line is chosen again at most this old ...
-            public FP LineBrokenShare = FP.FromFraction(1, 4); // ... or when an enemy holds this share of its front
             public FP Hold = FP.FromInt(2);                   // the cut's price of holding a plains province from one side
             public FP EdgeShare = FP.FromFraction(6, 10);     // each direction a province is attacked from: this share of it
             public FP Reserve = FP.FromFraction(3, 2);        // a province uses up to this many times what its battle takes
@@ -94,6 +90,9 @@ namespace Hoi4.AI
             public int PriceMax = 2000;
             public int Depths = 8;
             public int CutHops = 15;                          // the cut looks at our land this close to the enemy
+            public int ReserveLines = 3;                      // reserve lines one behind the other, at most
+            public int ReserveGap = 3;                        // provinces between the front (or the line before) and a reserve line
+            public int ReserveLineDays = 30;                  // reserve lines are solved again at most this old
         }
 
         /// <summary>AI offensives (Hoi4BattlePlans.AIOffensives), after HOI4's NAI.AIFC_*.</summary>
@@ -198,6 +197,8 @@ namespace Hoi4.AI
         public sealed class DecisionsDefines
         {
             public int CycleDays = 7;
+            public double MinWeight = 1;               // ours: a decision weighing less waits (HOI4's low weights wait for its ideas)
+            public double PriorityRandomizer = 0.1;    // NAI.DECISION_PRIORITY_RANDOMIZER: a lower weight within this share may go first
         }
 
         /// <summary>National focus picks (Hoi4FocusAI).</summary>

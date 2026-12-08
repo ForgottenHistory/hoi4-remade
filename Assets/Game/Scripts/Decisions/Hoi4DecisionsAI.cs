@@ -7,8 +7,14 @@ namespace Hoi4.Decisions
     /// <summary>
     /// GAME: the AI's decisions. Each AI country looks once a week, on its own day (country id modulo 7) and hour
     /// (country id / 7 modulo 24: a few countries an hour, never all in one frame), at the
-    /// decisions it can take (Hoi4Decisions.CanTake, every target) and takes one at random by weight: ai_will_do (a
-    /// number, or a Lua function of the country and the target), 1 when it has none; 0 or less never.
+    /// decisions it can take (Hoi4Decisions.CanTake, every target) and takes the one of highest priority: ai_will_do (a
+    /// number, or a Lua function of the country and the target), 1 when it has none, each times a random 1 to
+    /// 1 + PriorityRandomizer (HOI4's DECISION_PRIORITY_RANDOMIZER: a slightly lower weight may go first).
+    /// - A weight below MinWeight (1) waits. HOI4 weighs decisions against ideas scored 100-200 for the same political
+    ///   power, so its low weights wait; a random pick by weight took any decision that was the only one open,
+    ///   whatever its weight: Yunnan started the Xi'an incident on 1936-01-19 at 0.03, a year early (HOI4: on
+    ///   1936-12-08, the day the decision's "before 1936.12.8 x0.1" lifted it from 0.25-0.5 to 2.5-5). 1.4% of the
+    ///   picks of a 1936-1945 run were below 1.
     /// - Runs on the host only (Hoi4Simulation); the pick reaches every machine as a TakeDecisionCommand, seeded by
     ///   the country and the day.
     /// - Not modelled: HOI4's political power reserve for focuses and laws, ai_hint_pp_cost, AI strategies.
@@ -16,6 +22,8 @@ namespace Hoi4.Decisions
     public static class Hoi4DecisionsAI
     {
         static int CycleDays => Hoi4.AI.Hoi4AIDefines.Acting.Decisions.CycleDays;
+        static double MinWeight => Hoi4.AI.Hoi4AIDefines.Acting.Decisions.MinWeight;
+        static double PriorityRandomizer => Hoi4.AI.Hoi4AIDefines.Acting.Decisions.PriorityRandomizer;
         static readonly System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
         static readonly Dictionary<int, long> spent = new Dictionary<int, long>();   // category -> ticks this week
         static int reportedWeek = -1;
@@ -78,7 +86,7 @@ namespace Hoi4.Decisions
                         {
                             if (!decisions.CanTake(country, i, target, targetChecked: true)) continue;
                             double w = d.Ai.IsValid ? Hoi4Script.Number(d.Ai, country, target, 1) : d.AiBase;
-                            if (w <= 0) continue;
+                            if (w <= 0 || w < MinWeight) continue;
                             open.Add((i, target, w));
                             total += w;
                         }
@@ -86,16 +94,17 @@ namespace Hoi4.Decisions
                     } finally { Spent(c, watch.ElapsedTicks - started); }
                 }
                 if (open.Count == 0) continue;
+                // the highest priority, each weight times 1 to 1 + PriorityRandomizer (in the list's order: ties to the first)
                 var rng = new DeterministicRandom((uint)(country * 7919 + day * 131 + 7));
-                double roll = rng.NextInt(1 << 20) / (double)(1 << 20) * total;
-                var pick = open[open.Count - 1];
+                var pick = open[0];
+                double best = -1;
                 foreach (var o in open)
                 {
-                    roll -= o.weight;
-                    if (roll < 0) { pick = o; break; }
+                    double p = o.weight * (1 + PriorityRandomizer * (rng.NextInt(1 << 20) / (double)(1 << 20)));
+                    if (p > best) { best = p; pick = o; }
                 }
                 Core.Recording.SessionRecorder.Note("decision_ai", "pick", country, 0, 0, pick.target,
-                    $"{decisions.Decision(pick.decision).Id} of {open.Count} open, weights {total:0.##}");
+                    $"{decisions.Decision(pick.decision).Id} of {open.Count} open, weight {pick.weight:0.##} of {total:0.##}");
                 gameState.TryExecuteCommand(new TakeDecisionCommand { CountryId = country, Decision = pick.decision, Target = pick.target }, out _);
             }
         }

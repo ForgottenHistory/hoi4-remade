@@ -29,6 +29,7 @@ namespace Hoi4.Focus
         public bool Cancelable = true;                               // the player may drop it while it runs (cancelable = no: not)
         public ScriptFunctionRef Ai;                                 // the AI's weight, when it is a function
         public double AiBase = 1;                                    // and when it is a number (1 when the focus has none)
+        public string[] WillLeadToWarWith = System.Array.Empty<string>(); // tags it leads to war with (HOI4: they're warned while it runs)
 
         // as written, until every file is loaded
         internal int RawX, RawY;
@@ -299,6 +300,7 @@ namespace Hoi4.Focus
                 AvailableTree = t.Table("available_tt"),
                 Reward = t.Function("reward"), OnSelect = t.Function("on_select"), OnBypass = t.Function("on_bypass"),
                 ShownReward = t.Function("shown_reward"), Cancelable = t.Bool("cancelable", true),
+                WillLeadToWarWith = Strings(t.Table("will_lead_to_war_with")),
             };
             var groups = t.Table("prerequisites");
             f.PrerequisiteIds = new string[groups.Length][];
@@ -463,6 +465,22 @@ namespace Hoi4.Focus
 
         /// <summary>The focus the country works on, -1 for none.</summary>
         public int Current(ushort country) => Of(country).Current;
+
+        /// <summary>Whether the country's running focus leads to war with TARGET (will_lead_to_war_with names its tag
+        /// or its original tag). HOI4 warns the target while it runs, and both sides' AIs prepare as for a justification:
+        /// Japan's Reinforce the Beijing Garrison runs 70 days before its war with China.</summary>
+        public bool LeadsToWar(ushort country, ushort target)
+        {
+            if (!IsReady || country == 0 || target == 0) return false;
+            int f = Of(country).Current;
+            if (f < 0) return false;
+            var tags = focuses[f].WillLeadToWarWith;
+            if (tags.Length == 0) return false;
+            string tag = gameState.Countries.GetCountryTag(target);
+            string original = gameState.Countries.GetCountryTag(Hoi4.Diplomacy.Hoi4CivilWars.OriginalOf(target));
+            foreach (string s in tags) if (s == tag || s == original) return true;
+            return false;
+        }
 
         /// <summary>Days of progress on the current focus.</summary>
         public int Progress(ushort country) => Of(country).Progress;

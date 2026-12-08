@@ -14,7 +14,10 @@ step by step) is in the git history of `Docs/ai-layers.md`. Every value named he
 
 Peacetime garrisons are `Hoi4BattlePlans.AIPeace.cs`; armies are `Hoi4Armies` (an owner each; the player's UI
 lists only the player's). At peace, border posts stand on our side's provinces next to a likely enemy (allied land
-included, see **Our side**); a landmass whose posts want more divisions than it has gets them by sea from landmasses
+included, see **Our side**). Likely (`NeighbourThreats`): a war goal, a justification or a running focus that leads to war with it
+(`will_lead_to_war_with`, `Hoi4Focus.LeadsToWar`) either way, also between the two
+blocs (each country with its faction, overlord and subjects, who join the war), then a war strategy either way, then
+a neighbour at war elsewhere. A landmass whose posts want more divisions than it has gets them by sea from landmasses
 with spare (`ShipPeace`, weekly: East Prussia against Poland).
 
 **Our side:** an AI country's fronts, its peacetime border posts and its tactical targets run over the land it
@@ -71,25 +74,39 @@ walk to (an ally's colonies across the sea) stays the ally's. The player's lines
   sail home (`ShipHome`; Italy's surplus starved a year in East Africa fighting nobody). A landmass short of divisions gets idle reserves from landmasses with more by naval transfer
   (`ShipReserves`); divisions being shipped are out of the armies' reach until they land. Marches of 8 provinces or
   more go by rail (`Hoi4Redeployment`, HOI4's FRONT_MIN_PATH_TO_REDEPLOY), never with a sea leg.
-- **Notes:** `ai_country` (`theatres`, `main_effort`, `armies`, `transfer`, `reserve`, `ship`).
+- **Posts:** the reserve left after the armies took theirs (supply caps their budgets, so a large army at war has
+  far more than its fronts use) waits where it's useful instead of where its last war left it (`PostReserves`,
+  `Hoi4BattlePlans.AIReserves.cs`; Germany, mid-1943 in a stress test, had 365 of 538 divisions idle in France,
+  Switzerland and Yugoslavia). Weekly per landmass, our ports first (one each, by `PortWeight` + victory points),
+  then our side's borders with countries we're not at war with (each at least one, up to `BorderMax` by the
+  peacetime threat), then the reserve lines behind the front (below), then the capital, victory points and ports as
+  garrisons; each place at most what its supply feeds, never the front (the armies'). Daily orders, at most a tenth of the reserve. Posted divisions stay
+  reserve, so an army short of divisions still takes them. A country at war without a land front (no armies)
+  posts all its divisions this way.
+- **Notes:** `ai_country` (`theatres`, `main_effort`, `armies`, `transfer`, `reserve`, `ship`, `posts`, `post_move`, `reserve_lines`).
 
-### Defensive stance
+### Reserve lines
 
-A country badly outmatched on a landmass stops holding the border and holds a chosen line
-(`Hoi4BattlePlans.AIDefence.cs`, prototype `Tools/prototypes/defence/lines.py`, after hoi4-custom-ai).
+The armies always hold the front itself, every province of it, as HOI4's AI does: a weak country fights for each
+province instead of giving land up. The reserve the armies didn't take waits on lines behind the front, so a
+breakthrough meets a manned line instead of empty land; a big army (Germany, the Soviet Union) gets several, one
+behind the other (`Hoi4BattlePlans.AIDefence.cs` `SolveReserveLines`, prototype `Tools/prototypes/defence/lines.py`,
+after hoi4-custom-ai). This replaced a defensive stance in which an outmatched landmass gave up its border to hold
+one such line with every division (Ethiopia, Poland); the line solver is the same.
 
-- **Stance:** our power (strength share x (soft attack + defence)) against the enemy's within `EnemyHops` (10). Our
-  side counts allies fighting the same enemy there and our divisions on landmasses without a front. Defend below
-  `DefendEnter` (0.6); back to the border above `DefendLeave` (0.85). Notes `ai_defence` / `defend`, `stand_up`.
-- **The line:** a minimum cut (engine `Core.Graph.MinCut`) over our land within `CutHops` of the enemy. Crossing a
-  province costs the divisions needed to hold it (from the divisions' real stats, terrain, rivers, dug in); giving it
-  up costs its victory points, factories and a little land. Swept over `Prices` x `Depths`. The pick: the most
-  victory points among lines with a division per front province, the cheapest within `VpSlack`; a capital or a
-  city whose loss breaks the surrender buffer is critical. Chosen again after `LineDays` or when `LineBrokenShare`
-  of its front is lost. Note `ai_defence` / `line` (each front province's want, `!` critical).
-- **Holding:** one defence theatre of the line's front takes every division there, no main effort, never
-  attacking; its armies hold their stretch as fallback lines (`Hoi4BattlePlan.Want`). The tactical layer takes only
-  targets inside the kept land (a breakthrough), at good odds or empty.
+- **The line:** a minimum cut (engine `Core.Graph.MinCut`) over our land on the landmass behind a band `ReserveGap`
+  (3) provinces deep: behind the front for the first line, behind the line before for the next, up to
+  `ReserveLines` (3). The band counts as the enemy's. Within `CutHops` of it, crossing a province costs the
+  divisions needed to hold it (from the divisions' real stats, terrain, rivers, dug in); giving it up costs its
+  victory points, factories and a little land. Swept over `Prices` x `Depths`. The pick: the most victory points
+  the reserve left can hold; else the most with a division per front province (the cheapest within `VpSlack`);
+  else no line. A line takes its need (at least one a front province), spread by need and the enemy that can reach
+  it; a capital or a city whose loss breaks the surrender buffer is critical (a full stack).
+- **Manning:** the weekly posts (above) fill each line's provinces up to its want, lines in order, while the reserve
+  lasts. Posted divisions stay reserve: an army short of divisions takes them.
+- **Rarely solved:** lines aren't fought on, so they are kept until `ReserveLineDays` (30) old, the landmass's front
+  or the reserve left for the lines changes by a third, or the enemy reaches a line. Note `ai_country` /
+  `reserve_lines` (why, each line's front, kept land, victory points, need and divisions), cost `ai_reserve_lines`.
 
 ## Strategic layer
 

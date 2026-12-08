@@ -65,9 +65,11 @@ Measured against the reference workspace's `meme_ger` recording (the daily count
 - If the leader leaves or is annexed, the largest remaining member (most factories) leads.
 
 ### Surrender with allies
-- A country whose side still has a major fighting capitulates (its army disbands) but gets no peace conference: its
-  land stays occupied and it stays in the war. When every major of its side has capitulated (or the side has no
-  major left), the rest of the side capitulates too and the conferences follow, one loser at a time.
+- A country whose side still has a major or its faction's leader fighting capitulates (its army disbands) but gets no
+  peace conference: its land stays occupied and it stays in the war. When every major of its side and its faction
+  leader have capitulated (or the side has none left), the rest of the side capitulates too and the conferences
+  follow, one loser at a time. The faction leader counts as a major (ours: the wiki names only majors, but a faction
+  of minors then fell whole with its first member; the Chinese united front with Shanxi in 1938, which HOI4's doesn't).
 
 ### Guarantees, pacts, access
 - Guarantee: `GUARANTEE_COST` (15) x (1 + the number it already guarantees) PP; world tension at least
