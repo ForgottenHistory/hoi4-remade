@@ -74,6 +74,10 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   instead. France held to 1942 (HOI4: fell June 1940).
 - **Land battles a day: 2-10 against HOI4's 15-50**; fronts much quieter.
 - Civilian factories flat from 1938 for Germany, Britain and the USA; check again once the laws move.
+- **Speed from 1940 (ours 80 ms of simulation a game day in 1937, 270-310 in 1944-45):** the navy grew from 4 to
+  60 ms (800 single-ship task forces held at sea after training, never regrouped: fixed, the AI brings a held task
+  force home first), battle plans (`plans_h`) from 11 to 77 ms (refresh 19, AI 28 of it in 1944), the recorder from
+  9 to 30, combat from 9 to 29. Our world has as many divisions as HOI4's (3,075 against 2,668 in 1944).
 
 ## War AI
 

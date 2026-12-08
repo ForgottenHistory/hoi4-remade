@@ -285,12 +285,22 @@ namespace Hoi4.Navy
 
         static void Order(GameState gs, Hoi4TaskForce tf, ushort c, string mission, int engagement)
         {
-            if (tf.Repairing || Hoi4Navy.Instance.BattleOf(tf.UnitId) != null) return;
-            if (tf.Mission == mission && tf.Engagement == engagement && tf.RepairPriority == RepairHigh) return;
-            gs.TryExecuteCommand(new NavalMissionCommand
+            var navy = Hoi4Navy.Instance;
+            if (tf.Repairing || navy.BattleOf(tf.UnitId) != null) return;
+            if (tf.Mission != mission || tf.Engagement != engagement || tf.RepairPriority != RepairHigh)
+                gs.TryExecuteCommand(new NavalMissionCommand
+                {
+                    CountryId = c, TaskForces = new List<ushort> { tf.UnitId }, Mission = mission, Engagement = engagement, Repair = RepairHigh,
+                }, out _);
+            // Hold keeps a task force where it is (HOI4's rule), so the AI brings it home first: one held at sea (after
+            // training, a patrol) was never regrouped, new ships then started task forces of their own, and by 1945
+            // there were 800 single-ship task forces costing the navy ~50 ms a game day.
+            if (mission == Hoi4Navy.Hold && navy.IsStill(tf.UnitId) && !navy.InPort(tf.UnitId))
             {
-                CountryId = c, TaskForces = new List<ushort> { tf.UnitId }, Mission = mission, Engagement = engagement, Repair = RepairHigh,
-            }, out _);
+                ushort home = navy.BaseFor(tf);
+                if (home != 0)
+                    gs.TryExecuteCommand(new MoveTaskForceCommand { CountryId = c, TaskForce = tf.UnitId, Destination = home }, out _);
+            }
         }
 
         static double MeanExperience(Hoi4TaskForce tf)

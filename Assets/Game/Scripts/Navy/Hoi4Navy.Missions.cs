@@ -243,7 +243,7 @@ namespace Hoi4.Navy
         }
 
         /// <summary>The friendly base a task force waits in: its home base when friendly, else the nearest friendly one.</summary>
-        ushort BaseFor(Hoi4TaskForce tf)
+        public ushort BaseFor(Hoi4TaskForce tf)
         {
             var unit = Units.GetUnit(tf.UnitId);
             var fleet = Fleet(tf.Fleet);
