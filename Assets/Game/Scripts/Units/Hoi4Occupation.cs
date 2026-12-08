@@ -13,7 +13,7 @@ namespace Hoi4.Units
     /// <summary>
     /// GAME: occupation. A division that walks into a province held by a country it is at war with takes
     /// control of it: the province's controller changes, its owner does not (the engine's
-    /// SetProvinceController). An owner's division walking back in, or any country's not at war with the owner
+    /// SetProvinceController), or of the co-belligerent holding the land it pushed from (TakerFrom). An owner's division walking back in, or any country's not at war with the owner
     /// (an ally, or a third country taking it from the occupier), hands it back to the owner. Retreating
     /// divisions only ever arrive on friendly ground, so they occupy nothing, and hold nothing either: winners
     /// walking in on a retreating division's heels take the province.
@@ -165,7 +165,7 @@ namespace Hoi4.Units
         // arrivals from the movement queue itself (synchronous, in order with the hour; the per-frame
         // UnitMovementCompletedEvent comes after however many hours a frame ran)
         Core.Units.UnitMovementQueue movementQueue;
-        void Arrived(ushort unitId, ushort from, ushort to) => OnArrived(unitId, to);
+        void Arrived(ushort unitId, ushort from, ushort to) => OnArrived(unitId, from, to);
 
         /// <summary>After a load (nothing of its own is saved: control is the engine's): the shared whole-map reads
         /// are dropped and the occupation colours painted again, as a load sends no control events.</summary>
@@ -276,7 +276,19 @@ namespace Hoi4.Units
             }
         }
 
-        void OnArrived(ushort unitId, ushort province)
+        /// <summary>Who takes a province a division of COUNTRY walks into from FROM: the country holding the land it
+        /// pushed from, when that is a co-belligerent of COUNTRY at war with the province's controller (Germans
+        /// pushing out of Italy take land for Italy), else COUNTRY itself.</summary>
+        ushort TakerFrom(ushort country, ushort from, ushort controller)
+        {
+            if (from == 0 || Hoi4Regions.IsWater(from)) return country; // landing from the sea: its own
+            ushort held = ControllerOf(gameState, from);
+            var diplomacy = gameState.Diplomacy;
+            if (held == 0 || held == country || diplomacy.IsAtWar(held, country) || !diplomacy.IsAtWar(held, controller)) return country;
+            return held;
+        }
+
+        void OnArrived(ushort unitId, ushort from, ushort province)
         {
             var units = gameState.Units;
             if (!units.HasUnit(unitId)) return;
@@ -294,7 +306,7 @@ namespace Hoi4.Units
             // Land of a country it isn't at war with (an enemy held it: an ally's, or a third country's the enemy
             // occupied) goes back to its owner rather than being kept (HOI4 liberation)
             bool liberates = owner != country && !diplomacy.IsAtWar(owner, country);
-            gameState.Provinces.SetProvinceController(province, liberates ? owner : country);
+            gameState.Provinces.SetProvinceController(province, liberates ? owner : TakerFrom(country, from, controller));
             // Taking an enemy province costs the division a fifth of its organisation (ORG_LOSS_FACTOR_ON_CONQUER)
             var taker = Hoi4Divisions.Instance?.Get(unitId);
             if (taker != null)

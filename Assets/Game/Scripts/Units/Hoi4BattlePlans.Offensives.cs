@@ -586,7 +586,7 @@ namespace Hoi4.Units
             var zone = new HashSet<ushort>();
             toTarget = new Dictionary<ushort, int>();
             ushort holder = Ctrl(o.Target);
-            if (holder == 0 || holder == o.Owner) return zone;
+            if (holder == 0 || holder == o.Owner || !gameState.Diplomacy.IsAtWar(o.Owner, holder)) return zone; // taken (an ally's counts)
             bool Walk(ushort p) => Ctrl(p) == holder && !Hoi4Regions.IsImpassable(p);
 
             // Hops from the front: 1 for the holder's provinces across the army's lines against it

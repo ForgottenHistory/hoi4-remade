@@ -79,6 +79,16 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   combat from 9 to 29. Our world has as many divisions as HOI4's (3,075 against 2,668 in 1944). Navy, by its parts
   (perf.tsv `navy_*`, 1941): spotting 25 ms (each spotter summed every ship in its region: fixed, summed once per
   region), battles 12. The 800 single-ship task forces held at sea are fixed too, but cost little.
+- **Armies without a size goal (the slowdown's main cause):** our simulation costs a flat ~70 µs per division per
+  game day from 1936 to 1945; it slows because our world grows from 1,100 to 4,400 divisions, HOI4's to 2,700.
+  Our recruitment AI trains whatever manpower and equipment allow. HOI4's AI wants a number of divisions
+  (`WANTED_UNITS_*` in `00_defines.lua`: fronts 0.35, military factories 0.45 with INDUSTRY_FACTOR 1.6, manpower
+  0.3 per 21,000 men, a threat factor, at most 500) and builds factories and stockpiles beyond it. Mid-1944, HOI4
+  against ours: Dutch East Indies 19 / 297, Guangxi 3 / 271, Switzerland 30 / 115 (with 31 military factories
+  against our 6), Spain 88 / 218, Germany 358 / 610.
+- **Daily replans:** Italy replanned every day of 1942 over a "breach" at an impassable province (fixed: the
+  breach check skips impassable land as the line's choice does); France every day over front provinces its
+  small overseas armies never reach (fixed: only more uncovered than right after the plan counts).
 - **Naval battles that don't end:** one lasted 545 hours; in October 1941 Romanian submarines had been "escaping" a
   British convoy and Greek destroyers for 3 days. HOI4's battles end in hours to a few days. Every battle-hour costs
   (~0.07 ms), so these add up; and they keep ships out of the war.

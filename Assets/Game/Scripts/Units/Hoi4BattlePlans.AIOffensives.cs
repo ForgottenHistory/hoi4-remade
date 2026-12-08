@@ -302,7 +302,8 @@ namespace Hoi4.Units
             foreach (var o in st.Offensives)
             {
                 ushort holder = hourCtrl[o.Target];
-                if (holder == country)
+                // taken: ours, or a co-belligerent's (land taken pushing from an ally's goes to the ally, Hoi4Occupation)
+                if (holder == country || (holder != 0 && !gameState.Diplomacy.IsAtWar(country, holder)))
                 {
                     if (o.Runner != null) foreach (int a in o.Runner.Armies) st.Outcomes.Add((today, a, 1)); // momentum (feedback)
                     Core.Recording.SessionRecorder.Note("ai_offensive", "reached", country, 0, o.Target, 0, $"{o.What} after {today - o.Day} days");
