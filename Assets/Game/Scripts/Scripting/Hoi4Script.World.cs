@@ -69,10 +69,18 @@ namespace Hoi4.Scripts
                 foreach (string type in names)
                 {
                     var cmp = t.Table(type);
-                    double have = EquipmentStock(c, type);
-                    all &= cmp.IsValid ? Compare(cmp[1].String ?? ">=", have, cmp[2].Number()) : Compare(">=", have, t.Number(type));
+                    all &= cmp.IsValid ? EquipmentHolds(c, type, cmp[1].String, cmp[2].Number()) : EquipmentHolds(c, type, ">=", t.Number(type));
                 }
                 call.Return(all);
+            });
+            country.SetMethod("army_manpower_in_state", (ref ScriptCall call) =>
+            {
+                // { state = 467, amount = { "<", 9600 } } (or amount = n: at least)
+                var t = call.Table(1);
+                int s = t["state"].Object<StateScope>()?.Id ?? (int)t.Number("state", -1);
+                double men = ArmyManpowerInState(call.Self<CountryScope>().Id, s);
+                var amount = t.Table("amount");
+                call.Return(amount.IsValid ? Compare(amount[1].String ?? ">=", men, amount[2].Number()) : Compare(">=", men, t.Number("amount")));
             });
             country.SetMethod("has_navy_size", (ref ScriptCall call) => call.Return(SizeHolds(call.Table(1), 0)));
             country.SetMethod("has_deployed_air_force_size", (ref ScriptCall call) => call.Return(SizeHolds(call.Table(1), 0)));
@@ -145,6 +153,27 @@ namespace Hoi4.Scripts
         }
 
         /// <summary>The country's divisions, in the state's provinces (state -1: anywhere).</summary>
+        /// <summary>army_manpower_in_state: the men of the country's divisions standing in the state (HOI4 counts the
+        /// army's manpower there).</summary>
+        static double ArmyManpowerInState(ushort country, int state)
+        {
+            var divisions = Hoi4Divisions.Instance;
+            if (divisions == null || country == 0 || state < 0) return 0;
+            var units = gameState.Units;
+            double men = 0;
+            foreach (ushort id in units.GetCountryUnits(country))
+            {
+                if (Hoi4Regions.State(units.GetUnit(id).provinceID) != state) continue;
+                var d = divisions.Get(id);
+                if (d != null) men += d.Men.ToDouble();
+            }
+            return men;
+        }
+
+        /// <summary>has_equipment's test for one type: { "&gt;", 500 } or a bare amount (at least).</summary>
+        static bool EquipmentHolds(ushort country, string type, string op, double amount) =>
+            Compare(op ?? ">=", EquipmentStock(country, type), amount);
+
         static int DivisionsOf(ushort country, int state)
         {
             var divisions = Hoi4Divisions.Instance;

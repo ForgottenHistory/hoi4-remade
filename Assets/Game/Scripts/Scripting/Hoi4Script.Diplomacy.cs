@@ -23,6 +23,10 @@ namespace Hoi4.Scripts
     /// </summary>
     public static partial class Hoi4Script
     {
+        /// <summary>has_opinion: the country's opinion of OTHER against a value (no OTHER: an opinion of 0).</summary>
+        static bool OpinionHolds(ushort country, ushort other, string op, double value) =>
+            Compare(op, other != 0 ? Hoi4Diplomacy.Opinion(country, other).ToDouble() : 0, value);
+
         static void DiplomacyBindings(ScriptType t)
         {
             // ---- factions
@@ -112,10 +116,9 @@ namespace Hoi4.Scripts
                 // { target = X, value = { op, v } } (or value = v: equal)
                 var b = call.Table(1);
                 ushort other = TableCountry(b, "target").Id;
-                double have = other != 0 ? Hoi4Diplomacy.Opinion(call.Self<CountryScope>().Id, other).ToDouble() : 0;
                 var v = b["value"];
-                if (v.Kind == ScriptValueKind.Table) call.Return(Compare(v.Table[1].String, have, v.Table[2].Number()));
-                else call.Return(Compare("=", have, v.Number()));
+                if (v.Kind == ScriptValueKind.Table) call.Return(OpinionHolds(call.Self<CountryScope>().Id, other, v.Table[1].String, v.Table[2].Number()));
+                else call.Return(OpinionHolds(call.Self<CountryScope>().Id, other, "=", v.Number()));
             });
             t.SetMethod("has_opinion_modifier", (ref ScriptCall call) =>
                 call.Return(Hoi4Diplomacy.HasOpinionModifier(call.Self<CountryScope>().Id, 0, call.String(1))));

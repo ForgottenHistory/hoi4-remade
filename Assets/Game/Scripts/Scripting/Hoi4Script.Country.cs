@@ -163,12 +163,11 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("is_ally_with", (ref ScriptCall call) =>
             {
-                ushort id = call.Self<CountryScope>().Id, other = CountryArg(ref call, 1).Id;
-                call.Return(id != 0 && other != 0 && id != other && gameState.Diplomacy != null && gameState.Diplomacy.AreAllied(id, other));
+                call.Return(Allied(call.Self<CountryScope>().Id, CountryArg(ref call, 1).Id));
             });
             t.SetMethod("is_neighbor_of", (ref ScriptCall call) =>
                 call.Return(Neighbours(call.Self<CountryScope>().Id).Contains(CountryArg(ref call, 1))));
-            t.SetMethod("has_non_aggression_pact_with", (ref ScriptCall call) => call.Return(Pact(ref call, (d, a, b) => d.HasNonAggressionPact(a, b))));
+            t.SetMethod("has_non_aggression_pact_with", (ref ScriptCall call) => call.Return(NonAggressionPact(call.Self<CountryScope>().Id, CountryArg(ref call, 1).Id)));
             t.SetMethod("has_guaranteed", (ref ScriptCall call) => call.Return(Pact(ref call, (d, a, b) => d.IsGuaranteeing(a, b))));
             t.SetMethod("is_guaranteed_by", (ref ScriptCall call) => call.Return(Pact(ref call, (d, a, b) => d.IsGuaranteeing(b, a))));
             t.SetMethod("gives_military_access_to", (ref ScriptCall call) => call.Return(Pact(ref call, (d, a, b) => d.HasMilitaryAccess(a, b))));
@@ -399,6 +398,21 @@ namespace Hoi4.Scripts
         }
 
         /// <summary>A two-country diplomacy question about this country (a) and the argument (b).</summary>
+        static bool Allied(ushort id, ushort other) =>
+            id != 0 && other != 0 && id != other && gameState.Diplomacy != null && gameState.Diplomacy.AreAllied(id, other);
+
+        static bool NonAggressionPact(ushort id, ushort other) =>
+            id != 0 && other != 0 && gameState.Diplomacy != null && gameState.Diplomacy.HasNonAggressionPact(id, other);
+
+        /// <summary>The state's region (strategic region), from its first province.</summary>
+        static bool InRegion(int state, int region)
+        {
+            foreach (ushort p in Hoi4Regions.ProvincesOf(state)) return Hoi4Regions.Region(p) == region;
+            return false;
+        }
+
+        static double CommandPowerOf(ushort country) => Hoi4.Modifiers.Hoi4CommandPower.Of(country).ToDouble();
+
         static bool Pact(ref ScriptCall call, System.Func<Core.Diplomacy.DiplomacySystem, ushort, ushort, bool> ask)
         {
             ushort id = call.Self<CountryScope>().Id, other = CountryArg(ref call, 1).Id;

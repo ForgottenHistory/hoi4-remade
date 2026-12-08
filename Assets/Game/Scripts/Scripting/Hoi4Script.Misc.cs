@@ -91,11 +91,7 @@ namespace Hoi4.Scripts
 
             // region = 12: the state lies in that strategic region
             state.SetMethod("region", (ref ScriptCall call) =>
-            {
-                int want = (int)call.Number(1), s = call.Self<StateScope>().Id;
-                foreach (ushort p in Hoi4Regions.ProvincesOf(s)) { call.Return(Hoi4Regions.Region(p) == want); return; }
-                call.Return(false);
-            });
+                call.Return(InRegion(call.Self<StateScope>().Id, (int)call.Number(1))));
         }
 
         /// <summary>amount_taken_ideas: the advisors hired in the slots (every advisor slot when none is named) and

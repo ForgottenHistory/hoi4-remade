@@ -29,7 +29,7 @@ namespace Hoi4.Scripts
                 Hoi4.Modifiers.Hoi4CommandPower.Add(call.Self<CountryScope>().Id, FP.FromDouble(amount));
             });
             country.SetMethod("command_power", (ref ScriptCall call) =>
-                call.Return(Compare(ref call, 1, Hoi4.Modifiers.Hoi4CommandPower.Of(call.Self<CountryScope>().Id).ToDouble())));
+                call.Return(Compare(ref call, 1, CommandPowerOf(call.Self<CountryScope>().Id))));
             country.SetMethod("has_template", (ref ScriptCall call) =>
             {
                 string tag = call.Self<CountryScope>().Tag;

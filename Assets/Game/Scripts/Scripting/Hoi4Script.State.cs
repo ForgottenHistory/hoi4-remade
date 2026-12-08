@@ -27,6 +27,12 @@ namespace Hoi4.Scripts
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStateFlags() => stateFlags.Clear();
 
+        static bool OnContinent(int state, string continent)
+        {
+            var info = Hoi4StateData.Get(state);
+            return info != null && info.Continent == continent;
+        }
+
         /// <summary>A state trigger's country argument: OWNER is the state's owner (HOI4's is_controlled_by = OWNER),
         /// CONTROLLER its controller (is_fully_controlled_by = controller), else a country as CountryArg reads it.
         /// Both were read as no country, so those triggers never held (the trigger trees had them right).</summary>
@@ -130,10 +136,7 @@ namespace Hoi4.Scripts
             t.SetMethod("is_claimed_by", (ref ScriptCall call) =>
                 call.Return(Hoi4.War.Hoi4Territory.IsClaimedBy(call.Self<StateScope>().Id, CountryArg(ref call, 1).Tag)));
             t.SetMethod("is_on_continent", (ref ScriptCall call) =>
-            {
-                var info = Hoi4StateData.Get(call.Self<StateScope>().Id);
-                call.Return(info != null && info.Continent == call.String(1));
-            });
+                call.Return(OnContinent(call.Self<StateScope>().Id, call.String(1))));
             t.SetMethod("add_claim_by", (ref ScriptCall call) =>
             {
                 var who = CountryArg(ref call, 1);

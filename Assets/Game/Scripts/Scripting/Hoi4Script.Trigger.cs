@@ -616,6 +616,75 @@ namespace Hoi4.Scripts
                 case "is_puppet_of": leaf = OnCountry((c, o) => Hoi4Diplomacy.OverlordOf(c) == o && Hoi4Diplomacy.IsPuppet(c)); break;
                 case "has_offensive_war": leaf = Bool(c => Hoi4Diplomacy.HasOffensiveWar(c)); break;
                 case "has_defensive_war": leaf = Bool(c => Hoi4Diplomacy.HasDefensiveWar(c)); break;
+                case "region": leaf = isNumber && op == "=" ? new LeafNode(1, (in TriggerContext x, TriggerScope s, TriggerScope p) => YesNo(InRegion(s.Id, (int)number))) : null; break;
+                case "command_power": leaf = Number(CommandPowerOf); break;
+                case "is_ally_with": leaf = OnCountry(Allied); break;
+                case "has_non_aggression_pact_with": leaf = OnCountry(NonAggressionPact); break;
+                case "has_wargoal_against": leaf = OnCountry((c, o) => Hoi4Diplomacy.HasWarGoal(c, o)); break;
+                case "has_active_resistance": leaf = !isBool ? null : new LeafNode(1, (in TriggerContext x, TriggerScope s, TriggerScope p) => YesNo(false == flag)); break; // no resistance yet: as its method
+                case "is_on_continent": leaf = Text(1, st => OnContinent(st, text)); break;
+                case "has_variable":
+                    leaf = text == null ? null : new LeafNode(2, (in TriggerContext x, TriggerScope s, TriggerScope p) =>
+                    {
+                        bool? has = TreeHasVariable(s.IsState, s.Id, text);
+                        return has == null ? Open : YesNo(has.Value);
+                    });
+                    break;
+                case "has_opinion":
+                {
+                    // { target = X, value = { op, n } } (value = n: equal)
+                    if (v.Kind != ScriptValueKind.Table) break;
+                    var target = TriggerRef.Of(v.Table["target"]);
+                    var value = v.Table["value"];
+                    string cmp = value.Kind == ScriptValueKind.Table ? value.Table[1].String : "=";
+                    double n = value.Kind == ScriptValueKind.Table ? value.Table[2].Number() : value.Number();
+                    if (!target.Valid || cmp == null || (value.Kind != ScriptValueKind.Table && value.Kind != ScriptValueKind.Number)) break;
+                    leaf = new LeafNode(0, (in TriggerContext x, TriggerScope s, TriggerScope p) =>
+                    {
+                        ushort other = target.Country(in x, s, p);
+                        return other == 0 ? Open : YesNo(OpinionHolds((ushort)s.Id, other, cmp, n));
+                    });
+                    break;
+                }
+                case "has_equipment":
+                {
+                    // { infantry_equipment = { ">", 500 } }: every listed type must hold
+                    if (v.Kind != ScriptValueKind.Table) break;
+                    var names = new List<string>();
+                    v.Table.FieldNames(names);
+                    if (names.Count == 0) break;
+                    var reqs = new (string type, string op, double n)[names.Count];
+                    bool ok = true;
+                    for (int i = 0; i < names.Count; i++)
+                    {
+                        var e = v.Table[names[i]];
+                        if (e.Kind == ScriptValueKind.Table) reqs[i] = (names[i], e.Table[1].String, e.Table[2].Number());
+                        else if (e.Kind == ScriptValueKind.Number) reqs[i] = (names[i], ">=", e.Number());
+                        else ok = false;
+                    }
+                    if (!ok) break;
+                    leaf = new LeafNode(0, (in TriggerContext x, TriggerScope s, TriggerScope p) =>
+                    {
+                        foreach (var q in reqs) if (!EquipmentHolds((ushort)s.Id, q.type, q.op, q.n)) return No;
+                        return Yes;
+                    });
+                    break;
+                }
+                case "army_manpower_in_state":
+                {
+                    // { state = 467, amount = { "<", 9600 } } (amount = n: at least)
+                    if (v.Kind != ScriptValueKind.Table) break;
+                    var sv = v.Table["state"];
+                    var amount = v.Table["amount"];
+                    if (sv.Kind != ScriptValueKind.Number) break;
+                    int st = (int)sv.Number();
+                    string cmp = amount.Kind == ScriptValueKind.Table ? amount.Table[1].String ?? ">=" : ">=";
+                    double n = amount.Kind == ScriptValueKind.Table ? amount.Table[2].Number() : amount.Number();
+                    if (amount.Kind != ScriptValueKind.Table && amount.Kind != ScriptValueKind.Number) break;
+                    leaf = new LeafNode(0, (in TriggerContext x, TriggerScope s, TriggerScope p) =>
+                        YesNo(Compare(cmp, ArmyManpowerInState((ushort)s.Id, st), n)));
+                    break;
+                }
                 case "has_added_tension_amount": leaf = Number(c => Hoi4.War.Hoi4WorldTension.GeneratedBy(c).ToDouble()); break;
                 default:
                     // party popularity: fascism > 0.5

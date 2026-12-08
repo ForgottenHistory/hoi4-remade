@@ -23,6 +23,18 @@ namespace Hoi4.Scripts
         static readonly Dictionary<long, Dictionary<string, FP>> variables = new Dictionary<long, Dictionary<string, FP>>();
         static readonly Dictionary<string, FP> tempVariables = new Dictionary<string, FP>();
 
+        static bool HasVariable(long key, string name) => variables.TryGetValue(key, out var vars) && vars.ContainsKey(name);
+
+        /// <summary>has_variable in a trigger tree: a plain name (no scope, @ or array) of a country or a state;
+        /// null (open) for the rest, and while a temp variable of the name is set (a trigger run sets them).</summary>
+        internal static bool? TreeHasVariable(bool isState, int id, string name)
+        {
+            if (tempVariables.ContainsKey(name)) return null;
+            if (name.StartsWith("var:", System.StringComparison.Ordinal)) name = name.Substring(4);
+            if (name.IndexOf('.') >= 0 || name.IndexOf('@') >= 0 || name.IndexOf('^') >= 0) return null;
+            return HasVariable(isState ? (2L << 32) | (uint)id : (1L << 32) | (uint)id, name);
+        }
+
         static long KeyOf(ScriptObject scope) =>
             scope is CountryScope c ? (1L << 32) | c.Id : scope is StateScope s ? (2L << 32) | (uint)s.Id : GlobalKey;
 
@@ -295,7 +307,7 @@ namespace Hoi4.Scripts
                 if (name == null) { call.Return(false); return; }
                 if (tempVariables.ContainsKey(name)) { call.Return(true); return; }
                 var (key, bare) = Resolve(call.Self<ScriptObject>(), name);
-                call.Return(variables.TryGetValue(key, out var vars) && vars.ContainsKey(bare));
+                call.Return(HasVariable(key, bare));
             });
         }
     }
