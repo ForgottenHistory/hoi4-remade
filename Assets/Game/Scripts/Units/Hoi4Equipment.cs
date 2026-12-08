@@ -281,8 +281,22 @@ namespace Hoi4.Units
                     for (int a = 0; a < n; a++)
                     {
                         var mix = mixes?[a];
-                        for (int tier = 8; tier >= 0 && stock[a] > FP.Zero; tier--)
-                            delivered[country][a] += Share(consumers, tier, a, ref stock[a], mix);
+                        if (stock[a] > FP.Zero)
+                        {
+                            // each division's want once (it depends on the division alone), only those short of it:
+                            // the tiers below used to walk every division twice each, 18 passes per archetype
+                            wanting.Clear();
+                            int top = -1;
+                            foreach (var (d, p) in consumers)
+                            {
+                                FP w = Want(d, a);
+                                if (w <= FP.Zero) continue;
+                                wanting.Add((d, p, w));
+                                if (p > top) top = p;
+                            }
+                            for (int tier = System.Math.Min(8, top); tier >= 0 && stock[a] > FP.Zero; tier--)
+                                delivered[country][a] += Share(wanting, tier, a, ref stock[a], mix);
+                        }
                         if (mix != null && mix.Count > 0 && stock[a] > FP.Zero)
                             upgraded[country][a] += Upgrade(consumers, a, ref stock[a], mix);
                     }
@@ -298,18 +312,21 @@ namespace Hoi4.Units
         /// <summary>Equipment of one archetype to everyone of one priority: what each wants (up to 10% of its need a
         /// day), all of it when the stockpile covers the total, else the same fraction of it for each. Returns what
         /// was given.</summary>
-        FP Share(List<(Hoi4Division division, int priority)> consumers, int priority, int a, ref FP stock, Hoi4EquipmentMix mix)
+        // the divisions short of the archetype being shared, in the consumers' order, with their want (SimulateDay)
+        readonly List<(Hoi4Division division, int priority, FP want)> wanting = new List<(Hoi4Division, int, FP)>();
+
+        FP Share(List<(Hoi4Division division, int priority, FP want)> wanting, int priority, int a, ref FP stock, Hoi4EquipmentMix mix)
         {
             FP wanted = FP.Zero;
-            foreach (var (d, p) in consumers)
-                if (p == priority) wanted += Want(d, a);
+            foreach (var (_, p, w) in wanting)
+                if (p == priority) wanted += w;
             if (wanted <= FP.Zero) return FP.Zero;
             FP fraction = stock >= wanted ? FP.One : stock / wanted;
             FP given = FP.Zero;
-            foreach (var (d, p) in consumers)
+            foreach (var (d, p, w) in wanting)
             {
                 if (p != priority) continue;
-                FP give = FP.Min(Want(d, a) * fraction, stock - given);
+                FP give = FP.Min(w * fraction, stock - given);
                 if (give <= FP.Zero) continue;
                 Hand(d, a, give, stock - given, mix, true);
                 given += give;
