@@ -27,6 +27,19 @@ namespace Hoi4.Scripts
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStateFlags() => stateFlags.Clear();
 
+        /// <summary>A state trigger's country argument: OWNER is the state's owner (HOI4's is_controlled_by = OWNER),
+        /// CONTROLLER its controller (is_fully_controlled_by = controller), else a country as CountryArg reads it.
+        /// Both were read as no country, so those triggers never held (the trigger trees had them right).</summary>
+        static ushort StateCountryArg(ref ScriptCall call, int index)
+        {
+            var value = call[index];
+            if (value.Kind == ScriptValueKind.String && string.Equals(value.String, "OWNER", System.StringComparison.OrdinalIgnoreCase))
+                return StateOwner(call.Self<StateScope>().Id);
+            if (value.Kind == ScriptValueKind.String && string.Equals(value.String, "CONTROLLER", System.StringComparison.OrdinalIgnoreCase))
+                return StateController(call.Self<StateScope>().Id);
+            return CountryArg(ref call, index).Id;
+        }
+
         // demilitarized zones: the start's (Hoi4StateData), then as set_demilitarized_zone changes them
         static readonly HashSet<int> demilitarized = new HashSet<int>();
         static bool demilitarizedLoaded;
@@ -53,19 +66,19 @@ namespace Hoi4.Scripts
                 call.Return(Hoi4Regions.IsImpassableState(call.Self<StateScope>().Id) == call.Bool(1)));
             t.SetMethod("is_owned_by", (ref ScriptCall call) =>
             {
-                ushort who = CountryArg(ref call, 1).Id;
+                ushort who = StateCountryArg(ref call, 1);
                 call.Return(who != 0 && StateOwner(call.Self<StateScope>().Id) == who);
             });
             t.SetMethod("is_controlled_by", (ref ScriptCall call) =>
             {
-                ushort who = CountryArg(ref call, 1).Id;
+                ushort who = StateCountryArg(ref call, 1);
                 call.Return(who != 0 && StateController(call.Self<StateScope>().Id) == who);
             });
             t.SetMethod("is_fully_controlled_by", (ref ScriptCall call) =>
             {
                 // every province controlled by it, whoever owns the state (it was owned and controlled: occupied land
                 // never counted, and Italy's call to Aussa, BBA_italo_ethiopian_war_events.400, never came)
-                call.Return(FullyControls(CountryArg(ref call, 1).Id, call.Self<StateScope>().Id));
+                call.Return(FullyControls(StateCountryArg(ref call, 1), call.Self<StateScope>().Id));
             });
             t.SetMethod("is_core_of", (ref ScriptCall call) =>
             {

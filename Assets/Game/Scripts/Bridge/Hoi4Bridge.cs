@@ -406,6 +406,20 @@ namespace Hoi4.Bridge
                     Check(kv.Key + " visible", kv.Value.Visible, c, 0, true);
                     Check(kv.Key + " available", kv.Value.Available, c, 0, true);
                 }
+            var focus = Hoi4.Focus.Hoi4Focus.Instance;     // each country's own tree
+            if (focus != null && focus.IsReady)
+                foreach (ushort c in countries)
+                {
+                    var tree = focus.Tree(c);
+                    if (tree == null) continue;
+                    foreach (int i in tree.Focuses)
+                    {
+                        var f = focus.Focus(i);
+                        Check("focus " + f.Id + " available", f.Available, c, 0, true);
+                        Check("focus " + f.Id + " allow_branch", f.AllowBranch, c, 0, true);
+                        Check("focus " + f.Id + " bypass", f.Bypass, c, 0, true);
+                    }
+                }
             for (int i = 0; i < decisions.DecisionCount; i++)
             {
                 var d = decisions.Decision(i);

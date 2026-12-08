@@ -1016,6 +1016,9 @@ def focus_lines(block, stats, ind="  "):
             out += trigger_field(FOCUS_TRIGGERS[k], v, stats, ind, shown=k == "available")
             if k == "available":
                 out += tree_field("available", v, stats, ind)
+            if k in ("available", "allow_branch", "bypass"):
+                # also as data, which C# answers first (Hoi4Trigger): the focus AI asks these for every focus daily
+                out += data_tree_field(FOCUS_TRIGGERS[k], v, stats, ind)
         elif k in FOCUS_EFFECTS:
             out += function_field(FOCUS_EFFECTS[k], effects(v, Ctx(stats), ind + "  "), ind)
         elif k == "ai_will_do":

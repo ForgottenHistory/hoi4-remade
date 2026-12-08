@@ -22,7 +22,7 @@ namespace Hoi4.Focus
         public int[][] Prerequisites = System.Array.Empty<int[]>();  // every group needs one of its focuses done
         public int[] Exclusive = System.Array.Empty<int>();          // mutually exclusive: none of these may be done
         public string[] Filters = System.Array.Empty<string>();
-        public ScriptFunctionRef Available, Bypass, AllowBranch;     // triggers of the country (not valid: none, holds)
+        public Hoi4Trigger Available, Bypass, AllowBranch;           // triggers of the country (not valid: none, holds), with their data trees
         public ScriptTable AvailableTree;                            // available as lines for the detail window (Hoi4TriggerText)
         public ScriptFunctionRef Reward, OnSelect, OnBypass;         // effects
         public ScriptFunctionRef ShownReward;                        // listed in place of the reward's own effects (complete_tooltip)
@@ -293,7 +293,7 @@ namespace Hoi4.Focus
                 RawX = (int)t.Number("x"), RawY = (int)t.Number("y"), RelativeTo = t.String("relative_to"),
                 Days = Mathf.Max(1, Mathf.RoundToInt((float)(t.Number("cost", 10) * PointDays))),
                 Filters = Strings(t.Table("filters")), ExclusiveIds = Strings(t.Table("mutually_exclusive")),
-                Available = t.Function("available"), Bypass = t.Function("bypass"), AllowBranch = t.Function("allow_branch"),
+                Available = Hoi4Trigger.Read(t, "available"), Bypass = Hoi4Trigger.Read(t, "bypass"), AllowBranch = Hoi4Trigger.Read(t, "allow_branch"),
                 AvailableTree = t.Table("available_tt"),
                 Reward = t.Function("reward"), OnSelect = t.Function("on_select"), OnBypass = t.Function("on_bypass"),
                 ShownReward = t.Function("shown_reward"), Cancelable = t.Bool("cancelable", true),
