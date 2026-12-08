@@ -300,11 +300,35 @@ namespace Hoi4.Units
         /// The units of the counter under a screen position (topmost first), mirroring the
         /// Hoi4/UnitCounter vertex shader's size and placement. False when none or counters are hidden.
         /// </summary>
+        // TryPick's last answer: the unit selection asks every frame whether the pointer is over a counter, and the
+        // answer only changes with the pointer, the camera or the counters (it looked at all 1,400 counters a frame)
+        Vector2 pickScreen;
+        Matrix4x4 pickView, pickProjection;
+        List<Stack> pickStacks;
+        bool pickHidden, pickHit;
+        IReadOnlyList<ushort> pickUnits;
+
         public bool TryPick(Vector2 screen, out IReadOnlyList<ushort> units)
         {
             units = null;
             var cam = Camera.main;
             if (cam == null || stacks.Count == 0 || Hidden) return false;
+            var view = cam.worldToCameraMatrix;
+            var projection = cam.projectionMatrix;
+            if (pickStacks == stacks && !pickHidden && screen == pickScreen && view == pickView && projection == pickProjection)
+            {
+                units = pickUnits;
+                return pickHit;
+            }
+            pickStacks = stacks; pickHidden = Hidden; pickScreen = screen; pickView = view; pickProjection = projection;
+            pickHit = Pick(screen, cam, out pickUnits);
+            units = pickUnits;
+            return pickHit;
+        }
+
+        bool Pick(Vector2 screen, Camera cam, out IReadOnlyList<ushort> units)
+        {
+            units = null;
             float p11 = Mathf.Abs(cam.projectionMatrix[1, 1]);
             // Drawn north to south, so the last hit is the one on top
             for (int i = stacks.Count - 1; i >= 0; i--)
