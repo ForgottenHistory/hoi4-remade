@@ -15,7 +15,7 @@ namespace Hoi4.Units
     ///   divisions facing it (within FacingHops) times HoldMin..HoldMax by the danger to the homeland (HomeCosts:
     ///   the enemy's cheapest route from there to our core victory points), whichever is more (the main effort
     ///   AttackRatio times them), and a score (times 1 + danger) from the cheapest route on to an enemy's victory points (RouteCosts:
-    ///   (0.25 + surrender progress) x 10 / (1 + cost); no route: 0, the theatre only holds). The main effort is
+    ///   (0.25 + surrender progress) x 10 / (1 + cost); no route: 0). The main effort is
     ///   the best score, kept CommitDays unless another scores ScoreToSwitch times better (it follows its armies).
     /// - Budget: each theatre its need, the spare shared in proportion to the needs; short of divisions, each the
     ///   same fraction of its need. Capped by supply (SupplyCap: SupplyOverstack times what the theatre's front
@@ -67,6 +67,7 @@ namespace Hoi4.Units
         static int MaxTransferHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.MaxTransferHops; // a division joins an army only this close to its section (walkable land)
         static FP TransferKm => Hoi4.AI.Hoi4AIDefines.Acting.Country.TransferKm; // a whole army takes over another theatre only this close
         static FP ObjectiveBase => Hoi4.AI.Hoi4AIDefines.Acting.Country.ObjectiveBase;   // a route to a victory point starts at 8 / (1 + VP / 5): bigger ones pull harder
+        static FP DetachedObjective => Hoi4.AI.Hoi4AIDefines.Acting.Country.DetachedObjective; // ... times this on land apart from the enemy's main body
         static FP ScoreScale => Hoi4.AI.Hoi4AIDefines.Acting.Country.ScoreScale;
         static FP HomeScale => Hoi4.AI.Hoi4AIDefines.Acting.Country.HomeScale;     // danger 0.5 at a route home costing 10 (about 10 plains provinces)
         static FP HoldMin => Hoi4.AI.Hoi4AIDefines.Acting.Country.HoldMin; // a front's need: the enemy facing it times HoldMin (far from home) ...
@@ -152,7 +153,7 @@ namespace Hoi4.Units
 
         readonly Dictionary<ushort, AIState> aiStates = new Dictionary<ushort, AIState>();
         // Per enemy, today: each province of its land -> the cost of the cheapest route from there to one of the
-        // victory points of its main body (RouteCosts)
+        // victory points of its piece of land (RouteCosts)
         readonly Dictionary<ushort, Dictionary<ushort, FP>> routes = new Dictionary<ushort, Dictionary<ushort, FP>>();
         int routesDay = -1;
 
@@ -184,8 +185,8 @@ namespace Hoi4.Units
         static bool ShowAIPreference => false;
 #endif
 
-        /// <summary>The cost of the cheapest route from an enemy province on to that enemy's victory points (its
-        /// main body's), today; false when none leads there (a pocket, a colony, or not its land).</summary>
+        /// <summary>The cost of the cheapest route from an enemy province on to that enemy's victory points (of the
+        /// piece of land it is on), today; false when none leads there (a piece without victory points, or not its land).</summary>
         public bool TryRouteCost(ushort enemy, ushort province, out FP cost)
         {
             cost = FP.MaxValue;
@@ -1780,9 +1781,9 @@ namespace Hoi4.Units
 
         /// <summary>
         /// Route costs on an enemy's land (after hoi4-custom-ai's planner): a cheapest-route search from the victory
-        /// points of its main body (its largest connected piece of land, weighted by victory points and size;
-        /// pockets and colonies hold no objectives), each starting at ObjectiveBase / (1 + VP / 5) so bigger
-        /// points pull harder. Entering a province costs its terrain (movement cost / (1 + attack modifier):
+        /// points of each connected piece of its land, each starting at ObjectiveBase / (1 + VP / 5) so bigger
+        /// points pull harder, times DetachedObjective off its main body (the piece largest by victory points and
+        /// size): a front touching only a colony or a pocket still has a route (Italy's East Africa from Ethiopia). Entering a province costs its terrain (movement cost / (1 + attack modifier):
         /// plains 1, forest 1.8, hills 2, marsh 3.3, mountain 4) times 1 + its defenders (divisions, by strength),
         /// plus 1 or 2 for a small or large river crossed. Once per enemy per day.
         /// </summary>
@@ -1798,10 +1799,10 @@ namespace Hoi4.Units
             var war = Hoi4.War.Hoi4War.Instance;
             int Vp(ushort p) => war != null ? war.VictoryPoints(p) : 0;
 
-            // main body
+            // its pieces of land, and the main body among them
             var seen = new HashSet<ushort>();
-            List<ushort> body = null;
-            int bodyWeight = -1;
+            var pieces = new List<List<ushort>>();
+            int body = -1, bodyWeight = -1;
             var sorted = new List<ushort>(land);
             sorted.Sort();
             foreach (ushort s in sorted)
@@ -1813,9 +1814,10 @@ namespace Hoi4.Units
                         if (land.Contains(n) && seen.Add(n)) piece.Add(n);
                 int w = piece.Count;
                 foreach (ushort p in piece) w += Vp(p);
-                if (w > bodyWeight) { bodyWeight = w; body = piece; }
+                pieces.Add(piece);
+                if (w > bodyWeight) { bodyWeight = w; body = pieces.Count - 1; }
             }
-            if (body == null) return result;
+            if (body < 0) return result;
 
             // defenders per province (divisions, by strength)
             var foe = new Dictionary<ushort, FP>();
@@ -1831,14 +1833,21 @@ namespace Hoi4.Units
             FP Step(ushort p) => TerrainStep(p) * (FP.One + (foe.TryGetValue(p, out FP f) ? f : FP.Zero));
 
             // cheapest routes from the objectives (Dijkstra; ties by province id)
+            // every piece's victory points are objectives (a front may touch only land apart from the main body:
+            // Italy's East Africa from Ethiopia, Libya from Egypt); those apart from the main body start
+            // DetachedObjective times as far, so where both are in reach the main body pulls harder
             var queue = new SortedSet<(long cost, ushort p)>();
-            foreach (ushort p in body)
+            for (int i = 0; i < pieces.Count; i++)
             {
-                int vp = Vp(p);
-                if (vp <= 0) continue;
-                FP c = ObjectiveBase / (FP.One + FP.FromInt(vp) / 5) + Step(p);
-                result[p] = c;
-                queue.Add((c.RawValue, p));
+                FP start = i == body ? ObjectiveBase : ObjectiveBase * DetachedObjective;
+                foreach (ushort p in pieces[i])
+                {
+                    int vp = Vp(p);
+                    if (vp <= 0) continue;
+                    FP c = start / (FP.One + FP.FromInt(vp) / 5) + Step(p);
+                    result[p] = c;
+                    queue.Add((c.RawValue, p));
+                }
             }
             while (queue.Count > 0)
             {

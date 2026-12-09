@@ -47,7 +47,10 @@ walk to (an ally's colonies across the sea) stays the ally's. The player's lines
   x the share of its front next to our lost land. China's divisions held Shanxi's front in the north while Japan
   took China's south; the plan note shows each theatre's `own`, `ally` and `liberate` provinces.
 - **Score:** (`ProgressBase` + the enemy's surrender progress) x `ScoreScale` / (1 + route cost on to the enemy's
-  victory points), times 1 + danger, times the liberation factor (above), times momentum. No route: the theatre only holds.
+  victory points), times 1 + danger, times the liberation factor (above), times momentum. Each connected piece of the
+  enemy's land has routes to its own victory points; off its main body they start `DetachedObjective` (2) times as
+  far, so a front touching only a colony or a pocket still ranks (Ethiopia against Italy's East Africa, Egypt against
+  Libya) while the main body pulls harder where both are in reach. No route (a piece without victory points): score 0.
 - **Posture:** the best score is the main effort; it attacks while its armies have `AttackRatio` (1.5) times what
   faces it. It is kept `CommitDays` (60) and a switch needs `ScoreToSwitch` (1.5) times its score. Any other theatre
   attacks once it has `OverwhelmRatio` (2) times what faces it, else holds.

@@ -17,6 +17,7 @@
     MaxTransferHops: 20,  // a division joins an army only this close to its section
     TransferKm: 1500,  // a whole army takes over another theatre only this close
     ObjectiveBase: 8,  // a route to a victory point starts at 8 / (1 + VP / 5)
+    DetachedObjective: 2,  // ... times this on land apart from the enemy's main body (a colony, a pocket)
     ScoreScale: 10,
     HomeScale: 10,  // danger 0.5 at a route home costing this
     HoldMin: 0.5,  // a front's need: the enemy facing it times HoldMin (far from home) ...

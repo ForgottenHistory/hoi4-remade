@@ -95,12 +95,6 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 
 ## War AI
 
-- **Main efforts with no route** (found 2026-12-09 by `report.py`'s `main-effort-no-route`): `RouteCosts` searches only
-  the enemy's main body (its largest connected land), so a front facing a part the enemy holds apart from it (Italy's
-  East Africa for Ethiopia; across the sea from the home country) gets cost `MaxValue`, score 0, and the main effort
-  falls to the tie-break. Ethiopia had it on 11 of 11 main efforts, Germany on 366 of 494 in `20261209_014120_BHU`. A
-  route to that piece's own victory points, or to the land the war goal names, would give those fronts a score.
-
 - **Reserve lines, not yet** (they replaced the defensive stance, 2026-12-08): the reserve on them counterattacking a
   breach or blocking around it (hoi4-custom-ai's fastest fifth at 1.5x); an army taking the nearest line's divisions
   when it is short (now any reserve division); no stack in a province with one way out; pulling back early from a

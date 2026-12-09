@@ -46,6 +46,7 @@ namespace Hoi4.AI
             public int MaxTransferHops = 20;  // a division joins an army only this close to its section
             public FP TransferKm = FP.FromInt(1500);       // a whole army takes over another theatre only this close
             public FP ObjectiveBase = FP.FromInt(8);       // a route to a victory point starts at 8 / (1 + VP / 5)
+            public FP DetachedObjective = FP.FromInt(2);   // ... times this on land apart from the enemy's main body (a colony, a pocket)
             public FP ScoreScale = FP.FromInt(10);
             public FP HomeScale = FP.FromInt(10);          // danger 0.5 at a route home costing this
             public FP HoldMin = FP.FromFraction(1, 2);     // a front's need: the enemy facing it times HoldMin (far from home) ...
