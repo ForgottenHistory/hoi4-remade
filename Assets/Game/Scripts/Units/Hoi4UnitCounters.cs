@@ -86,6 +86,7 @@ namespace Hoi4.Units
             public bool Attrition; // one of its divisions suffers attrition (Hoi4Supply): the red skull
             public Color32 Color; // the country's map colour, the counter's background
             public int Row; // place in the province's pile, 0 at the bottom
+            public ushort Toward; // moving: the next province of one of its divisions (the 3D figure faces it)
             public bool IsBattle; // a battle marker on a border, not a division counter (Count = attacker %)
             public float LowestSupply = 1f; // its divisions: the lowest supply ratio among them
             public int Supply; // the low supply crate: 0 none, 1 yellow, 2 orange, 3 red
@@ -310,6 +311,13 @@ namespace Hoi4.Units
         }
 
         /// <summary>Province centre on the terrain surface (where its counters stand).</summary>
+        /// <summary>Province centre on the map plane (y 0), as the counters' anchors.</summary>
+        public bool TryGetProvinceCenter(ushort province, out Vector3 world)
+        {
+            world = default;
+            return centers != null && centers.TryGetProvinceCenter(province, out world);
+        }
+
         public bool TryGetProvincePoint(ushort province, out Vector3 world)
         {
             world = default;
@@ -553,6 +561,7 @@ namespace Hoi4.Units
                 if (action < 3 && Hoi4Training.IsTraining(id)) action = 4; // on exercise: the cog
                 if (action > s.Action) s.Action = action;
                 if (action == 1 && Hoi4Redeployment.IsFlagged(id)) s.Rail = true;
+                if (action == 1 && s.Toward == 0 && queue.TryGetMovementState(id, out var moving)) s.Toward = moving.destinationProvinceID;
                 var armyOf = Hoi4Armies.Instance?.ArmyOf(id);
                 if (armyOf != null && armyOf.Owner != Hoi4Armies.Player && !Hoi4BattlePlans.ShowAIPlans) armyOf = null; // the AI's armies: not shown
                 if (s.ArmyId == 0) s.ArmyId = armyOf?.Id ?? 0;
@@ -614,6 +623,36 @@ namespace Hoi4.Units
             return result;
         }
 
+        /// <summary>The bottom counter of each province's pile (the player's when they have one there), for the
+        /// 3D figure that stands over it (Hoi4UnitModels). Rebuilt with the counters.</summary>
+        public struct Pile
+        {
+            public ushort Province, Country;
+            public string Tag;
+            public string Type;   // the counter's most common division type (its icon)
+            public int Action;    // 0 idle, 1 moving, 2 defending a battle, 3 attacking, 4 training
+            public ushort Toward; // moving: the province it heads for
+            public Vector3 Anchor;
+        }
+
+        public readonly List<Pile> Piles = new List<Pile>();
+        public event Action PilesChanged;
+
+        void PublishPiles()
+        {
+            Piles.Clear();
+            foreach (var s in stacks)
+            {
+                if (s.IsBattle || s.Row != 0) continue;
+                string type = "infantry";
+                int best = -1;
+                foreach (var kv in s.Types)
+                    if (kv.Value > best || (kv.Value == best && string.CompareOrdinal(kv.Key, type) < 0)) { best = kv.Value; type = kv.Key; }
+                Piles.Add(new Pile { Province = s.Province, Country = s.Country, Tag = s.Tag, Type = type, Action = s.Action, Toward = s.Toward, Anchor = s.Anchor });
+            }
+            PilesChanged?.Invoke();
+        }
+
         // --- Build ---------------------------------------------------------------------------
 
         // in a normal (not deep) profiler capture: which part of a rebuild costs
@@ -624,6 +663,7 @@ namespace Hoi4.Units
         void Rebuild()
         {
             using (CollectMarker.Auto()) stacks = CollectStacks();
+            PublishPiles();
             int cols = AtlasWidth / SlotW;
             AssignSlots();
             int rows = Mathf.Max(1, (slotContent.Count + cols - 1) / cols);
