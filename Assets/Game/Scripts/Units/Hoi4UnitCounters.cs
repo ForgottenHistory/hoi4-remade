@@ -22,7 +22,7 @@ namespace Hoi4.Units
     /// Counters are composed on the CPU into one atlas from the sprites under gfx/counters/
     /// (Tools/hoi4_convert.py) and drawn as one mesh by Hoi4/UnitCounter: a screen-space size
     /// above the terrain height, on top of the map; they shrink as the camera zooms out and fade
-    /// out where province borders do.
+    /// out where province borders do. A province's counters, every country's, pile up in one column.
     /// Rebuilt when units are created, destroyed or move. Replaces the StarterKit unit badges.
     /// </summary>
     public sealed class Hoi4UnitCounters : MonoBehaviour
@@ -33,9 +33,8 @@ namespace Hoi4.Units
         const int CounterW = 66, CounterH = 27, BodyW = 68, LeftMargin = 12, TopMargin = 4, SlotW = BodyW + LeftMargin,
                   SlotH = 29 + TopMargin;
         const int AtlasWidth = 2048;
-        const float StackSpacingPx = 70f;
         const float BaseYPx = -CounterH * 1.5f; // the lowest counter is centred on the province, not standing on it
-        const float RowSpacingPx = CounterH; // different templates of a country pile up flush, one counter above the other
+        const float RowSpacingPx = CounterH; // every counter in a province piles up flush, one above the other (HOI4)
 
         // Zoom is measured like the border fades: screen pixels per map (province bitmap) pixel
         [Tooltip("Screen pixels per counter pixel at full size")]
@@ -77,7 +76,6 @@ namespace Hoi4.Units
             public float Org, MaxOrg, Str, MaxStr;
             public readonly Dictionary<string, int> Types = new Dictionary<string, int>();
             public Vector3 Anchor;
-            public int IndexInProvince, StacksInProvince; // column among the countries in the province
             public string Template;
             public int GroupCount; // divisions of the template in the province, also when opened into single counters (keeps the pile's order)
             public int Battle; // battle bubble: 0 not the player's fight, 1 the player is losing, 2 winning
@@ -87,7 +85,7 @@ namespace Hoi4.Units
             public bool NoOrders; // a division of an army that follows no battle plan and no order: red exclamation mark
             public bool Attrition; // one of its divisions suffers attrition (Hoi4Supply): the red skull
             public Color32 Color; // the country's map colour, the counter's background
-            public int Row; // templates of one country stack upwards
+            public int Row; // place in the province's pile, 0 at the bottom
             public bool IsBattle; // a battle marker on a border, not a division counter (Count = attacker %)
             public float LowestSupply = 1f; // its divisions: the lowest supply ratio among them
             public int Supply; // the low supply crate: 0 none, 1 yellow, 2 orange, 3 red
@@ -576,6 +574,8 @@ namespace Hoi4.Units
                 }
             }
 
+            var playerState = StarterKit.Initializer.Instance?.PlayerState;
+            ushort player = playerState != null && playerState.HasPlayerCountry ? playerState.PlayerCountryId : (ushort)0;
             var result = new List<Stack>();
             var perProvince = new Dictionary<ushort, List<Stack>>();
             foreach (var s in byKey.Values)
@@ -591,32 +591,22 @@ namespace Hoi4.Units
             }
             foreach (var list in perProvince.Values)
             {
-                // Countries side by side, each country's templates piled up (biggest at the bottom)
-                list.Sort((a, b) => a.Country != b.Country ? a.Country.CompareTo(b.Country)
+                // One pile per province, as in HOI4: the player's counters at the bottom, then each other
+                // country's together, each country's templates biggest first
+                list.Sort((a, b) => a.Country != b.Country
+                    ? (a.Country == player) != (b.Country == player) ? (a.Country == player ? -1 : 1) : a.Country.CompareTo(b.Country)
                     : b.GroupCount != a.GroupCount ? b.GroupCount.CompareTo(a.GroupCount) : string.CompareOrdinal(a.Template, b.Template));
-                int column = -1, row = 0;
-                ushort last = 0;
-                var columns = new List<ushort>();
-                foreach (var s in list) if (columns.Count == 0 || columns[columns.Count - 1] != s.Country) columns.Add(s.Country);
-                foreach (var s in list)
-                {
-                    if (column < 0 || s.Country != last) { column++; row = 0; last = s.Country; }
-                    s.IndexInProvince = column;
-                    s.StacksInProvince = columns.Count;
-                    s.Row = row++;
-                }
+                for (int row = 0; row < list.Count; row++) list[row].Row = row;
             }
             foreach (var b in Hoi4Combat.Battles)
             {
                 if (!centers.TryGetProvinceCenter(b.From, out var p0) || !centers.TryGetProvinceCenter(b.To, out var p1)) continue;
                 // From the player's side: defending when the player holds the attacked province, attacking when
                 // the player holds the attackers' province; other countries' fights stay red
-                var playerState = StarterKit.Initializer.Instance?.PlayerState;
-                ushort player = playerState != null && playerState.HasPlayerCountry ? playerState.PlayerCountryId : (ushort)0;
                 int share = b.AttackerPercent, side = 0;
                 if (player != 0 && Hoi4Occupation.ControllerOf(gameState, b.To) == player) { share = 100 - share; side = share >= 50 ? 2 : 1; }
                 else if (player != 0 && Hoi4Occupation.ControllerOf(gameState, b.From) == player) side = share >= 50 ? 2 : 1;
-                result.Add(new Stack { IsBattle = true, Count = share, Battle = side, Anchor = (p0 + p1) * 0.5f, StacksInProvince = 1,
+                result.Add(new Stack { IsBattle = true, Count = share, Battle = side, Anchor = (p0 + p1) * 0.5f,
                                        Key = (((uint)b.From << 16) | b.To, BattleKey) });
             }
             // North first so southern counters draw on top (they are nearer the camera)
@@ -683,10 +673,9 @@ namespace Hoi4.Units
                 float u0 = (float)sx / AtlasWidth, u1 = (float)(sx + SlotW) / AtlasWidth;
                 float v1 = 1f - (float)sy / atlasHeight, v0 = 1f - (float)(sy + SlotH) / atlasHeight;
 
-                // Offsets in counter pixels from the anchor (x right, y up), stacks side by side
-                float shift = (s.IndexInProvince - (s.StacksInProvince - 1) * 0.5f) * StackSpacingPx;
-                float x0 = -BodyW * 0.5f - LeftMargin + shift, x1 = BodyW * 0.5f + shift;
-                s.X0 = -BodyW * 0.5f + shift; s.X1 = x1; // picking: the counter, not the mark strip
+                // Offsets in counter pixels from the anchor (x right, y up), one pile per province
+                float x0 = -BodyW * 0.5f - LeftMargin, x1 = BodyW * 0.5f;
+                s.X0 = -BodyW * 0.5f; s.X1 = x1; // picking: the counter, not the mark strip
                 float y0 = BaseYPx + s.Row * RowSpacingPx, y1 = y0 + SlotH; // bottom edge on the anchor (shader stands it up)
 
                 int v = i * 4;
