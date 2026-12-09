@@ -9,6 +9,7 @@ import argparse
 import re
 
 import _engine  # noqa: F401  (engine tools on the path, Recordings/ as the root)
+import names
 import rec
 
 
@@ -21,6 +22,7 @@ def main():
     folder = a.args[0] if len(a.args) > 1 else None
     uid = int(a.args[-1])
     path = rec.find(folder)
+    N = names.Names(path)
     events = []
 
     _, divs = rec.load(path, "divisions")
@@ -28,14 +30,14 @@ def main():
         if int(r["id"]) != uid or (r["why"] == "snap" and not a.all):
             continue
         events.append((int(r["tick"]), 0, r["date"], "division",
-                       f"{r['why']:6} {r['tag']} at {r['province']} dest {r['dest']} plan {r['plan']} slot {r['slot']} "
+                       f"{r['why']:6} {r['tag']} at {N.prov(r['province'])} dest {N.prov(r['dest'])} plan {r['plan']} slot {N.prov(r['slot'])} "
                        f"army {r['army']} {r['state']} org {r['org']}% str {r['str']}%"))
 
     _, notes = rec.load(path, "notes")
     for r in notes:
         if r["unit"] == str(uid):
             events.append((int(r["tick"]), 1, r["date"], "note",
-                           f"{r['system']}/{r['kind']} at {r['province']} -> {r['target']}: {r['text']}"))
+                           f"{r['system']}/{r['kind']} at {N.prov(r['province'])} -> {r['target']}: {N.text(r['text'])}"))
 
     _, cmds = rec.load(path, "commands")
     pat = re.compile(rf"(?<![\d]){uid}(?![\d])")
@@ -57,10 +59,10 @@ def main():
             run[2], run[3], run[5], run[6] = t, r["date"], r["percent"], run[6] or front
         else:
             if run:
-                events.append(battle_event(key, run))
+                events.append(battle_event(key, run, N))
             runs[key] = [t, r["date"], t, r["date"], r["percent"], r["percent"], front]
     for key, run in runs.items():
-        events.append(battle_event(key, run))
+        events.append(battle_event(key, run, N))
 
     events.sort(key=lambda e: (e[0], e[1]))
     if not events:
@@ -71,11 +73,11 @@ def main():
         print(f"{t:6} {date}  {kind:8} {text}")
 
 
-def battle_event(key, run):
+def battle_event(key, run, N):
     to, side = key
     hours = run[2] - run[0] + 1
     return (run[0], 3, run[1], "battle",
-            f"{side} at {to} for {hours}h (until {run[3]}), attacker bar {run[4]}% -> {run[5]}%"
+            f"{side} at {N.prov(to)} for {hours}h (until {run[3]}), attacker bar {run[4]}% -> {run[5]}%"
             + ("" if run[6] else ", in reserve"))
 
 
