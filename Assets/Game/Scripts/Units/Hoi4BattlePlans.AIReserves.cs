@@ -13,6 +13,9 @@ namespace Hoi4.Units
     /// coasts and borders stood empty. Per AI country at war, at its hour, after the armies took their divisions:
     /// - Weekly plan, per landmass (Landmasses), over its reserve divisions there (no army; not fighting,
     ///   retreating, borrowed, being shipped, at sea or in an invasion; those marching count where they go):
+    ///   0. Gaps: front provinces no army division stands on or marches to, one each (the line is covered before
+    ///      anything else: Italy's reserve walked to ports and peaceful borders while 3 of its 10 front provinces in
+    ///      Ethiopia stood empty and the enemy walked in).
     ///   1. Ports: our ports (Hoi4Ports, controlled by us, off the front) one division each, by PortWeight plus
     ///      the port's victory points (an invasion lands at a port's coast; HOI4's AI garrisons its ports too).
     ///   2. Borders: our side's provinces (AISide) next to a country we're not at war with, off the front: each
@@ -28,6 +31,8 @@ namespace Hoi4.Units
     ///   Each place at most what its hub supply feeds (at least one). Who goes where: as in peacetime (Assign:
     ///   one on or heading to a place keeps it, then nearest pairs). Divisions left over stay where they are.
     /// - Daily orders: divisions not at their place march there, at most max(4, a tenth of the reserve) a day.
+    /// - Daily gaps (FillGaps): a front province nobody stands on or marches to gets the nearest free reserve
+    ///   division within GapHops (not one holding another front province), as its post.
     /// They stay reserve: an army short of divisions takes them as before (UpdateMembership), posted or on their
     /// way. The front's provinces are left to the armies. Noted: "ai_country" (posts, post_move, reserve_lines).
     /// </summary>
@@ -62,6 +67,94 @@ namespace Hoi4.Units
                 Spent("ai_reserve_plan", t);
             }
             IssueReserveOrders(country, ps, armies);
+            FillGaps(country, ps, armies);
+        }
+
+        static int GapHops => Hoi4.AI.Hoi4AIDefines.Acting.Country.GapHops;
+
+        /// <summary>Front provinces of our side that no division of ours stands on or marches to (COUNTRESERVE: the
+        /// reserve's count too; else only the others', so a reserve division holding a gap keeps it). Ids in order.</summary>
+        List<ushort> FrontGaps(ushort country, Hoi4Armies armies, bool countReserve, out HashSet<ushort> front)
+        {
+            var units = gameState.Units;
+            var queue = units.MovementQueue;
+            var diplomacy = gameState.Diplomacy;
+            var side = AISide(country);
+            var covered = new HashSet<ushort>();
+            foreach (ushort u in units.GetCountryUnits(country))
+            {
+                if (!units.HasUnit(u)) continue;
+                if (!countReserve && ReserveFree(u, armies)) continue;
+                covered.Add(queue.IsUnitMoving(u) ? HeadingTo(u) : units.GetUnit(u).provinceID);
+            }
+            front = new HashSet<ushort>();
+            var gaps = new List<ushort>();
+            foreach (ushort p in landProvinces)
+            {
+                if (!side[p] || Hoi4Regions.IsImpassable(p)) continue;
+                bool isFront = false;
+                foreach (ushort n in Neighbours(p))
+                {
+                    ushort c = hourCtrl[n];
+                    if (c != 0 && c != country && !Hoi4Regions.IsImpassable(n) && diplomacy.IsAtWar(country, c)) { isFront = true; break; }
+                }
+                if (!isFront) continue;
+                front.Add(p);
+                if (!covered.Contains(p)) gaps.Add(p);
+            }
+            return gaps;
+        }
+
+        /// <summary>Daily: each gap in the line (FrontGaps) gets the nearest free reserve division standing still within
+        /// GapHops through our side's land, not one on another front province; it becomes that division's post. At
+        /// most max(4, a tenth of the gaps) orders a day. Gaps and rings in id order.</summary>
+        void FillGaps(ushort country, PeaceState ps, Hoi4Armies armies)
+        {
+            var units = gameState.Units;
+            var queue = units.MovementQueue;
+            var gaps = FrontGaps(country, armies, true, out var front);
+            if (gaps.Count == 0) return;
+            var side = AISide(country);
+            var freeAt = new Dictionary<ushort, List<ushort>>();
+            var own = units.GetCountryUnits(country);
+            own.Sort();
+            foreach (ushort u in own)
+            {
+                if (!ReserveFree(u, armies) || queue.IsUnitMoving(u)) continue;
+                ushort p = units.GetUnit(u).provinceID;
+                if (front.Contains(p)) continue; // holding the line already
+                if (!freeAt.TryGetValue(p, out var list)) freeAt[p] = list = new List<ushort>();
+                list.Add(u);
+            }
+            if (freeAt.Count == 0) return;
+            int cap = Math.Max(4, gaps.Count / 10);
+            var moved = new List<string>();
+            foreach (ushort gap in gaps)
+            {
+                if (moved.Count >= cap) break;
+                ushort pick = 0;
+                var seen = new HashSet<ushort> { gap };
+                var ring = new List<ushort> { gap };
+                for (int hop = 0; hop < GapHops && ring.Count > 0 && pick == 0; hop++)
+                {
+                    var next = new List<ushort>();
+                    foreach (ushort p in ring)
+                        foreach (ushort n in Neighbours(p))
+                            if (side[n] && !Hoi4Regions.IsImpassable(n) && seen.Add(n)) next.Add(n);
+                    next.Sort();
+                    foreach (ushort p in next)
+                        if (freeAt.TryGetValue(p, out var here) && here.Count > 0) { pick = here[0]; here.RemoveAt(0); break; }
+                    ring = next;
+                }
+                if (pick == 0) continue;
+                var unit = units.GetUnit(pick);
+                if (!OrderMove(pick, unit, gap, log: false)) continue;
+                ps.Target[pick] = gap;
+                moved.Add($"{pick} {unit.provinceID}->{gap}");
+            }
+            if (moved.Count > 0)
+                Core.Recording.SessionRecorder.Note("ai_country", "gap_fill", country, 0, 0, 0,
+                    $"{moved.Count} of {gaps.Count} gaps in the line: {string.Join(", ", moved)}");
         }
 
         void PlanReservePosts(ushort country, PeaceState ps, Hoi4Armies armies)
@@ -113,6 +206,14 @@ namespace Hoi4.Units
             var threatsOn = new Dictionary<int, SortedDictionary<ushort, int>>(); // landmass -> neighbour -> provinces
             var frontOn = new Dictionary<int, int>();                              // landmass -> front provinces
             var atFront = new HashSet<ushort>();
+            var gapPlaces = new Dictionary<int, SortedDictionary<ushort, int>>();
+            foreach (ushort g in FrontGaps(country, armies, false, out _))
+            {
+                int gl = Label(g);
+                if (gl < 0 || !pool.ContainsKey(gl)) continue;
+                if (!gapPlaces.TryGetValue(gl, out var gm)) gapPlaces[gl] = gm = new SortedDictionary<ushort, int>();
+                gm[g] = 1;
+            }
             void Add(Dictionary<int, SortedDictionary<ushort, int>> d, int l, ushort p, int w)
             {
                 if (!d.TryGetValue(l, out var m)) d[l] = m = new SortedDictionary<ushort, int>();
@@ -164,6 +265,8 @@ namespace Hoi4.Units
                 var list = kv.Value;
                 var slots = new SortedDictionary<ushort, int>();
                 int left = list.Count;
+                int onGaps = gapPlaces.TryGetValue(l, out var gq) ? Spread(gq, left, slots, p => 1) : 0;
+                left -= onGaps;
                 int onPorts = portPlaces.TryGetValue(l, out var pp) ? Spread(pp, left, slots, p => 1) : 0;
                 left -= onPorts;
                 int onBorders = borderPlaces.TryGetValue(l, out var bp) ? Spread(bp, left, slots, p => borderCap[p]) : 0;
@@ -192,7 +295,7 @@ namespace Hoi4.Units
                 var facing = new List<string>();
                 if (threatsOn.TryGetValue(l, out var tl))
                     foreach (var t in tl) facing.Add($"{Tag(t.Key)} {threats.Weight[t.Key]} ({threats.Why[t.Key]}, {t.Value} provinces)");
-                summary.Add($"{list.Count} reserve divisions: {onPorts} to ports, {onBorders} to borders [{string.Join(", ", facing)}], {onLines} on reserve lines [{string.Join(", ", lineParts)}], {garrisoned} garrisons, {left} stay");
+                summary.Add($"{list.Count} reserve divisions: {onGaps} to gaps in the line, {onPorts} to ports, {onBorders} to borders [{string.Join(", ", facing)}], {onLines} on reserve lines [{string.Join(", ", lineParts)}], {garrisoned} garrisons, {left} stay");
             }
             Core.Recording.SessionRecorder.Note("ai_country", "posts", country, 0, 0, 0, string.Join(" | ", summary));
         }

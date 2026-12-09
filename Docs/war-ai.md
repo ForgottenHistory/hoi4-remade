@@ -86,10 +86,13 @@ walk to (an ally's colonies across the sea) stays the ally's. The player's lines
 - **Posts:** the reserve left after the armies took theirs (supply caps their budgets, so a large army at war has
   far more than its fronts use) waits where it's useful instead of where its last war left it (`PostReserves`,
   `Hoi4BattlePlans.AIReserves.cs`; Germany, mid-1943 in a stress test, had 365 of 538 divisions idle in France,
-  Switzerland and Yugoslavia). Weekly per landmass, our ports first (one each, by `PortWeight` + victory points),
+  Switzerland and Yugoslavia). Weekly per landmass, the line's gaps first (front provinces no army division stands
+  on or marches to, one each: the line is covered before anything else), then our ports (one each, by `PortWeight` + victory points),
   then our side's borders with countries we're not at war with (each at least one, up to `BorderMax` by the
   peacetime threat), then the reserve lines behind the front (below), then the capital, victory points and ports as
-  garrisons; each place at most what its supply feeds, never the front (the armies'). Daily orders, at most a tenth of the reserve. Posted divisions stay
+  garrisons; each place at most what its supply feeds, never the front (the armies') beyond its gaps. Daily orders, at most a tenth of the
+  reserve; daily too, a gap that opens takes the nearest free reserve division within `GapHops` (4) that isn't
+  holding another front province (`FillGaps`, note `gap_fill`). Posted divisions stay
   reserve, so an army short of divisions still takes them. A country at war without a land front (no armies)
   posts all its divisions this way.
 - **Notes:** `ai_country` (`theatres`, `main_effort`, `armies`, `transfer`, `reserve`, `ship`, `posts`, `post_move`, `reserve_lines`).
@@ -141,7 +144,13 @@ one such line with every division (Ethiopia, Poland); the line solver is the sam
   (`MinOrganisation`) and not battered (`MinStrength`), one from each neighbouring province in turn, those without a
   river to cross first, so a group comes from every side. The width is the battle's (`Hoi4Combat.AttackWidth`: the
   terrain's plus its support width per direction beyond the first), in the odds too; a group short of good odds
-  gathers up to `ReserveDepth` times it.
+  gathers up to `ReserveDepth` times it. **One stays behind** (`MustStay`, as a player keeps one back): a division
+  doesn't leave when that would empty its province, none of ours is marching in to fill it, and an enemy division
+  next to it from another direction than the target could walk in. With one on its way there, or no enemy beside
+  it but the target's, it goes. A breakout takes everyone.
+- **Walking into empty land:** an enemy province with no defenders and nobody marching to it may also be taken by a
+  tired division next to it (below `MinOrganisation`, down to `WalkOrganisation` 0.2, not battered): Italy's
+  divisions at half supply in Ethiopia sat under the attack threshold, in front of empty provinces, for weeks.
 - **Enemy pockets** (`EnemyPockets`): enemy-held land of at most `PocketProvinces` (8) whose other neighbours are
   held by nobody allied to its holder (the coast doesn't count): its defenders have nowhere to retreat, so they are
   destroyed when they break. Their provinces are attacked right after breakouts, smallest pocket first, on any

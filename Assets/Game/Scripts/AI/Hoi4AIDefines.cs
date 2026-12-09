@@ -70,6 +70,7 @@ namespace Hoi4.AI
             public FP EnemyCountFactor = FP.FromFraction(6, 5); // HOI4 AI_FRONT_MAX_UNITS_ENEMY_COUNT_FACTOR: the cap is never under this times the enemy facing
             public FP RestBelow = FP.FromFraction(6, 10);  // a reserve division getting less than this of its need moves ...
             public int RestHops = 30;                      // ... to a fed province this close
+            public int GapHops = 4;                        // a front province nobody holds takes the nearest free reserve division this close
             public int ShipTries = 3;                      // divisions with no way to a port before the port is given up for the day
             public int RestPerDay = 24;                    // at most this many rest orders a country a day
         }
@@ -132,6 +133,7 @@ namespace Hoi4.AI
         public sealed class TacticalDefines
         {
             public FP MinOrganisation = FP.FromFraction(7, 10);      // of max: tired divisions rest before attacking again
+            public FP WalkOrganisation = FP.FromFraction(2, 10);     // of max: a tired division still walks into an empty enemy province
             public FP MinStrength = FP.Half;                         // of max: battered divisions don't attack at all
             public FP GoodOdds = FP.One;                             // attack when the attackers should break the defenders first
             public FP BoldOdds = FP.FromFraction(6, 10);             // uneven fights: taken sometimes (BoldChance), never below this

@@ -41,6 +41,7 @@
     EnemyCountFactor: 1.2,  // HOI4 AI_FRONT_MAX_UNITS_ENEMY_COUNT_FACTOR: the cap is never under this times the enemy facing
     RestBelow: 0.6,  // a reserve division getting less than this of its need moves ...
     RestHops: 30,  // ... to a fed province this close
+    GapHops: 4,  // a front province nobody holds takes the nearest free reserve division this close
     ShipTries: 3,  // divisions with no way to a port before the port is given up for the day
     RestPerDay: 24,  // at most this many rest orders a country a day
   },
@@ -95,6 +96,7 @@
   // Tactical layer (Hoi4EnemyAI): which attacks to take and when to break off.
   Tactical: {
     MinOrganisation: 0.7,  // of max: tired divisions rest before attacking again
+    WalkOrganisation: 0.2,  // of max: a tired division still walks into an empty enemy province
     MinStrength: 0.5,  // of max: battered divisions don't attack at all
     GoodOdds: 1,  // attack when the attackers should break the defenders first
     BoldOdds: 0.6,  // uneven fights: taken sometimes (BoldChance), never below this

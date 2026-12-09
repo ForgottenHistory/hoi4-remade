@@ -37,6 +37,7 @@ namespace Hoi4.Units
     {
         static FP MinOrganisation => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.MinOrganisation;     // of max: tired divisions rest before attacking again
         static FP MinStrength => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.MinStrength;                        // of max: battered divisions don't attack at all
+        static FP WalkOrganisation => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.WalkOrganisation;              // of max: a tired division still walks into an empty enemy province
         static FP GoodOdds => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.GoodOdds;                            // attack when the attackers should break the defenders first
         static FP BoldOdds => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.BoldOdds;            // uneven fights: taken sometimes (BoldChance), never below this
         static FP StrongOdds => Hoi4.AI.Hoi4AIDefines.Acting.Tactical.StrongOdds;                   // a holding front attacks only this sure (or an empty province)
@@ -260,25 +261,44 @@ namespace Hoi4.Units
             foreach (var kv in fronts) targets.AddRange(kv.Value);
             Core.Recording.SessionRecorder.Note("ai", "target", country, 0, 0, target, $"{targets.Count} border provinces; enemies bordered {fronts.Count} (main {fronts[target].Count})");
 
-            // Idle divisions: not marching, rested, and not the defenders of a province under attack
+            // Idle divisions: not marching, rested, and not the defenders of a province under attack. Tired ones
+            // standing still (down to WalkOrganisation) may still walk into an empty enemy province (walkers): a
+            // player walks a single division into land the enemy left, and Italy's AI, its divisions under the
+            // attack threshold at half supply, held in front of empty Ethiopian provinces for weeks
             idle.Clear();
+            standing.Clear();
+            goneFrom.Clear();
+            incoming.Clear();
             var own = gameState.Units.GetCountryUnits(country);
             own.Sort();
             int tired = 0, moving = 0, defendingCount = 0;
             var attacked = new HashSet<ushort>();
             foreach (var b in Hoi4Combat.Battles) attacked.Add(b.To);
+            var walkers = new Dictionary<ushort, List<ushort>>();
             foreach (ushort id in own)
             {
                 var d = Hoi4Divisions.Instance.Get(id);
                 if (d == null) continue;
-                if (d.Organisation < d.MaxOrganisation * MinOrganisation || d.Strength < d.FullStrength * MinStrength) { tired++; continue; }
-                if (gameState.Units.MovementQueue.IsUnitMoving(id)) { moving++; continue; }
+                bool marching = gameState.Units.MovementQueue.IsUnitMoving(id);
                 ushort at = gameState.Units.GetUnit(id).provinceID;
+                if (marching) incoming.Add(gameState.Units.MovementQueue.GetFinalDestination(id));
+                if (!marching) standing[at] = (standing.TryGetValue(at, out int sn) ? sn : 0) + 1;
+                if (d.Organisation < d.MaxOrganisation * MinOrganisation || d.Strength < d.FullStrength * MinStrength)
+                {
+                    tired++;
+                    if (!marching && !attacked.Contains(at) && d.Strength >= d.FullStrength * MinStrength && d.Organisation >= d.MaxOrganisation * WalkOrganisation)
+                    {
+                        if (!walkers.TryGetValue(at, out var wl)) walkers[at] = wl = new List<ushort>();
+                        wl.Add(id);
+                    }
+                    continue;
+                }
+                if (marching) { moving++; continue; }
                 if (!attacked.Contains(at)) idle.Add(id);
                 else defendingCount++;
             }
-            Core.Recording.SessionRecorder.Note("ai", "pool", country, 0, 0, target, $"divisions {own.Count}: free {idle.Count}, tired {tired}, marching {moving}, defending {defendingCount}");
-            if (idle.Count == 0) return;
+            Core.Recording.SessionRecorder.Note("ai", "pool", country, 0, 0, target, $"divisions {own.Count}: free {idle.Count}, tired {tired} ({CountOf(walkers)} may walk into empty land), marching {moving}, defending {defendingCount}");
+            if (idle.Count == 0 && walkers.Count == 0) return;
 
             // Divisions already marching at this enemy count towards the width and the odds
             load.Clear();
@@ -375,7 +395,7 @@ namespace Hoi4.Units
                     : defendersOf[a].Count != defendersOf[b].Count ? defendersOf[a].Count.CompareTo(defendersOf[b].Count)
                     : a.CompareTo(b);
             });
-            int oddsChecks = 0, turnedDown = 0, fullTargets = 0, noPath = 0, attacks = 0, pocketTargets = 0;
+            int keptBack = 0, oddsChecks = 0, turnedDown = 0, fullTargets = 0, noPath = 0, attacks = 0, pocketTargets = 0;
             FP bestRejected = FP.Zero;
             foreach (ushort t in order)
             {
@@ -388,6 +408,9 @@ namespace Hoi4.Units
                 bool breakout = breakouts.Contains(t);
                 bool pocket = !breakout && defendersOf[t].Count > 0 && enemyPocket.ContainsKey(t);
                 var candidates = Nearby(t, ctrl, enemies, breakout ? pocketFreeAt : freeAt, launched, Reach);
+                // an empty province nobody marches to yet: a tired division next to it may walk in as well
+                if (!breakout && defendersOf[t].Count == 0 && attackersOf[t].Count == 0)
+                    candidates.AddRange(Nearby(t, ctrl, enemies, walkers, launched, 1));
                 if (candidates.Count == 0) continue;
                 if (pocket) pocketTargets++;
                 // the battle's width grows with each direction attacked from (Hoi4Combat.AttackWidth)
@@ -403,6 +426,7 @@ namespace Hoi4.Units
                 var group = new List<(ushort id, Hoi4Division d, List<ushort> path)>();
                 FP odds = FP.Zero;
                 bool full = false;
+                var groupFrom = new Dictionary<ushort, int>();
                 foreach (var (id, hops) in candidates)
                 {
                     var d = Hoi4Divisions.Instance.Get(id);
@@ -413,6 +437,10 @@ namespace Hoi4.Units
                     FP width = Hoi4Combat.AttackWidth(gameState, t, directions);
                     if (side.Count > 0 && committed + d.CombatWidth > width * ReserveDepth) { full = true; continue; }
                     if (hops != 1) { noPath++; continue; }
+                    // one stays behind to hold the province it leaves (a breakout takes everyone)
+                    if (!breakout && MustStay(unit.provinceID, t, ctrl, enemies, groupFrom.TryGetValue(unit.provinceID, out int gf) ? gf : 0))
+                    { keptBack++; continue; }
+                    groupFrom[unit.provinceID] = (groupFrom.TryGetValue(unit.provinceID, out int gf2) ? gf2 : 0) + 1;
                     origins.Add(unit.provinceID);
                     var path = new List<ushort> { unit.provinceID, t }; // straight across the line
                     side.Add(d);
@@ -478,6 +506,7 @@ namespace Hoi4.Units
                         load[t]++;
                         attackersOf[t].Add(d);
                         launched.Add(id);
+                        goneFrom[unit.provinceID] = (goneFrom.TryGetValue(unit.provinceID, out int g) ? g : 0) + 1;
                         attacks++;
                     }
                 }
@@ -487,8 +516,35 @@ namespace Hoi4.Units
                 Core.Recording.SessionRecorder.Note("ai", "hold", country, 0, 0, target,
                     $"{holds} of {idle.Count} free divisions hold: {turnedDown} targets turned down on odds (best {OddsText(bestRejected)}), " +
                     $"{fullTargets} at full width, {pocketOf.Count} provinces encircled, {breakouts.Count} breakout targets, " +
-                    $"{pocketTargets} enemy pocket targets; " +
+                    $"{pocketTargets} enemy pocket targets, {keptBack} kept back to hold the province they'd leave; " +
                     $"{oddsChecks} odds checks for {targets.Count} targets");
+        }
+
+        // Per Attack: our divisions standing still in each province (any organisation), and those launched from it
+        readonly Dictionary<ushort, int> standing = new Dictionary<ushort, int>();
+        readonly Dictionary<ushort, int> goneFrom = new Dictionary<ushort, int>();
+        readonly HashSet<ushort> incoming = new HashSet<ushort>(); // provinces one of ours is marching to (not this round's attackers)
+
+        static int CountOf(Dictionary<ushort, List<ushort>> at) { int n = 0; foreach (var l in at.Values) n += l.Count; return n; }
+
+        /// <summary>
+        /// Whether a division leaving FROM for TARGET must stay, as a player keeps one back: it would leave FROM
+        /// empty (the last of ours standing there, TAKING more already chosen to go from it this round), none of ours
+        /// is marching in to fill it, and an enemy division next to FROM from another direction than TARGET could
+        /// walk into it. With a division on its way there, or no enemy division beside it but the target's, it goes.
+        /// </summary>
+        bool MustStay(ushort from, ushort target, ushort[] ctrl, HashSet<ushort> enemies, int taking)
+        {
+            int left = (standing.TryGetValue(from, out int n) ? n : 0) - (goneFrom.TryGetValue(from, out int g) ? g : 0) - taking;
+            if (left > 1 || incoming.Contains(from)) return false;
+            if (!landNeighbours.TryGetValue(from, out var ns)) return false;
+            foreach (ushort q in ns)
+            {
+                if (q == target || q >= ctrl.Length || !enemies.Contains(ctrl[q])) continue;
+                foreach (ushort e in gameState.Units.GetUnitsInProvince(q))
+                    if (enemies.Contains(gameState.Units.GetUnit(e).countryID)) return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -532,12 +588,15 @@ namespace Hoi4.Units
                     foreach (ushort from in around)
                     {
                         if (from >= ctrl.Length || ctrl[from] != country || !freeAt.TryGetValue(from, out var here)) continue;
+                        int taking = 0;
                         foreach (ushort u in here)
                         {
                             if (group.Count >= ExploitGroup) break;
                             var d = divisions?.Get(u);
                             if (launched.Contains(u) || d == null || d.SpeedKmh < Hoi4BattlePlans.FastKmh) continue;
+                            if (MustStay(from, run[0], ctrl, enemies, taking)) break; // one stays behind
                             group.Add(u);
+                            taking++;
                         }
                         if (group.Count >= ExploitGroup) break;
                     }
@@ -574,6 +633,7 @@ namespace Hoi4.Units
                     if (gameState.TryExecuteCommand(command, out _))
                     {
                         launched.Add(u);
+                        goneFrom[unit.provinceID] = (goneFrom.TryGetValue(unit.provinceID, out int g) ? g : 0) + 1;
                         Core.Recording.SessionRecorder.Note("ai", "exploit", country, u, unit.provinceID, run[run.Count - 1],
                             $"{run.Count} empty provinces on an offensive's path, group of {group.Count}");
                     }

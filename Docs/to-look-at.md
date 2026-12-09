@@ -95,6 +95,9 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 
 ## War AI
 
+- **One stays behind with a thin line** (2026-12-09): `MustStay` holds back the only division of a province bordered
+  by enemy divisions from another side. Germany against Poland started in January 1936 (about 28 divisions on 21
+  front provinces) took 25% fewer provinces in 120 days than before; check the real September 1939 war.
 - **Reserve lines, not yet** (they replaced the defensive stance, 2026-12-08): the reserve on them counterattacking a
   breach or blocking around it (hoi4-custom-ai's fastest fifth at 1.5x); an army taking the nearest line's divisions
   when it is short (now any reserve division); no stack in a province with one way out; pulling back early from a
@@ -196,6 +199,9 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 
 - **The bridge's `advance N` overshoots** by however many hours its last frame ran (`advance 1` took 26 hours once,
   25 the next). Runs compared after `advance` can differ by an hour for that alone: compare at equal ticks.
+
+- **The bridge's `@TAG` commands fail at tick 0** (`lua @GER ...`, `wars @GER`: NullReferenceException right after
+  Play), and work after `advance 1`.
 
 ## Simulation thread
 
