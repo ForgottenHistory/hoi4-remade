@@ -87,6 +87,26 @@ class Findings:
         return sorted(self.items, key=lambda f: (SEVERITY[f["severity"]], -f["count"]))
 
 
+class Metrics:
+    """Key figures of a run, for compare.py. A 'rate' is per game month (30 days), so runs of different
+    lengths compare; a 'share' is 0..1; a 'value' is as it is (ms, counts at the end)."""
+
+    def __init__(self):
+        self.items = {}  # name -> (kind, value, what)
+        self.months = 1.0
+        self.end_date = "?"
+
+    def rate(self, name, count, what):
+        self.items[name] = ("rate", count / max(self.months, 1e-9), what)
+
+    def share(self, name, part, whole, what):
+        if whole:
+            self.items[name] = ("share", part / whole, what)
+
+    def value(self, name, v, what):
+        self.items[name] = ("value", v, what)
+
+
 def main():
     rec.setup_stdout()
     ap = argparse.ArgumentParser()
@@ -99,11 +119,18 @@ def main():
     ap.add_argument("--json", action="store_true", help="outcome, findings and sections as JSON")
     a = ap.parse_args()
     path = rec.find(a.rec)
+    out, F, M = analyse(path, a.country, a.stuck, a.top)
+    render(a, out, F, M, path)
+
+
+def analyse(path, only=None, stuck=24, top=12):
+    """The report of the recording at PATH: (Out with the sections, Findings, Metrics). Prints nothing."""
+    a = argparse.Namespace(stuck=stuck, top=top)
     m = rec.meta(path)
     player = m.get("player", "")
-    only = a.country
     out = Out()
     F = Findings()
+    M = Metrics()
     N = names_.Names(path)
     REC = path.replace(chr(92), "/").rstrip("/").split("/")[-1]
     R = f"report.py {REC}" + (f" --country {only}" if only else "")  # the drill commands' prefix
@@ -122,7 +149,10 @@ def main():
         for f in (divs, plans, notes, battles, control, cmds, log))
     last_tick = max([int(r["tick"]) for f in (divs, plans, notes, battles, control, cmds, log) for r in f[-1:]] or [0])
     first_tick = int(m.get("start_tick", 0))
+    M.months = max(1, last_tick - first_tick) / (24 * 30)
+    M.value("game_days", (last_tick - first_tick) / 24, "game days recorded")
     end_date = next((f[-1]["date"] for f in (divs, notes, battles, plans) if f), "?")
+    M.end_date = end_date
 
     out(f"# {path}")
     out(f"player {player or '(none)'}, {m.get('start', '?')} -> {end_date} ({hours(last_tick - first_tick)} of game time)")
@@ -700,6 +730,7 @@ def main():
     groups = {"holding": ("idle", "defend"), "marching": ("march",), "attacking": ("ai_attack", "attack"),
               "retreating": ("retreat",)}
     rows = []
+    activity_by = {}
     for tag, c in spent.items():
         total = sum(c.values())
         if total < 24 * 10 or (only and tag != only):
@@ -708,6 +739,7 @@ def main():
         other = 1 - sum(shares.values())
         org = sum(orgs[tag]) / len(orgs[tag]) if orgs[tag] else float("nan")
         rows.append((total, tag, shares, other, moves[tag] * 24 / total, org))
+        activity_by[tag] = (total, shares, other, moves[tag] * 24 / total)
     rows.sort(reverse=True)
     out(f"{'country':8} {'div-days':>8} {'holding':>8} {'marching':>9} {'attacking':>10} {'retreat':>8} {'other':>6} {'moves/div/day':>14} {'org':>5}")
     for total, tag, s, other, mpd, org in rows[:a.top + 8]:
@@ -765,6 +797,7 @@ def main():
     # --- war AI offensives (Hoi4BattlePlans.AIOffensives, Docs/war-ai.md) ---------------
     out("\n## War AI offensives (picked; reached with median days; stale; out of reach; ended by others; picked waiting)")
     aio = [r for r in notes if r["system"] == "ai_offensive" and (not only or r["country"] == only)]
+    off_total = Counter()
     if not aio:
         out("none")
     else:
@@ -787,6 +820,7 @@ def main():
         for k in kinds.values():
             total.update(k)
         line("all", total, [d for v in reach_days.values() for d in v], sum(waiting.values()))
+        off_total = total
         for c, k in sorted(kinds.items(), key=lambda kv: -kv[1]["pick"])[:a.top + 8]:
             line(c, k, reach_days[c], waiting[c])
         if total["stale"]:
@@ -949,14 +983,56 @@ def main():
         out(f"speed: {sum(sims_) / len(sims_):.0f} ms per game day on average, first month "
             f"{sum(sims_[:30]) / len(sims_[:30]):.0f}, last month {sum(sims_[-30:]) / len(sims_[-30:]):.0f}")
 
-    render(a, out, F, path)
+    # --- metrics: rates per game month, shares, values (compare.py) ---------------------------------------------
+    nk = Counter((r["system"], r["kind"]) for r in notes if not only or r["country"] == only)
+    for f_ in F.items:
+        if f_["count"] > 1 or f_["check"] not in ("perf-growth",):
+            M.rate("finding:" + f_["check"], f_["count"], CHECKS[f_["check"]][1])
+    ai_att = [r for r in notes if r["system"] == "ai" and r["kind"] in ("attack", "attack_bold") and (not only or r["country"] == only)]
+    M.rate("ai_attacks", len(ai_att), "AI attacks ordered")
+    if ai:
+        M.share("ai_attack_taken", sum(n for (k, res), n in outcome.items() if res == "target taken"),
+                sum(n for (k, res), n in outcome.items() if res != "pending"), "AI attacks whose target was taken within 10 days")
+        M.share("ai_attack_nothing", sum(n for (k, res), n in outcome.items() if res == "nothing in 10 days"),
+                sum(n for (k, res), n in outcome.items() if res != "pending"), "AI attacks where nothing happened within 10 days")
+    M.rate("ai_holds", nk[("ai", "hold")], "AI hold decisions")
+    M.rate("ai_break_offs", nk[("ai", "break_off")], "AI attacks broken off")
+    M.rate("retreats", sum(n for (s_, k), n in nk.items() if s_ == "combat" and k == "retreat"), "divisions retreating")
+    M.rate("destroyed", sum(n for (s_, k), n in nk.items() if s_ == "combat" and k == "destroyed"), "divisions destroyed")
+    M.rate("provinces_taken", len([r for r in control if not only or only in (r["to"], r["from"])]), "provinces changing hands")
+    M.rate("battle_hours", len(battles), "battle-hours (one battle for one hour)")
+    M.share("plans_off_line", len(plan_bad), sum(1 for rows in by_plan.values() if rows and (not only or rows[0]["owner"] == only)),
+            "plans with divisions away from the line")
+    M.rate("main_efforts", len(mains), "AI main effort changes")
+    M.share("main_effort_no_route", len(noroute), len(mains), "AI main efforts with no route")
+    M.share("offensive_reached", off_total["reached"], off_total["pick"], "AI offensives that reached their target")
+    M.share("offensive_stale", off_total["stale"], off_total["pick"], "AI offensives given up as stale")
+    M.rate("commands", len(cmds), "commands executed")
+    busiest = sorted(activity_by, key=lambda t: -activity_by[t][0])[:8]  # the biggest armies, and the player's
+    for tag_, (total_, shares, other_, mpd_) in activity_by.items():
+        if tag_ in busiest or tag_ in (player, only):
+            for g_, v_ in shares.items():
+                M.share(f"activity:{tag_}:{g_}", v_, 1, f"{tag_}'s division-hours {g_} (last 90 days)")
+    if perf:
+        sims_ = [float(r["sim_ms"] or 0) for r in perf]
+        M.value("ms_per_day", sum(sims_) / len(sims_), "simulation ms per game day, mean")
+        M.value("ms_per_day_last_month", sum(sims_[-30:]) / len(sims_[-30:]), "simulation ms per game day, last 30 days")
+        M.value("ms_per_day_per_1000_divisions", 1000 * sum(sims_) / max(1, sum(float(r["divisions"] or 0) for r in perf)),
+                "simulation ms per game day per 1000 divisions")
+        for k in systems:
+            M.value(f"ms:{k}", sum(float(r.get(k) or 0) for r in perf) / len(perf), f"{k} ms per game day, mean")
+    if world:
+        lt = world[-1]["tick"]
+        M.value("countries_at_war_end", len({r["tag"] for r in world if r["tick"] == lt and r["enemies"]}), "countries at war at the end")
+    return out, F, M
 
 
-def render(a, out, F, path):
+def render(a, out, F, M, path):
     order = [s for s in out.sections if s[0] not in ("overview", "outcome")]
     if a.json:
         print(json.dumps({"recording": path, "overview": out.get("overview")[2], "outcome": out.get("outcome")[2],
-                          "findings": F.sorted(), "checks": {k: {"severity": s, "means": d} for k, (s, d) in CHECKS.items()},
+                          "findings": F.sorted(), "metrics": {k: {"kind": kd, "value": v, "means": w} for k, (kd, v, w) in M.items.items()},
+                          "game_months": M.months, "checks": {k: {"severity": s, "means": d} for k, (s, d) in CHECKS.items()},
                           "sections": {s[0]: {"title": s[1], "lines": s[2]} for s in order}}, indent=1))
         return
     for ln in out.get("overview")[2]:
@@ -982,7 +1058,8 @@ def render(a, out, F, path):
     if not items:
         print("nothing flagged")
     for f in items:
-        print(f"[{f['severity']}] {f['check']}: {f['summary']}")
+        per = f" ({f['count'] / max(M.months, 1e-9):.2g}/month)" if f["count"] > 1 else ""
+        print(f"[{f['severity']}] {f['check']}: {f['summary']}{per}")
         for e in f["examples"]:
             print(f"    - {e}")
         if f["drill"]:

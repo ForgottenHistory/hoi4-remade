@@ -130,13 +130,14 @@ When the user reports odd behaviour, read the newest recording before guessing:
 ```
 python Tools/recorder/report.py [REC]            # the brief: outcome, findings (most severe first, each with the command to dig in), the sections there are
 python Tools/recorder/report.py [REC] --section war-ai,ai [--country TAG]   # sections in full; --all for every one, --json for all as JSON
+python Tools/recorder/compare.py [OLD [NEW]] [--country TAG]   # two runs: findings new, gone and changed per game month, figures that moved (better/worse), outcome differences; no argument: the one before the newest against the newest
 python Tools/recorder/unit.py [REC] ID           # one division's whole story
 python Tools/recorder/battles.py [REC]           # whole battles: outcome by terrain/river and attacker, entrenchment at the start
 python Tools/recorder/fronts.py [REC] [--tags GER,SOV] [--days]   # front coverage: front provinces with a division on them, gaps, dips (also reads hoi4-recorder recordings)
 python Tools/recorder/rows.py [REC] FILE col=val --cols a,b   # filter by column name; --schema, --count COL
 ```
 
-`rows.py` is the engine's tool (`Assets/Archon-Engine/Tools~/recording/`), pointed at `Recordings/`. `report.py`, `unit.py`, `battles.py` and `fronts.py` are HOI4-specific. Start from the brief's findings and follow their commands rather than reading whole sections. A finding is a named check in `report.py`'s `CHECKS` (severity and meaning); when a session turns up a new kind of problem, add a check for it there so the next report flags it. Provinces, states and countries print with their names (`Tools/recorder/names.py`, from `Hoi4Data`). New systems should call `SessionRecorder.Note(system, kind, country, unit, province, target, text)` at their decision points.
+`rows.py` is the engine's tool (`Assets/Archon-Engine/Tools~/recording/`), pointed at `Recordings/`. `report.py`, `unit.py`, `battles.py` and `fronts.py` are HOI4-specific. Start from the brief's findings and follow their commands rather than reading whole sections. A finding is a named check in `report.py`'s `CHECKS` (severity and meaning); when a session turns up a new kind of problem, add a check for it there so the next report flags it. After a change, run the game again and `compare.py` the new recording against the one before it, rather than reading both briefs; a figure worth tracking goes in `report.py`'s metrics (`M.rate` per game month, `M.share`, `M.value`), and its better direction in `compare.py`'s `BETTER`. Provinces, states and countries print with their names (`Tools/recorder/names.py`, from `Hoi4Data`). New systems should call `SessionRecorder.Note(system, kind, country, unit, province, target, text)` at their decision points.
 
 ## Testing in play (debug bridge)
 
