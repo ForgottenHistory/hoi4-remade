@@ -224,3 +224,8 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 
 - The engine log `Docs/Log/2026/12/05/2-determinism-tick-order-and-load-order.md` has its `Started` / `Arrived`
   section after the Changes block's closing rule: move it into Changes.
+
+## Unit models
+
+- No entity in HOI4's files for the `amphibious_armor` and `amphibious_mechanized` sprites (`Tools/hoi4_models.py`): find what HOI4 shows for them (another sprite's model?).
+- `GER_infantry_alt_*_entity` and the other `_alt_` and `_desert` / `_snow` variants aren't converted: find how HOI4 picks them.

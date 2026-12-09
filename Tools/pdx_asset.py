@@ -119,16 +119,22 @@ def load_mesh(path):
                       m.props["u0"].reshape(-1, 2) if "u0" in m.props else None, m.props["tri"].reshape(-1, 3), material)
             skin = m.kid("skin")
             if skin is not None:
-                k = int(skin.props["bones"][0])
+                k = len(skin.props["ix"]) // len(s.p)  # stored 4 a vertex; "bones" is how many are used
                 s.bone_ix = skin.props["ix"].reshape(-1, k)
                 s.bone_w = skin.props["w"].reshape(-1, k)
             shapes.append(s)
         sk = shape.kid("skeleton")
         if sk is not None and skeleton is None and sk.kids:
             joints = sorted(sk.kids, key=lambda j: int(j.props["ix"][0]))
-            skeleton = Skeleton([j.name for j in joints],
-                                [int(j.props["pa"][0]) if "pa" in j.props else -1 for j in joints],
-                                np.stack([_mat34(j.props["tx"]) for j in joints]))
+            parent = [int(j.props["pa"][0]) if "pa" in j.props else -1 for j in joints]
+            inv_bind = np.stack([_mat34(j.props["tx"]) if "tx" in j.props else np.zeros((4, 4)) for j in joints])
+            # A joint no vertex is weighted to (wheels, attachment nodes, an artillery frame's root) can come
+            # without a bind matrix (all zeros): its pose comes from the animations only. It rests where its
+            # parent is.
+            for j in range(len(joints)):
+                if abs(np.linalg.det(inv_bind[j][:3, :3])) < 1e-12:
+                    inv_bind[j] = np.eye(4) if parent[j] < 0 else inv_bind[parent[j]]
+            skeleton = Skeleton([j.name for j in joints], parent, inv_bind)
     locators = {}
     loc = root.kid("locator")
     if loc is not None:
@@ -145,6 +151,7 @@ class Anim:
     t: np.ndarray             # (F,J,3)
     q: np.ndarray             # (F,J,4) x y z w
     s: np.ndarray             # (F,J)
+    sampled: list             # per joint, the channels sampled each frame ('tqs', 'ts', '')
 
 
 def load_anim(path):
@@ -169,7 +176,7 @@ def load_anim(path):
             if "s" in sa:
                 s[f, j] = ss[is_]; is_ += 1
     assert it == len(st) and iq == len(sq) and is_ == len(ss), "sample layout mismatch"
-    return Anim(fps, frames, [j.name for j in joints], t, q, s)
+    return Anim(fps, frames, [j.name for j in joints], t, q, s, [j.props["sa"][0] for j in joints])
 
 
 def quat_to_mat(q):

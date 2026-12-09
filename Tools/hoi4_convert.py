@@ -19,6 +19,7 @@ A full run clears the output and writes every stage. --only writes just those st
     scripts  focus trees, events, decisions, on_actions (Lua and their texts)
     data     country stats, ideas and laws, politics, characters and advisors, doctrines, diplomacy, cosmetic tags,
              commanders, technologies, tech sharing, AI strategies, game rules
+    models   the land units' 3D models (gfx/models: glTF, their textures, entities.json5; Tools/hoi4_models.py)
 After scripts, data or gfx, the scripted localisation the texts call, the scripted effects and triggers the scripts
 call and the rename texts are written again (they read what the stages wrote).
 What every stage reads (localisation, provinces, states, countries) is read each run. Each stage's time is
@@ -229,7 +230,7 @@ def copy_if_changed(src: Path, dst: Path):
         sys.exit(f"{dst} is in use and changed; close the program holding it (Unity?) and run again.")
 
 
-STAGES = ("map", "units", "gfx", "scripts", "data")
+STAGES = ("map", "units", "gfx", "scripts", "data", "models")
 
 
 def convert(hoi4: Path, out: Path, only=None):
@@ -574,6 +575,10 @@ def convert(hoi4: Path, out: Path, only=None):
         convert_menu_gfx(hoi4, out)
         convert_topbar(hoi4, out, tag_ruling)
         t = stage_done("gfx", t)
+    if "models" in stages:
+        import hoi4_models
+        hoi4_models.write(hoi4, out)            # the units' 3D models as glTF, and their entities
+        t = stage_done("models", t)
 
     if stages & {"scripts", "data", "gfx"}:   # each writes texts, scripts or both
         import hoi4_scripted_loc               # after every text file: the defined_texts they call, as Lua

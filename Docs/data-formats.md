@@ -23,6 +23,7 @@ The rule for a new kind of data: pick the format below that fits, convert to it 
 | **YAML** (`.yml`) | Localisation text, in the engine's layout | Engine `LocalizationManager` |
 | **TSV** (`.tsv`) | Session recordings (output, not input) | `Tools/recorder/*.py` |
 | **TTF** (`.ttf`) | Fonts (OFL, from `Tools/fonts/`) | Map labels, UI |
+| **glTF** (`.glb`) | 3D models: meshes, skeletons, animations | The engine's model loader |
 
 ### JSON5
 
@@ -158,6 +159,13 @@ All images are converted from DDS/TGA to PNG. The engine caches decoded map imag
 - `gfx/interface/<screen>/`: UI sprites per screen, with a `.json5` beside them where a sheet has frames.
 - `gfx/counters/`, `gfx/maparrows/`: unit counters and movement arrows.
 
+### glTF
+
+HOI4's binary `.mesh` and `.anim` files (Paradox's "@@b@" tree, read by `Tools/pdx_asset.py`) become glTF 2.0 binaries, an open standard that Blender and other viewers open: one `.glb` per HOI4 `pdxmesh`, with its meshes, its skeleton as nodes in the bind pose, and as animations the clips its entities use, named by HOI4's animation id and sampled every frame. Textures stay beside it as PNG, referenced by URI (`baseColorTexture`, `normalTexture`; the specular map and HOI4's shader name in the material's `extras`). HOI4's data is left-handed with Y up and its figures face -Z: the converter mirrors Z into glTF's right-handed axes, and a Unity reader mirrors X back, so the figure faces +Z. `python Tools/hoi4_models.py --check ENTITY` poses a model from the `.glb` and from the HOI4 files and compares them.
+
+- `gfx/models/<folder>/<pdxmesh>.glb` and its `*.png`
+- `gfx/models/entities.json5`: HOI4's entities (gfx/entities/*.asset, clone chains resolved): model, scale, states (clip, chance, loop, blend, speed, next state) and attachments (slot, joint, entity).
+
 ### CSV
 
 `map/definition.csv` (province id to colour, the engine's format), `adjacencies.csv` (straits, impassable borders and the canals: special links), `hoi4_province_centres.csv`, `hoi4_impassable_borders.csv`. Use CSV only for wide flat tables with one row per province; anything nested is JSON5.
@@ -190,4 +198,5 @@ Not input data: what the game writes while it runs, to `Recordings/<stamp>_<TAG>
 | `common/characters` (the land commanders `history/countries` recruits) | `common/hoi4_commanders.json5`, `gfx/leaders/army/`, `gfx/interface/traits/` |
 | `common/unit_leader` (skill levels and land traits) | `common/hoi4_leader_traits.json5` |
 | `interface/*.gui`, `*.gfx`, `gfx/**/*.dds` | `gfx/**/*.png` and layout `.json5` |
+| `gfx/entities/*.asset`, `*.gfx` (entities, pdxmeshes), `gfx/models/**/*.mesh`, `*.anim` (the land units' and what they attach) | `gfx/models/**/*.glb`, `gfx/models/entities.json5` |
 | `localisation/english/*.yml` | `localisation/english/*.yml` (country, state and province names); other names are written into the JSON5 that uses them |
