@@ -98,6 +98,7 @@ namespace Hoi4.Diplomacy
                      $"{(Exists(attacker) ? Tag(defender) : Tag(attacker))} doesn't exist" + (why != null ? $" ({why})" : ""));
                 return null;
             }
+            BreakPact(attacker, defender);   // declaring war ends a pact between them (PactBlocks allowed it)
             var w = new War { Id = nextWarId++, StartDay = Day };
             wars.Add(w);
             w.Attackers.Add(attacker);

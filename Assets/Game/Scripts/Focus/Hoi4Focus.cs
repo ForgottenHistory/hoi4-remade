@@ -449,7 +449,9 @@ namespace Hoi4.Focus
         // a dynamic country that owns nothing yet (Spain's reserved civil war sides) waits: no research, focus or
         // production of its own until it has land, as in HOI4
         public IEnumerable<ushort> Countries => System.Linq.Enumerable.Where(countries.Keys, Active);
-        static bool Active(ushort c) => !Hoi4.Diplomacy.Hoi4CivilWars.IsDynamic(c) || Hoi4.Diplomacy.Hoi4Diplomacy.Exists(c);
+        /// <summary>A country with land: one annexed works on no focus (Austria, annexed in January 1938, completed
+        /// Join the Axis a month later, and the Axis took it into its wars: it won the Dutch East Indies).</summary>
+        static bool Active(ushort c) => Hoi4Script.Exists(c);
 
 
         CountryFocus Of(ushort country) => countries.TryGetValue(country, out var c) ? c : None;

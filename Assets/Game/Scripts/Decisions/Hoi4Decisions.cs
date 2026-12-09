@@ -126,6 +126,7 @@ namespace Hoi4.Decisions
             public bool AllowedReady;                                        // worked out with the scripts ready
             public readonly List<RunningDecision> Running = new List<RunningDecision>();
             public readonly Dictionary<(int, ushort), ulong> ReEnable = new Dictionary<(int, ushort), ulong>();  // MaxValue: never
+            public readonly SortedSet<(int, ushort)> Activated = new SortedSet<(int, ushort)>();   // activate_decision: offered whatever its triggers
         }
 
         GameState gameState;
@@ -216,9 +217,9 @@ namespace Hoi4.Decisions
             CountryProgress = 1;
             Hoi4.UI.Hoi4Loc.Preload();       // the scripted texts (common/scripted_loc.lua), behind the loading screen
             Hoi4.Events.Hoi4OnActions.Load(); // the on_actions (common/on_actions.lua), the same way
-            Hoi4Saves.Register("decisions", 1, Save, Load, missing: () =>
+            Hoi4Saves.Register("decisions", 2, Save, Load, missing: () =>   // 2: the activated decisions
             {
-                foreach (var s in countries.Values) { s.Running.Clear(); s.ReEnable.Clear(); }
+                foreach (var s in countries.Values) { s.Running.Clear(); s.ReEnable.Clear(); s.Activated.Clear(); }
                 ArchonLogger.LogWarning("Hoi4Decisions: the save has no decisions: none running or waiting", Channel);
             });
             Hoi4Saves.Loaded += AfterLoad;
@@ -366,7 +367,18 @@ namespace Hoi4.Decisions
 
         public bool CategoryVisible(ushort country, int category) => Hoi4Script.Test(categories[category].Visible, country);
 
-        public bool IsAllowed(ushort country, int decision) => Of(country).Allowed.Contains(decision);
+        public bool IsAllowed(ushort country, int decision) => Of(country).Allowed.Contains(decision) || IsActivated(country, decision);
+
+        /// <summary>Whether activate_decision / activate_targeted_decision offered the decision (for TARGET; any
+        /// target when it is ushort.MaxValue) and it hasn't been taken since.</summary>
+        public bool IsActivated(ushort country, int decision, ushort target = ushort.MaxValue)
+        {
+            var a = Of(country).Activated;
+            if (a.Count == 0) return false;
+            if (target != ushort.MaxValue) return a.Contains((decision, target));
+            foreach (var (d, _) in a) if (d == decision) return true;
+            return false;
+        }
 
         public IReadOnlyList<RunningDecision> Running(ushort country) => Of(country).Running;
 
@@ -382,6 +394,22 @@ namespace Hoi4.Decisions
             var list = new List<ushort>();
             if (d.StateTarget) return list;                      // not offered yet
             if (!d.Targeted) { list.Add(0); return list; }
+            // activated for a target: offered for it whatever the target triggers say
+            foreach (var (ad, at) in Of(country).Activated)
+                if (ad == d.Index && at != 0 && Hoi4Script.Exists(at)) list.Add(at);
+            if (list.Count > 0)
+            {
+                var more = TargetsByTrigger(country, d);
+                foreach (ushort x in more) if (!list.Contains(x)) list.Add(x);
+                list.Sort();
+                return list;
+            }
+            return TargetsByTrigger(country, d);
+        }
+
+        List<ushort> TargetsByTrigger(ushort country, DecisionDef d)
+        {
+            var list = new List<ushort>();
             if (d.TargetRootTrigger.IsValid && !Hoi4Script.Test(d.TargetRootTrigger, country, 0)) return list;
             if (d.Targets.Length > 0)
             {
@@ -412,6 +440,10 @@ namespace Hoi4.Decisions
         {
             var s = Of(country);
             if (RunningOf(country, d.Index, target) != null) return true;
+            // activated: shown while visible holds (the border conflict's escalation to war waits out a 60 day
+            // cooldown flag in its visible), whatever allowed, the cooldown or fire_only_once say
+            if (!d.IsMission && s.Activated.Contains((d.Index, target)))
+                return GateVisible(country, d) && Hoi4Script.Test(d.Visible, country, target);
             if (d.IsMission || !s.Allowed.Contains(d.Index)) return false;
             if (s.ReEnable.TryGetValue((d.Index, target), out ulong at) && at > gameState.Time.CurrentTick) return false;
             return GateVisible(country, d) && Hoi4Script.Test(d.Visible, country, target);
@@ -433,6 +465,11 @@ namespace Hoi4.Decisions
             if (d == null || country == 0) return false;
             var running = RunningOf(country, decision, target);
             if (d.IsMission) return running != null && d.SelectableMission && GateAvailable(country, d) && Hoi4Script.Test(d.Available, country, target);
+            if (running == null && Of(country).Activated.Contains((decision, target)))
+                // activated: its triggers are skipped (HOI4's documentation: "ignoring its normal trigger conditions,
+                // cooldown and fire only once"), not its cost
+                return Shown(country, d, target) && Affordable(country, d, target)
+                       && (d.CustomCostTrigger.IsValid || Hoi4PoliticalPower.Of(country).ToDouble() >= d.CostOf(country));
             if (running != null || !GateAvailable(country, d)) return false;
             if (!d.CustomCostTrigger.IsValid && Hoi4PoliticalPower.Of(country).ToDouble() < d.CostOf(country)) return false;
             if (!Shown(country, d, target)) return false;
@@ -448,12 +485,13 @@ namespace Hoi4.Decisions
 
         // ---- changes -------------------------------------------------------------------------------------
 
-        /// <summary>TakeDecisionCommand: pay, run complete_effect, start its timer. Unpaid: activate_decision
-        /// (triggers and cost skipped; a mission starts instead).</summary>
+        /// <summary>TakeDecisionCommand: pay, run complete_effect, start its timer. Unpaid: a test aid (the bridge's
+        /// decision command).</summary>
         internal void Take(ushort country, int decision, ushort target, bool pay = true)
         {
             var d = decisions[decision];
             var s = Of(country);
+            s.Activated.Remove((decision, target));
             if (d.IsMission)
             {
                 var r = RunningOf(country, decision, target);
@@ -592,16 +630,48 @@ namespace Hoi4.Decisions
                 if (Hoi4Script.IsDescribing) return;
                 Activate(call.Self<CountryScope>().Id, Find(call.String(1)));
             });
-            // activate_decision / activate_targeted_decision: the decision is taken as is, its triggers and cost
-            // skipped (germany.55 makes Bohemia-Moravia a protectorate this way: without it RKH stood alone, outside
-            // the Axis). A mission starts; one already running stays. Silent in tooltips (the content words it).
+            // activate_decision / activate_targeted_decision: a mission starts (one already running stays); a decision
+            // is offered, its triggers, cooldown and fire_only_once skipped (HOI4's effects documentation), to be
+            // taken and paid for like any other. Taking it at once started Japan's war on the Soviets: the border
+            // conflict activates both Escalate and Back Out, and Escalate activates Escalate to War (cost 150, AI
+            // weight 0 while at war); HOI4's own recording lists them as available, never taken. germany.55 offers
+            // the Bohemia-Moravia protectorate this way. Silent in tooltips (the content words it).
             void ActivateDecision(ushort c, int d, ushort target)
             {
                 if (c == 0 || d < 0) return;
                 if (decisions[d].IsMission) { Activate(c, d, target); return; }
                 if (RunningOf(c, d, target) != null) return;
-                Take(c, d, target, pay: false);
+                var s = Of(c);
+                if (!s.Activated.Add((d, target))) return;
+                s.ReEnable.Remove((d, target));
+                Core.Recording.SessionRecorder.Note("decision", "offered", c, 0, 0, target, decisions[d].Id);
+                Changed?.Invoke(c);
             }
+            // remove_decision / remove_targeted_decision: an activated decision is offered no more; a running one
+            // ends without its remove effect
+            void RemoveDecision(ushort c, int d, ushort target)
+            {
+                if (c == 0 || d < 0) return;
+                var s = Of(c);
+                bool changed = s.Activated.Remove((d, target));
+                var r = RunningOf(c, d, target);
+                if (r != null) { s.Running.Remove(r); if (decisions[d].Modifier != null) SetModifiers(c, s); changed = true; }
+                if (changed) Changed?.Invoke(c);
+            }
+            country.SetMethod("remove_decision", (ref ScriptCall call) =>
+            {
+                if (Hoi4Script.IsDescribing) return;
+                RemoveDecision(call.Self<CountryScope>().Id, Find(call.String(1)), 0);
+            });
+            country.SetMethod("remove_targeted_decision", (ref ScriptCall call) =>
+            {
+                if (Hoi4Script.IsDescribing) return;
+                var t = call.Table(1);
+                var v = t["target"];
+                ushort target = v.Kind == ScriptValueKind.Object ? v.Object<CountryScope>()?.Id ?? 0
+                    : Hoi4Script.Country(v.String).Id;
+                RemoveDecision(call.Self<CountryScope>().Id, Find(t.String("decision")), target);
+            });
             country.SetMethod("activate_decision", (ref ScriptCall call) =>
             {
                 if (Hoi4Script.IsDescribing) return;
@@ -677,6 +747,8 @@ namespace Hoi4.Decisions
                     w.Write(key.Item2);
                     w.Write(s.ReEnable[key]);
                 }
+                w.Write(s.Activated.Count);
+                foreach (var (d, target) in s.Activated) { w.Write(decisions[d].Id); w.Write(target); }
             }
         }
 
@@ -725,6 +797,16 @@ namespace Hoi4.Decisions
                     ushort target = r.ReadUInt16();
                     ulong at = r.ReadUInt64();
                     if (d >= 0) s.ReEnable[(d, target)] = at;
+                }
+                if (version >= 2)
+                {
+                    int activated = r.ReadInt32();
+                    for (int i = 0; i < activated; i++)
+                    {
+                        int d = ReadDecision(r);
+                        ushort target = r.ReadUInt16();
+                        if (d >= 0) s.Activated.Add((d, target));
+                    }
                 }
                 countries[country] = s;
             }

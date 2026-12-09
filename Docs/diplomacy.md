@@ -74,7 +74,10 @@ Measured against the reference workspace's `meme_ger` recording (the daily count
 ### Guarantees, pacts, access
 - Guarantee: `GUARANTEE_COST` (15) x (1 + the number it already guarantees) PP; world tension at least
   `guarantee_tension` (democratic 0.25, neutrality 0.4). Adds `TENSION_GUARANTEE` (-5) for a democracy.
-- Non-aggression pact: 48 months, unbreakable for the first 12 (`NAP_*`).
+- Non-aggression pact: 48 months, unbreakable for the first 12 (`NAP_*`). Then a declaration of war breaks it when
+  the attacker's battalions along the shared border are at least `NAP_BREAK_FORCE_BALANCE_1` (2) times the other's,
+  `_2` (1) after `NAP_FORCE_BALANCE_RULE_MONTHS` (6) more, then `_3` (0.5) (`PactBlocks`); the AI masses there
+  anyway while it holds a war goal (peacetime border posts).
 - Military access: asked or offered; faction members and subjects have it already.
 
 ### AI answers

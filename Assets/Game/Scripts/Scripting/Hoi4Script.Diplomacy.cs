@@ -182,9 +182,11 @@ namespace Hoi4.Scripts
             });
             t.SetMethod("create_faction_from_template", (ref ScriptCall call) =>
             {
+                // a block (template = ..., name = ...) or the template alone (Japan's New Order in East Asia: 87
+                // calls; read as a block, it got a generic name, "The $LEADER_COUNTRY$ Congress")
                 var b = call.Table(1);
-                string template = b.String("template");
-                string name = b.Has("name") ? Hoi4DiplomacyRules.FactionNameText(b.String("name")) : null;
+                string template = b.IsValid ? b.String("template") : call.String(1);
+                string name = b.IsValid && b.Has("name") ? Hoi4DiplomacyRules.FactionNameText(b.String("name")) : null;
                 string shown = name ?? Hoi4DiplomacyRules.TemplateName(template);
                 if (DescribedOnCountry(ref call, "create_faction", shown)) return;
                 var f = Hoi4Diplomacy.CreateFaction(call.Self<CountryScope>().Id, shown, template);

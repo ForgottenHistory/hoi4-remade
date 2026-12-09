@@ -81,7 +81,7 @@ namespace Hoi4.Diplomacy
             if (rules != null)
                 foreach (string n in rules.FactionNames)
                     if (n.IndexOf("$CONTINENT", System.StringComparison.Ordinal) < 0)
-                        return n.Replace("$LEADER_COUNTRY_ADJ$", adj);
+                        return n.Replace("$LEADER_COUNTRY_ADJ$", adj).Replace("$LEADER_COUNTRY$", Hoi4Politics.FillCountry("{ROOT_NAME}", leader));
             return $"{adj} Pact";
         }
 
@@ -93,6 +93,7 @@ namespace Hoi4.Diplomacy
         public static void AddToFaction(Faction f, ushort country, bool quiet = false)
         {
             if (f == null || country == 0 || f.Members.Contains(country) || !factions.Contains(f)) return;
+            if (!Exists(country)) return;   // annexed: a country without land joins nothing (its leftover script could)
             if (FactionOf(country) != null) RemoveFromFaction(country, quiet: true);
             f.Members.Add(country);
             factionOf[country] = f;

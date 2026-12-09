@@ -579,6 +579,27 @@ namespace Hoi4.Deployment
                 }
                 plan.Templates[r] = divisions.HasTemplate(tag, name) ? name : d.Template;
             }
+
+            // The factories follow the templates recruitment trains, not designs still waiting to be saved: China's
+            // better design (artillery and support companies) waited for army experience for three years, a third
+            // of its factories made guns for it, and it ran out of rifles for the Sanjiao Jun it fought with (1938:
+            // 2,600 guns in stock, rifles at 0, no division trained or refilled; it capitulated in July 1939)
+            var inForce = new RoleDesign[RoleCount];
+            bool differs = false;
+            for (int r = 0; r < RoleCount; r++)
+            {
+                string tmpl = plan.Templates[r];
+                var design = tmpl != null ? divisions.Design(tag, tmpl) : null;
+                if (design == null || designs[r] == null) { inForce[r] = designs[r]; continue; }
+                var layout = Layout.Of(design);
+                inForce[r] = new RoleDesign { Layout = layout, Current = layout, Template = tmpl, Score = designs[r].Score, CurrentScore = designs[r].CurrentScore };
+                if (layout.Key() != designs[r].Layout.Key()) differs = true;
+            }
+            if (differs)
+            {
+                split = Split(inForce, BuildMix(country, tag, inForce, plan.Shares), military, cost, archetypes);
+                plan.Factories = split;
+            }
             plans[country] = plan;
 
             // the rest train no more and go once empty

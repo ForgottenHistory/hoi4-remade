@@ -50,8 +50,9 @@ namespace Hoi4.Diplomacy
             if (SameFaction(attacker, target) || OverlordOf(attacker) == target || OverlordOf(target) == attacker) return "allies";
             if (OverlordOf(attacker) != 0) return "a subject";
             if (Rule(attacker, "can_not_declare_war", false)) return "may not declare war";
-            if (d.HasNonAggressionPact(attacker, target)) return "non-aggression pact";
             if (needGoal && !HasWarGoal(attacker, target)) return "no war goal";
+            string pact = PactBlocks(attacker, target);
+            if (pact != null) return pact;
             return null;
         }
 

@@ -165,6 +165,13 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
   that doesn't refer to ROOT could be answered once a check for all countries. Their mean_time_to_happen chance
   (1 - e^(-20 / days) a check) is our reading.
 
+- **Japan never attacks the USA** (run `20261209_010606_BHU`): it justified and held a war goal on the USA from
+  May 1942 but never declared. `strike_usa` is an `antagonize` plan (justify only), and the declaration score of a
+  non-neighbour is times `DECLARE_WAR_NOT_NEIGHBOR_FACTOR` (0.25), so it stays far under `DeclareAt` (50). How does
+  HOI4's AI reach Pearl Harbor (focus, event, or a different score)?
+- **Dead countries keep simulating:** an annexed country still researches, plans its army and builds (Austria after
+  January 1938). Focus progress and faction joins now skip it; the other daily systems don't check yet.
+
 ## Province graph
 
 - **`AdjacencySystem.GetCompactGraph`'s offsets stop at the largest province id that has a neighbour**, while

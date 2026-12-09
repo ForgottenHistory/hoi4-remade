@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Hoi4.Map;
+using Hoi4.Units;
 using Hoi4.War;
 using FP = Core.Data.FixedPoint64;
 
@@ -66,6 +68,51 @@ namespace Hoi4.Diplomacy
         public static bool PactUnbreakable(ushort a, ushort b) =>
             pacts.TryGetValue(Key(a, b), out int day)
             && Day - day < Hoi4DiplomacyRules.Define("NAP_UNBREAKABLE_MONTHS", 12).ToInt() * DaysPerMonth;
+
+        /// <summary>
+        /// Why the pact keeps ATTACKER from declaring war on TARGET (null: no pact, or it may be broken). HOI4: never
+        /// in its first NAP_UNBREAKABLE_MONTHS; then when the attacker's battalions along the shared border are at
+        /// least NAP_BREAK_FORCE_BALANCE_1 (2) times the target's, after NAP_FORCE_BALANCE_RULE_MONTHS (6) more
+        /// _2 (1), then _3 (0.5). Blocking for the pact's whole 48 months, Germany held its war goal on the Soviet
+        /// Union from June 1941 and never used it. A pact signed before our records (the start) breaks by the last.
+        /// </summary>
+        public static string PactBlocks(ushort attacker, ushort target)
+        {
+            if (gameState == null || !gameState.Diplomacy.HasNonAggressionPact(attacker, target)) return null;
+            if (PactUnbreakable(attacker, target)) return "non-aggression pact (unbreakable for its first months)";
+            int unbreakable = Hoi4DiplomacyRules.Define("NAP_UNBREAKABLE_MONTHS", 12).ToInt() * DaysPerMonth;
+            int step = Hoi4DiplomacyRules.Define("NAP_FORCE_BALANCE_RULE_MONTHS", 6).ToInt() * DaysPerMonth;
+            int since = pacts.TryGetValue(Key(attacker, target), out int day) ? Day - day - unbreakable : int.MaxValue;
+            int stage = step > 0 ? System.Math.Min(2, since / step) : 2;
+            FP need = Hoi4DiplomacyRules.Define($"NAP_BREAK_FORCE_BALANCE_{stage + 1}", stage == 0 ? 2.0 : stage == 1 ? 1.0 : 0.5);
+            var (ours, theirs) = BorderBattalions(attacker, target);
+            if (ours > 0 && FP.FromInt(ours) >= need * FP.FromInt(theirs)) return null;
+            return $"non-aggression pact: {ours} battalions on the border against {theirs}, breaking it needs {need.ToFloat():0.#} to 1";
+        }
+
+        /// <summary>The battalions each side has on land it controls next to land the other controls.</summary>
+        static (int ours, int theirs) BorderBattalions(ushort a, ushort b)
+        {
+            var units = gameState.Units;
+            var divisions = Hoi4Divisions.Instance;
+            int Count(ushort side, ushort other)
+            {
+                int sum = 0;
+                var list = units.GetCountryUnits(side);
+                foreach (ushort u in list)
+                {
+                    ushort p = units.GetUnit(u).provinceID;
+                    if (Hoi4Regions.IsWater(p) || Hoi4Occupation.ControllerOf(gameState, p) != side) continue;
+                    var n = gameState.Adjacencies.GetNeighbors(p, Core.Systems.TempMemory.Allocator);
+                    bool border = false;
+                    foreach (ushort q in n) if (!Hoi4Regions.IsWater(q) && Hoi4Occupation.ControllerOf(gameState, q) == other) { border = true; break; }
+                    n.Dispose();
+                    if (border) sum += System.Math.Max(1, divisions?.Get(u)?.Regiments ?? 1);
+                }
+                return sum;
+            }
+            return (Count(a, b), Count(b, a));
+        }
 
         /// <summary>give_military_access: the granter lets the recipient's divisions through.</summary>
         public static void GiveAccess(ushort granter, ushort recipient, bool quiet = false)

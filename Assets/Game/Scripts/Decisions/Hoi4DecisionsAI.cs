@@ -81,7 +81,7 @@ namespace Hoi4.Decisions
                         // the C# checks first, before any Lua: a decision the country can't afford, or whose gates
                         // fail (Hoi4ScriptGate: hidden, or not available), needs no target list
                         if (!d.CustomCostTrigger.IsValid && Hoi4.Modifiers.Hoi4PoliticalPower.Of(country).ToDouble() < d.CostOf(country)) continue;
-                        if (!Hoi4Decisions.GateVisible(country, d) || !Hoi4Decisions.GateAvailable(country, d)) continue;
+                        if (!Hoi4Decisions.GateVisible(country, d) || (!Hoi4Decisions.GateAvailable(country, d) && !decisions.IsActivated(country, i))) continue;
                         foreach (ushort target in decisions.Targets(country, d))
                         {
                             if (!decisions.CanTake(country, i, target, targetChecked: true)) continue;
