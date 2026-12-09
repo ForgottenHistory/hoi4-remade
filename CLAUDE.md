@@ -132,6 +132,7 @@ python Tools/recorder/report.py [REC]            # the brief: outcome, findings 
 python Tools/recorder/report.py [REC] --section war-ai,ai [--country TAG]   # sections in full; --all for every one, --json for all as JSON
 python Tools/recorder/compare.py [OLD [NEW]] [--country TAG]   # two runs: findings new, gone and changed per game month, figures that moved (better/worse), outcome differences; no argument: the one before the newest against the newest
 python Tools/recorder/unit.py [REC] ID           # one division's whole story
+python Tools/recorder/timeline.py [REC] --tag TAG | --province ID | --plan ID [--from DATE --to DATE] [--systems S[/kind],...] [--grep RE]   # a country's, province's or plan's story across all files, repeats folded: for "why did X happen"
 python Tools/recorder/battles.py [REC]           # whole battles: outcome by terrain/river and attacker, entrenchment at the start
 python Tools/recorder/fronts.py [REC] [--tags GER,SOV] [--days]   # front coverage: front provinces with a division on them, gaps, dips (also reads hoi4-recorder recordings)
 python Tools/recorder/rows.py [REC] FILE col=val --cols a,b   # filter by column name; --schema, --count COL
