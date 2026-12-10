@@ -51,7 +51,11 @@
 /* one slot: research_slot_entry */
 .rs-entry { position: relative; width: 500px; height: 100px; flex-shrink: 0; }
 .rs-entry-bg { --sprite: "gfx/interface/research/line_bg.png"; left: 0; top: 0; width: 508px; height: 99px; }
-.rs-glow { --sprite: "gfx/interface/research/empty_glow_0.png"; left: 12px; top: 10px; width: 475px; height: 78px; }
+/* at half strength: at full it read too bright over the dark slots (to taste) */
+.rs-glow {
+    --sprite: "gfx/interface/research/empty_glow_0.png"; left: 12px; top: 10px; width: 475px; height: 78px;
+    -unity-background-image-tint-color: rgba(255, 255, 255, 0.5);
+}
 .rs-glow-b { --sprite: "gfx/interface/research/empty_glow_1.png"; }
 .rs-entry:hover .rs-entry-bg { -unity-background-image-tint-color: rgb(255, 245, 215); }
 .rs-tech-icon { position: absolute; left: 252px; top: 49px; }

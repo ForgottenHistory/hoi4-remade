@@ -295,6 +295,13 @@ namespace Hoi4.Production
             ?? (tag != null && renamed.TryGetValue(tag, out var re) && re.TryGetValue(equipment, out var r) ? r : null)
             ?? (tag != null && names.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var n) ? n : Get(equipment)?.General ?? equipment);
 
+        /// <summary>The country's own name for the equipment ("7,5 cm PaK 40" for Germany's anti_tank_equipment_2): one it
+        /// gave it, else its localised one; null when it has neither (the general name is not its own).</summary>
+        public static string OwnName(string tag, string equipment) =>
+            tag == null || equipment == null ? null
+            : renamed.TryGetValue(tag, out var re) && re.TryGetValue(equipment, out var r) ? r
+            : names.TryGetValue(tag, out var own) && own.TryGetValue(equipment, out var n) ? n : null;
+
         /// <summary>The country calls the equipment NAME from now on (RenameEquipmentCommand): its own entry (a
         /// variant, its tank design) takes the name, shared equipment gets it as the country's design name.</summary>
         public static void Rename(string tag, string equipment, string name)

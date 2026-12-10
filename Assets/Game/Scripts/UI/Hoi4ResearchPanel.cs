@@ -184,6 +184,15 @@ namespace Hoi4.UI
             Refresh(research, slots);
         }
 
+        /// <summary>What the country calls a technology: an equipment tech by the country's own name for its equipment, as
+        /// in HOI4 (Germany's antitank2 is "7,5 cm PaK 40"), else the tech's name.</summary>
+        internal static string TechName(string tag, TechDef tech)
+        {
+            foreach (string eq in tech.Equipment)
+                if (Hoi4.Production.Hoi4EquipmentCatalog.OwnName(tag, eq) is string own) return own;
+            return tech.Name;
+        }
+
         /// <summary>The slot's tech picture (the tree's: the country's own where it has one), centred on (252, 49).</summary>
         void SetIcon(VisualElement icon, TechDef tech)
         {
@@ -237,7 +246,8 @@ namespace Hoi4.UI
                 e.Q("rs-glow").style.display = empty ? DisplayStyle.Flex : DisplayStyle.None;
                 e.Q("rs-glow-b").style.display = empty ? DisplayStyle.Flex : DisplayStyle.None;
                 var tech = empty ? null : research.Tech(slot.Technology);
-                e.Q<Label>("rs-entry-title").text = empty ? EmptyText : tech.Name;
+                e.Q<Label>("rs-entry-title").text = empty ? EmptyText
+                    : TechName(Engine.ArchonEngine.Instance.GameState.Countries.GetCountryTag(shownCountry), tech);
                 e.Q<Label>("rs-year").text = tech != null && tech.Year > 0 ? tech.Year.ToString() : "";
                 int days = empty ? 0 : research.DaysLeft(shownCountry, slot.Technology);
                 e.Q<Label>("rs-eta").text = empty ? "" : $"<color=#FFC83C>{days}</color> day(s)";

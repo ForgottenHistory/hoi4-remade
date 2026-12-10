@@ -3,19 +3,22 @@ using System.Collections.Generic;
 using Core;
 using Core.Modding;
 using Hoi4.Focus;
+using Hoi4.Research;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Hoi4.UI
 {
     /// <summary>
-    /// GAME: HOI4's "National Focus Completed" popup (focus_finished_popup_window in interface/popupwindow.gui), one
-    /// per focus the player's country completes. It stays until Ok; Details opens the focus tree with the focus's
-    /// detail window. Several can be open: each new one opens a little lower and right of the last, and a click
-    /// brings one to the front. Dragged by its header (moveable = yes).
+    /// GAME: HOI4's completion popups (interface/popupwindow.gui), one per focus or technology the player's country
+    /// completes: "National Focus Completed" (focus_finished_popup_window) and "Research Finished!"
+    /// (research_finished_popup_window), the same 500 x 260 window with its own paper and title. Each stays until Ok;
+    /// Details opens the focus tree with the focus's detail window, or the tech tree at the tech's folder. Several can
+    /// be open: each new one opens a little lower and right of the last, and a click brings one to the front. Enter is
+    /// Ok of the one in front. Dragged by its header (moveable = yes).
     /// Prototype: Tools/prototypes/focus/render_focus_done.py
     /// </summary>
-    public sealed class Hoi4FocusDonePopup : MonoBehaviour
+    public sealed class Hoi4CompletedPopups : MonoBehaviour
     {
         const float Cascade = 24f;      // each further popup opens this far down and right of the previous one
 
@@ -28,9 +31,9 @@ namespace Hoi4.UI
         static void Spawn()
         {
             if (!Hoi4.Hoi4Scenes.Active) return; // not in other scenes (the engine's StarterKit scene)
-            var go = new GameObject("Hoi4FocusDonePopup");
+            var go = new GameObject("Hoi4CompletedPopups");
             DontDestroyOnLoad(go);
-            go.AddComponent<Hoi4FocusDonePopup>();
+            go.AddComponent<Hoi4CompletedPopups>();
         }
 
         static ushort Player
@@ -44,20 +47,21 @@ namespace Hoi4.UI
 
         void OnDestroy()
         {
-            if (Hoi4Focus.Instance != null) Hoi4Focus.Instance.Completed -= OnCompleted;
+            if (Hoi4Focus.Instance != null) Hoi4Focus.Instance.Completed -= OnFocusCompleted;
+            if (Hoi4Research.Instance != null) Hoi4Research.Instance.Finished -= OnResearchFinished;
         }
 
         IEnumerator Start()
         {
             while (Engine.ArchonEngine.Instance == null || Engine.ArchonEngine.Instance.GameState == null
-                   || !DataFileResolver.IsInitialized || Hoi4Focus.Instance == null)
+                   || !DataFileResolver.IsInitialized || Hoi4Focus.Instance == null || Hoi4Research.Instance == null)
                 yield return null;
             tree = Resources.Load<VisualTreeAsset>("Hoi4UI/FocusDonePopup");
             var theme = Resources.Load<StyleSheet>("Hoi4UI/Hoi4Theme");
             var style = Resources.Load<StyleSheet>("Hoi4UI/FocusDonePopupStyle");
             if (tree == null || theme == null || style == null)
             {
-                ArchonLogger.LogWarning("Hoi4FocusDonePopup: FocusDonePopup.uxml or its stylesheets are missing, no focus popups", "game_ui");
+                ArchonLogger.LogWarning("Hoi4CompletedPopups: FocusDonePopup.uxml or its stylesheets are missing, no completion popups", "game_ui");
                 yield break;
             }
             PanelSettings settings = null;
@@ -78,25 +82,51 @@ namespace Hoi4.UI
             layer.style.position = Position.Absolute;
             layer.style.left = 0; layer.style.top = 0; layer.style.right = 0; layer.style.bottom = 0;
             root.Add(layer);
-            Hoi4Focus.Instance.Completed += OnCompleted;
+            Hoi4Focus.Instance.Completed += OnFocusCompleted;
+            Hoi4Research.Instance.Finished += OnResearchFinished;
         }
 
-        void OnCompleted(ushort country, int focus)
+        void OnFocusCompleted(ushort country, int focus)
         {
             if (country == 0 || country != Player || layer == null) return;
             var def = Hoi4Focus.Instance.Focus(focus);
             if (def == null) return;
+            var panel = Hoi4FocusPanel.Instance;
+            Show(false, "FOCUS_MESSAGE_UNLOCKED_TITLE", panel != null ? panel.FocusName(country, def.Id) : def.Id,
+                 panel != null ? panel.IconOf(def) : null,
+                 () => Hoi4FocusPanel.Instance?.ShowFocus(focus));
+        }
+
+        void OnResearchFinished(ushort country, int tech)
+        {
+            if (country == 0 || country != Player || layer == null) return;
+            var def = Hoi4Research.Instance.Tech(tech);
+            if (def == null) return;
+            // the tree's picture: the country's own where it has one
+            string tag = Engine.ArchonEngine.Instance.GameState.Countries.GetCountryTag(country);
+            var tex = Hoi4UiAssets.Texture($"gfx/interface/techtree/icons/{tag}_{def.Id}.png", optional: true)
+                      ?? Hoi4UiAssets.Texture($"gfx/interface/techtree/icons/{def.Id}.png", optional: true);
+            Show(true, "RESEARCH_MESSAGE_UNLOCKED_TITLE", Hoi4ResearchPanel.TechName(tag, def), tex, () =>
+            {
+                // the research screen under the tech tree, so closing the tree goes back to it
+                if (!Hoi4ResearchPanel.IsOpen) Hoi4ResearchPanel.Instance?.Toggle();
+                Hoi4TechTreePanel.Instance?.OpenOnTech(tech);
+            });
+        }
+
+        void Show(bool research, string titleKey, string name, Texture2D tex, System.Action details)
+        {
             var window = tree.Instantiate().Q("fd-window");
+            if (research) window.AddToClassList("fd-research"); // its paper and title box
             Hoi4Sprites.Bind(window);
 
-            var panel = Hoi4FocusPanel.Instance;
             var title = window.Q<Label>("fd-title");
             title.enableRichText = true;
-            title.text = Hoi4FocusPanel.SmallCaps(Hoi4Text.Get("FOCUS_MESSAGE_UNLOCKED_TITLE"), 22);
-            window.Q<Label>("fd-name").text = panel != null ? panel.FocusName(country, def.Id) : def.Id;
-            var tex = panel != null ? panel.IconOf(def) : null;
+            title.text = Hoi4FocusPanel.SmallCaps(Hoi4Text.Get(titleKey), 22);
+            window.Q<Label>("fd-name").text = name;
             if (tex != null)
             {
+                // centred on (250, 130)
                 var icon = window.Q("fd-icon");
                 icon.style.backgroundImage = new StyleBackground(tex);
                 icon.style.width = tex.width;
@@ -110,7 +140,7 @@ namespace Hoi4.UI
             window.Q("fd-details").RegisterCallback<ClickEvent>(_ =>
             {
                 CloseWindow(window);
-                Hoi4FocusPanel.Instance?.ShowFocus(focus);
+                details();
             });
             window.RegisterCallback<PointerDownEvent>(_ => window.BringToFront(), TrickleDown.TrickleDown);
             Draggable(window, window.Q("fd-header"));

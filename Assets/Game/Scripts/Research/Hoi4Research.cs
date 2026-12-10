@@ -106,6 +106,9 @@ namespace Hoi4.Research
         public event System.Action<ushort> Changed;
         /// <summary>Raised when a country finishes a technology (country, tech index).</summary>
         public event System.Action<ushort, int> Researched;
+        /// <summary>Raised on the main thread when a country's research slot finishes a technology (country, tech index):
+        /// research done, not a tech granted outside a slot. The player's "Research Finished!" popup.</summary>
+        public event System.Action<ushort, int> Finished;
 
         sealed class CountryResearch
         {
@@ -754,6 +757,7 @@ namespace Hoi4.Research
             s.Technology = -1;
             s.EmptySince = today;
             Learn(country, c, tech, "done");
+            if (Finished != null) Core.Systems.SimulationThread.PostToMain(() => Finished?.Invoke(country, tech));
         }
 
         void Learn(ushort country, CountryResearch c, int tech, string how)

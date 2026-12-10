@@ -234,6 +234,14 @@ namespace Hoi4.UI
             ShowFolder(folder);
         }
 
+        /// <summary>Open on a technology's folder (the research popup's Details): a pick goes into the first free slot.</summary>
+        public void OpenOnTech(int tech)
+        {
+            var research = Hoi4Research.Instance;
+            if (research?.Tech(tech)?.Folder is string f && tabButtons.ContainsKey(f)) folder = f;
+            Open(-1);
+        }
+
         public void Close()
         {
             open = false;

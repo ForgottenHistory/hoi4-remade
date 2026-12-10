@@ -1,6 +1,7 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <!-- HOI4's "National Focus Completed" popup (focus_finished_popup_window in interface/popupwindow.gui), positions
-         in HOI4 pixels. Prototype: Tools/prototypes/focus/render_focus_done.py -->
+         in HOI4 pixels; with the class fd-research, its "Research Finished!" popup (research_finished_popup_window).
+         Hoi4CompletedPopups. Prototype: Tools/prototypes/focus/render_focus_done.py -->
     <ui:VisualElement name="fd-window" class="fd-window" picking-mode="Position">
         <ui:VisualElement class="spr fd-bg" picking-mode="Ignore" />
         <ui:VisualElement class="spr fd-paper" picking-mode="Ignore" />
