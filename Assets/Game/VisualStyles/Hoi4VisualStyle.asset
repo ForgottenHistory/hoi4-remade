@@ -62,7 +62,7 @@ MonoBehaviour:
     noiseSpeed: 2
   tessellation:
     enabled: 1
-    heightScale: 5
+    heightScale: 2.5
     tessellationFactor: 32
     tessellationMinDistance: 10
     tessellationMaxDistance: 1000

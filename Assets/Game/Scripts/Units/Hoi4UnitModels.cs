@@ -24,10 +24,11 @@ namespace Hoi4.Units
 
         [Tooltip("Map px per model unit (HOI4's infantryman is about 6 units tall)")]
         [SerializeField] float modelScale = 2.2f;
+        // zoom is linear in the camera's height (the visual style's camera section): 0.01..5 for 40.5..2990.5 map px
         [Tooltip("Camera zoom (BaseCameraController.currentZoom, small = close) below which the figures start to show")]
-        [SerializeField] float showBelowZoom = 0.42f;
+        [SerializeField] float showBelowZoom = 0.30f;   // ~210 map px above the ground
         [Tooltip("How much closer than showBelowZoom they are fully shown (dithered in between)")]
-        [SerializeField] float fadeZoomBand = 0.12f;
+        [SerializeField] float fadeZoomBand = 0.08f;    // ~47 map px
 
         MapModelRenderer models;
         Hoi4UnitCounters counters;
