@@ -94,7 +94,7 @@ namespace Hoi4.Supply
             {
                 var anchor = b.anchor;
                 anchor.y = counters.TerrainHeight(anchor);
-                var sp = cam.WorldToScreenPoint(anchor);
+                var sp = cam.WorldToScreenPoint(global::Map.CameraControllers.MapWrap.NearView(anchor));
                 if (sp.z <= 0f) continue;
                 float worldPerScreenPx = 2f * Mathf.Max(sp.z, 1e-3f) / (p11 * Screen.height);
                 float zoom = worldPerMapPixel / worldPerScreenPx;

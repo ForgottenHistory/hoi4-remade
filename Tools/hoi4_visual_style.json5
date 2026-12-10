@@ -142,8 +142,9 @@
   // 50/3000 less the ground's 9.5); the camera stands 30 px south of the look-at point at every height (the tilt
   // follows: 89 deg far out, 53 deg at the bottom); a wheel notch moves the height by 35 + 5.68e-5 * h^1.9; the drawn
   // camera follows its target at 9.55/s; keys and screen edge pan 1.3 x the height per second, 0.6 of that north/south.
+  // The map wraps around east-west, as HOI4's does.
   camera: { height: [40.5, 2990.5], backOffset: 30, fov: 45, zoomStep: [35, 5.68e-5, 1.9], follow: 9.55,
-            panSpeed: 1.3, panVertical: 0.6, outside: 200 },
+            panSpeed: 1.3, panVertical: 0.6, outside: 200, wrap: true },
 
   // Rivers (map/rivers.png, width level 1..9 per pixel from HOI4 rivers.bmp). Texture baked by the
   // converter from HOI4 RiverSurface textures: water in the middle, banks at the edges.

@@ -29,6 +29,8 @@ TEXTURE2D(_Hoi4WorldNormal);
 // so all HOI4 textures share two inline sampler states (style json5 filter/wrap are ignored).
 SAMPLER(sampler_trilinear_clamp);
 SAMPLER(sampler_trilinear_repeat);
+// map-wide textures: the map wraps east-west, so the first and last columns blend into each other at the seam
+SAMPLER(sampler_trilinear_repeatU_clampV);
 
 float  _Hoi4TileFrequency;      // atlas tile repeats over map height (HOI4: 128)
 float  _Hoi4ColormapStrength;   // HOI4: 0.75
@@ -208,8 +210,8 @@ Hoi4Surface Hoi4SampleSurface(float2 uv)
 
     // Derivative-based samples stay outside the branches below
     // World normal (HOI4 HeightNormal: .rbg - 0.5, y up)
-    float3 worldNormal = normalize(SAMPLE_TEXTURE2D(_Hoi4WorldNormal, sampler_trilinear_clamp, uv).rbg - 0.5);
-    float3 tint = SAMPLE_TEXTURE2D(_Hoi4Colormap, sampler_trilinear_clamp, uv).rgb;
+    float3 worldNormal = normalize(SAMPLE_TEXTURE2D(_Hoi4WorldNormal, sampler_trilinear_repeatU_clampV, uv).rbg - 0.5);
+    float3 tint = SAMPLE_TEXTURE2D(_Hoi4Colormap, sampler_trilinear_repeatU_clampV, uv).rgb;
 
     if (land > 0)
     {
@@ -277,7 +279,7 @@ float3 Hoi4Underwater(float2 uv, float3 positionWS, float3 worldNormal)
     float height = SAMPLE_TEXTURE2D(_HeightmapTexture, sampler_HeightmapTexture, float2(uv.x, 1.0 - uv.y)).r * 25.5;
     float shallow = saturate((height - 5.3) / (13.0 - 5.3));
 
-    float3 tint = SAMPLE_TEXTURE2D(_Hoi4ColormapWater, sampler_trilinear_clamp, uv).rgb * HOI4_OR(_Hoi4WaterLightness, 0.5);
+    float3 tint = SAMPLE_TEXTURE2D(_Hoi4ColormapWater, sampler_trilinear_repeatU_clampV, uv).rgb * HOI4_OR(_Hoi4WaterLightness, 0.5);
     float2 floorUV = float2(uv.x, 1.0 - uv.y) * float2(w / 32.0, h / 32.0);
     float3 seaFloor = SAMPLE_TEXTURE2D(_Hoi4Underwater, sampler_trilinear_repeat, floorUV).rgb;
     // Flatten the bathymetry relief: HOI4's sea reads as a calm surface, not a lit sea floor
@@ -315,8 +317,10 @@ void Hoi4BlendLean(float2 B1, float3 M1, float2 B2, float3 M2, out float2 B, out
 }
 
 // HOI4 SampleWater: 4 LEAN layers at different scales scrolling in different directions.
-// waveUV: top-down map coordinates in map heights (square texels).
-void Hoi4SampleWaves(float2 waveUV, float time, out float2 B, out float3 M)
+// waveUV: top-down map coordinates in map heights (square texels); aspect: map width / height.
+// On a wrapping map each layer repeats a whole number of times across the map's width, so the waves (and the
+// reflections they tilt) carry on over the seam.
+void Hoi4SampleWaves(float2 waveUV, float aspect, float time, out float2 B, out float3 M)
 {
     static const float2 scale[4] = { float2(900, 1000), float2(665, 735), float2(560.7, 507.3), float2(300, 300) };
     static const float2 speed[4] = { float2(1.0, 0.1), float2(0.1, 2.0), float2(-0.2, -2.0), float2(-1.0, -0.1) };
@@ -326,7 +330,11 @@ void Hoi4SampleWaves(float2 waveUV, float time, out float2 B, out float3 M)
     float3 m[4];
     [unroll]
     for (int i = 0; i < 4; i++)
-        Hoi4SampleLean(waveUV * scale[i] * waveScale + time * speed[i], b[i], m[i]);
+    {
+        float2 k = scale[i] * waveScale;
+        if (_ArchonMapWrapX > 0.5) k.x = max(1.0, round(k.x * aspect)) / aspect;
+        Hoi4SampleLean(waveUV * k + time * speed[i], b[i], m[i]);
+    }
 
     float2 B1, B2;
     float3 M1, M2;
@@ -356,10 +364,10 @@ float3 Hoi4Water(float2 uv, float3 positionWS, float3 worldNormal)
     float time = _Time.y * (1.0 / 50.0) * HOI4_OR(_Hoi4WaterWaveSpeed, 1.0);
     float2 B;
     float3 M;
-    Hoi4SampleWaves(float2(uvTop.x * w / h, uvTop.y), time, B, M);
+    Hoi4SampleWaves(float2(uvTop.x * w / h, uvTop.y), (float)w / h, time, B, M);
 
     // Wave mask flattens the waves in sheltered water (HOI4 vSpecMap)
-    float mask = saturate(SAMPLE_TEXTURE2D(_Hoi4WaterSpec, sampler_trilinear_clamp, uv).r * HOI4_OR(_Hoi4WaterWaveMask, 1.0));
+    float mask = saturate(SAMPLE_TEXTURE2D(_Hoi4WaterSpec, sampler_trilinear_repeatU_clampV, uv).r * HOI4_OR(_Hoi4WaterWaveMask, 1.0));
     float3 n = normalize(float3(B.x, 1.0, B.y));
     n.y += 1.0 - mask;
     n.xz *= mask;

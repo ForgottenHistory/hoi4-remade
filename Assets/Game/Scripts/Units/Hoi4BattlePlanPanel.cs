@@ -384,7 +384,9 @@ namespace Hoi4.Units
             var panel = labels.panel;
             if (panel == null) { skip.NoPanel++; return; }
             // The text's height: labelMapPx of the map as it is on screen at the label (it scales with the line)
-            var at0 = cam.WorldToScreenPoint(path[anchor]);
+            // the copy of the line the view sees (the map wraps): the whole line moves with its anchor
+            var wrapShift = global::Map.CameraControllers.MapWrap.NearView(path[anchor]) - path[anchor];
+            var at0 = cam.WorldToScreenPoint(path[anchor] + wrapShift);
             float worldPerScreenPx = 2f * Mathf.Max(at0.z, 1e-3f) / (Mathf.Abs(cam.projectionMatrix[1, 1]) * Screen.height);
             float panelPerScreenPx = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(1f, 0f)).x - RuntimePanelUtils.ScreenToPanel(panel, Vector2.zero).x;
             float font = Mathf.Clamp(labelMapPx * counters.WorldPerMapPixel / worldPerScreenPx * panelPerScreenPx, labelMinPx, labelMaxPx);
@@ -395,7 +397,7 @@ namespace Hoi4.Units
             int anchorAt = -1;
             for (int i = 0; i < path.Count; i++)
             {
-                var s = cam.WorldToScreenPoint(path[i]);
+                var s = cam.WorldToScreenPoint(path[i] + wrapShift);
                 if (s.z <= 0f) { if (i < anchor) { linePts.Clear(); continue; } break; } // behind the camera: cut there
                 if (i == anchor) anchorAt = linePts.Count;
                 linePts.Add(RuntimePanelUtils.ScreenToPanel(panel, new Vector2(s.x, Screen.height - s.y)));

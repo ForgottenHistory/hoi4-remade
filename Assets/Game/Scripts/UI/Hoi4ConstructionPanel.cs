@@ -702,7 +702,7 @@ namespace Hoi4.UI
             if (cam == null) return;
             foreach (var kv in boxes)
             {
-                var sp = cam.WorldToScreenPoint(boxWorld[kv.Key]);
+                var sp = cam.WorldToScreenPoint(global::Map.CameraControllers.MapWrap.NearView(boxWorld[kv.Key]));
                 if (sp.z <= 0f || kv.Value.userData is bool holds && !holds) { kv.Value.style.display = DisplayStyle.None; continue; }
                 var pp = RuntimePanelUtils.ScreenToPanel(boxLayer.panel, new Vector2(sp.x, Screen.height - sp.y));
                 kv.Value.style.display = DisplayStyle.Flex;

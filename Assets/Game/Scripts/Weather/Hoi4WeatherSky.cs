@@ -143,7 +143,8 @@ namespace Hoi4.Weather
         {
             var t = new Texture2D(width, height, TextureFormat.RGBA32, false, linear)
             {
-                filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = name
+                filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = name,
+                wrapModeU = TextureWrapMode.Repeat   // the map wraps east-west: the clouds' warped outline reads across the seam
             };
             t.SetPixels32(new Color32[width * height]);
             t.Apply(false);

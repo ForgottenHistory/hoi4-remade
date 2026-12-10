@@ -402,7 +402,7 @@ namespace Hoi4.Units
         public bool ZoomRules(Vector3 world, Camera cam, out float scale, out float alpha)
         {
             scale = 1f; alpha = 1f;
-            var screen = cam.WorldToScreenPoint(world);
+            var screen = cam.WorldToScreenPoint(global::Map.CameraControllers.MapWrap.NearView(world));
             if (screen.z <= 0f) return false;
             float p11 = Mathf.Abs(cam.projectionMatrix[1, 1]);
             float worldPerScreenPx = 2f * Mathf.Max(screen.z, 1e-3f) / (p11 * Screen.height);
@@ -422,7 +422,7 @@ namespace Hoi4.Units
             rect = default;
             var anchor = s.Anchor;
             anchor.y = TerrainHeight(anchor) + liftAboveTerrain;
-            anchorScreen = cam.WorldToScreenPoint(anchor);
+            anchorScreen = cam.WorldToScreenPoint(global::Map.CameraControllers.MapWrap.NearView(anchor));
             if (anchorScreen.z <= 0f) return false;
             float worldPerScreenPx = 2f * Mathf.Max(anchorScreen.z, 1e-3f) / (p11 * Screen.height);
             float zoom = worldPerMapPixel / worldPerScreenPx;
