@@ -48,7 +48,7 @@ Shader "Hoi4/RiverMesh"
             Blend [_BorderSrcBlend] [_BorderDstBlend]
             BlendOp [_BorderBlendOp]
             ZWrite Off
-            ZTest Always
+            ZTest LEqual  // hills hide the lines behind them (BorderMeshCore pulls the strip toward the camera)
             Cull Off
 
             HLSLPROGRAM
