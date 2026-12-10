@@ -165,6 +165,7 @@ HOI4's binary `.mesh` and `.anim` files (Paradox's "@@b@" tree, read by `Tools/p
 
 - `gfx/models/<folder>/<pdxmesh>.glb` and its `*.png`
 - `gfx/models/entities.json5`: HOI4's entities (gfx/entities/*.asset, clone chains resolved): model, scale, states (clip, chance, loop, blend, speed, next state) and attachments (slot, joint, entity).
+- `gfx/models/frame/`: the map frame (the metal strips past the map's north and south edges, the logo): a static `.glb` per mesh with its `*.png`, and `frame.json5` with each piece's model, position and scale in HOI4 world units (from `map/ambient_object.txt`'s `frame_border*` types).
 
 ### CSV
 
@@ -199,4 +200,5 @@ Not input data: what the game writes while it runs, to `Recordings/<stamp>_<TAG>
 | `common/unit_leader` (skill levels and land traits) | `common/hoi4_leader_traits.json5` |
 | `interface/*.gui`, `*.gfx`, `gfx/**/*.dds` | `gfx/**/*.png` and layout `.json5` |
 | `gfx/entities/*.asset`, `*.gfx` (entities, pdxmeshes), `gfx/models/**/*.mesh`, `*.anim` (the land units' and what they attach) | `gfx/models/**/*.glb`, `gfx/models/entities.json5` |
+| `map/ambient_object.txt` (`frame_border*`), their pdxmeshes in `gfx/entities/mapitems.*` | `gfx/models/frame/*.glb`, `gfx/models/frame/frame.json5` |
 | `localisation/english/*.yml` | `localisation/english/*.yml` (country, state and province names); other names are written into the JSON5 that uses them |
