@@ -229,4 +229,6 @@ it showed and what is known; remove it when it's dealt with (say so in the commi
 
 - No entity in HOI4's files for the `amphibious_armor` and `amphibious_mechanized` sprites (`Tools/hoi4_models.py`): find what HOI4 shows for them (another sprite's model?).
 - `GER_infantry_alt_*_entity` and the other `_alt_` and `_desert` / `_snow` variants aren't converted: find how HOI4 picks them.
+- pdxmesh `variant`s (the horse's 19 coats in `gfx/entities/horse_variations.gfx`: same .mesh, own `meshsettings` textures, picked by `weight`) and `meshsettings` texture overrides aren't converted: every horse shows the default coat.
+- `Tools/prototypes/models/render_model.py` has its own entity reader and ignores a pdxmesh's own `scale` (the converter bakes it in, `hoi4_models.scale_mesh`): make it use `hoi4_models.Library`.
 - Demilitarized zones at the start (`hoi4_state_data.json5` `demilitarized`): besides the Rhineland (42, 51, 978) the converter marks state 85 (POL) and 726 (NZL); check their history files' dated `set_demilitarized_zone` blocks against the 1936 start (the map outlines every zone).

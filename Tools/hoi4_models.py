@@ -15,7 +15,8 @@ HOI4 picks a division's model by entity name: <TAG>_<sprite>_entity, else <graph
 
 Axes: HOI4's data is left-handed with Y up and its figures face -Z; glTF is right-handed, so Z is mirrored
 (positions, normals and tangents z -> -z, tangent w and triangle winding flipped, quaternions (-x, -y, z, w),
-matrices S M S). A glTF reader for Unity mirrors X back (the usual mapping), so in Unity the figure faces +Z.
+matrices S M S). The pdxmesh's own `scale` is baked in (scale_mesh).
+A glTF reader for Unity mirrors X back (the usual mapping), so in Unity the figure faces +Z.
 UVs are DirectX's (v down from the top), as glTF's.
 
     python Tools/hoi4_models.py [--hoi4 PATH] [--out Hoi4Data] [--check ENTITY]
@@ -100,7 +101,8 @@ class Library:
         return e
 
     def mesh(self, pdxmesh):
-        """(mesh file, {animation id: anim file or None}) of a pdxmesh, or None."""
+        """(mesh file, {animation id: anim file or None}, scale) of a pdxmesh, or None. The pdxmesh's own scale
+        (the horse's 0.45, tanks' 0.5-0.65) comes on top of the entity's."""
         m = self.meshes.get(pdxmesh)
         if m is None or not get(m, "file"): return None
         anims = {}
@@ -108,7 +110,7 @@ class Library:
             if k == "animation" and isinstance(a, list):
                 p = self.anims.get(get(a, "type"))
                 anims[get(a, "id")] = p if p is not None and p.exists() else None
-        return self.hoi4 / get(m, "file"), anims
+        return self.hoi4 / get(m, "file"), anims, float(get(m, "scale", 1.0))
 
 
 def land_sprites(hoi4: Path):
@@ -135,6 +137,26 @@ def root_entities(lib: Library, sprites):
                 roots.append(name)
                 break
     return sorted(roots)
+
+
+def scale_mesh(mesh: PA.Mesh, k: float) -> PA.Mesh:
+    """A pdxmesh's own scale, baked in: the whole skeleton scaled uniformly about the origin (S W S^-1), so vertices
+    and joint positions move and joint rotations stay. What hangs on a joint keeps its own size, only its place
+    scales (a rider on the scaled horse's saddle is not shrunk with it)."""
+    if k == 1.0: return mesh
+    shapes = [PA.Shape(s.name, s.p * k, s.n, s.uv, s.tri, s.material, s.bone_ix, s.bone_w) for s in mesh.shapes]
+    sk = mesh.skeleton
+    if sk is not None:
+        ib = sk.inv_bind.copy()
+        ib[:, :3, 3] *= k
+        sk = PA.Skeleton(sk.names, sk.parent, ib)
+    locators = {n: (pa, np.asarray(p) * k, q) for n, (pa, p, q) in mesh.locators.items()}
+    return PA.Mesh(shapes, sk, locators)
+
+
+def scale_anim(a: PA.Anim, k: float) -> PA.Anim:
+    if k == 1.0: return a
+    return PA.Anim(a.fps, a.frames, a.joints, a.t * k, a.q, a.s, a.sampled)
 
 
 # --- glTF ---------------------------------------------------------------------------------------
@@ -340,8 +362,8 @@ def write(hoi4: Path, out: Path):
         m = lib.mesh(e["pdxmesh"]) if e and e["pdxmesh"] else None
         if m is None or not m[0].exists():
             missing.add(name); continue
-        mesh_file, anim_files = m
-        used = clips_of.setdefault(e["pdxmesh"], (mesh_file, anim_files, set()))[2]
+        mesh_file, anim_files, mesh_scale = m
+        used = clips_of.setdefault(e["pdxmesh"], (mesh_file, anim_files, mesh_scale, set()))[3]
         states = {}
         for st, opts in e["states"].items():
             ok = [o for o in opts if anim_files.get(o["clip"]) is not None]
@@ -375,12 +397,12 @@ def write(hoi4: Path, out: Path):
         return uri
 
     glbs = clip_count = 0
-    for pdxmesh, (mesh_file, anim_files, used) in sorted(clips_of.items()):
-        mesh = PA.load_mesh(mesh_file)
+    for pdxmesh, (mesh_file, anim_files, mesh_scale, used) in sorted(clips_of.items()):
+        mesh = scale_mesh(PA.load_mesh(mesh_file), mesh_scale)
         clips = {}
         for cid in sorted(used):
             try:
-                clips[cid] = PA.load_anim(anim_files[cid])
+                clips[cid] = scale_anim(PA.load_anim(anim_files[cid]), mesh_scale)
             except Exception as ex:  # noqa: BLE001
                 print(f"  {pdxmesh}: animation {cid} unreadable: {ex}")
         rel = mesh_file.parent.relative_to(models_src) if mesh_file.is_relative_to(models_src) else Path("other")
@@ -407,7 +429,7 @@ def check(hoi4: Path, out: Path, entity: str, frame=10.0):
     channels, must equal the HOI4 mesh posed from its .anim (mirrored)."""
     lib = Library(hoi4)
     e = lib.entity(entity)
-    mesh_file, anim_files = lib.mesh(e["pdxmesh"])
+    mesh_file, anim_files, mesh_scale = lib.mesh(e["pdxmesh"])
     ents = json.loads((out / "gfx" / "models" / "entities.json5").read_text(encoding="utf-8").split("\n", 1)[1])
     glb = out / "gfx" / "models" / ents["entities"][entity]["model"]
     doc, acc = read_glb(glb)
@@ -443,7 +465,7 @@ def check(hoi4: Path, out: Path, entity: str, frame=10.0):
         got = np.einsum("vij,vj->vi", mv, np.c_[pos, np.ones(len(pos))])[:, :3]
         a = PA.load_anim(anim_files[anim["name"]]) if anim else None
         want, _ = PA.skin(mesh.shapes[0], mesh.skeleton, PA.pose(mesh.skeleton, a, float(int(frame)) if a else 0.0))
-        err = np.abs(got - mirror_v(want)).max()
+        err = np.abs(got - mirror_v(want * mesh_scale)).max()
         worst = max(worst, err)
         print(f"  {anim['name'] if anim else 'bind pose'}: max error {err:.2e}")
     print(f"{entity}: {glb.name}, worst {worst:.2e} ({'OK' if worst < 1e-3 else 'MISMATCH'})")

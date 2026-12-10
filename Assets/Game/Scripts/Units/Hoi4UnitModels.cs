@@ -24,8 +24,10 @@ namespace Hoi4.Units
 
         [Tooltip("Map px per model unit (HOI4's infantryman is about 6 units tall)")]
         [SerializeField] float modelScale = 2.2f;
-        [Tooltip("Zoom (screen px per map px) where the figures start to show, and where they are fully shown")]
-        [SerializeField] Vector2 fade = new Vector2(3.0f, 3.3f);
+        [Tooltip("Camera zoom (BaseCameraController.currentZoom, small = close) below which the figures start to show")]
+        [SerializeField] float showBelowZoom = 0.42f;
+        [Tooltip("How much closer than showBelowZoom they are fully shown (dithered in between)")]
+        [SerializeField] float fadeZoomBand = 0.12f;
 
         MapModelRenderer models;
         Hoi4UnitCounters counters;
@@ -71,7 +73,7 @@ namespace Hoi4.Units
                 ArchonLogger.LogWarning("Hoi4UnitModels: model renderer not set up", "game_units");
                 yield break;
             }
-            models.Fade = fade;
+            models.Fade = Vector2.zero; // shown by camera zoom (LateUpdate), not per figure
             if (System.IO.File.Exists(file) && Json5Loader.LoadJson5File(file)?["sprites"] is JObject sprites)
                 foreach (var p in sprites.Properties()) spriteOf[p.Name] = (string)p.Value;
 
@@ -88,7 +90,8 @@ namespace Hoi4.Units
         {
             if (models == null || counters == null) return;
             models.Visible = !counters.Hidden;
-            models.Fade = fade;
+            var cam = Engine.ArchonEngine.Instance != null ? Engine.ArchonEngine.Instance.CameraController : null;
+            models.Opacity = cam == null ? 0f : Mathf.Clamp01((showBelowZoom - cam.currentZoom) / Mathf.Max(fadeZoomBand, 1e-4f));
             if (!dirty || !Core.Systems.SimulationThread.IsStateAvailable) return; // reads battles and countries
             dirty = false;
             Rebuild();
