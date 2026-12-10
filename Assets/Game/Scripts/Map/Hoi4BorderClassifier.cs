@@ -9,6 +9,7 @@ namespace Hoi4.Map
     /// GAME: HOI4 border classes, using the states and strategic regions from
     /// map/hoi4_regions.json5 (written by Tools/hoi4_convert.py).
     ///
+    ///   dmz               the outer edge of a demilitarized zone (Hoi4DemilitarizedZones), in place of any other
     ///   sea / sea_region  water-water, same / different strategic region
     ///   coast             water-land (HOI4 draws no coast line)
     ///   country           different owners
@@ -37,6 +38,9 @@ namespace Hoi4.Map
             ushort a = arc.ProvinceA, b = arc.ProvinceB;
             if (a == 0 || b == 0)
                 return null;
+
+            if (Hoi4DemilitarizedZones.IsZone(a) != Hoi4DemilitarizedZones.IsZone(b))
+                return "dmz";
 
             bool waterA = Hoi4Regions.IsWater(a), waterB = Hoi4Regions.IsWater(b);
             if (waterA && waterB)

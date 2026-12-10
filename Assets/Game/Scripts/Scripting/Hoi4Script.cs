@@ -176,7 +176,7 @@ end
             variables.Clear(); tempVariables.Clear();
             arrays.Clear(); startStates = null; stateNeighbours = null;
             homeArea.Clear(); homeAreaAt = -1;
-            demilitarized.Clear(); demilitarizedLoaded = false;
+            demilitarized.Clear(); demilitarizedLoaded = false; DemilitarizedVersion++;
             noCountry = null;
             noState = null;
             allStates = null;

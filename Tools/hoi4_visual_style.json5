@@ -96,6 +96,9 @@
     sea_region: { texture: "gfx/map/borders/sea_region.png", width: 1.5, minScreenWidth: 5, tile: 0.4, color: [1, 1, 1, 1], order: 6 },
     impassable: { texture: "gfx/map/borders/impassable.png", width: 2.5, minScreenWidth: 8, tile: 0.2, color: [1, 1, 1, 1], fade: [2.0, 3.5], order: 8 },
     country:    { texture: "gfx/map/borders/country.png",    width: 1.5, minScreenWidth: 5, tile: 0.4, color: [1, 1, 1, 1], order: 10 },
+    // Demilitarized zone outline (GAME Hoi4DemilitarizedZones): drawn in place of the borders on the zone's edge,
+    // Hoi4/DmzLine pulses a red core (color) with a dark red halo over the whole strip, in every map mode.
+    dmz:        { shader: "Hoi4/DmzLine", width: 3.0, minScreenWidth: 6, color: [1.0, 0.22, 0.18, 0.75], order: 12 },
     // Selection/hover outline (ENGINE highlight classes): the highlighted province's or country's
     // own smoothed arcs, drawn above every class. color multiplies the highlight color from the
     // UI (hover vs selection); its alpha is the opacity. alphaOnly: the texture gives only the

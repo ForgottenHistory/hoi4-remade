@@ -10,7 +10,7 @@ namespace Hoi4.Scripts
     /// Triggers: is_state (its id), is_coastal, is_impassable, is_owned_by, is_controlled_by, is_fully_controlled_by
     /// and is_owned_and_controlled_by (owner and controller), is_capital (of its owner), is_in_home_area (joined to
     /// its owner's capital by land the owner owns), has_state_category, is_core_of (a core at the start);
-    /// is_demilitarized_zone (the start's zones, changed by set_demilitarized_zone; nothing else reads them yet),
+    /// is_demilitarized_zone (the start's zones, changed by set_demilitarized_zone; the map outlines them: Hoi4DemilitarizedZones),
     /// is_claimed_by says no (the game has no claims), building_level(building, op, value),
     /// free_building_slots(building, op, value, include_locked): the levels of the building the state can still
     /// take, counting what is built and queued (include_locked is not told apart: slots are not locked behind
@@ -49,6 +49,19 @@ namespace Hoi4.Scripts
         // demilitarized zones: the start's (Hoi4StateData), then as set_demilitarized_zone changes them
         static readonly HashSet<int> demilitarized = new HashSet<int>();
         static bool demilitarizedLoaded;
+
+        /// <summary>Goes up whenever the demilitarized zones may have changed (set_demilitarized_zone, a load, a new
+        /// session): the map's outline (Hoi4DemilitarizedZones) redraws on it.</summary>
+        public static int DemilitarizedVersion { get; private set; }
+
+        /// <summary>The demilitarized states now, into list (cleared first). Reads game state: on the main thread
+        /// only while SimulationThread.IsStateAvailable.</summary>
+        public static void DemilitarizedStates(List<int> list)
+        {
+            list.Clear();
+            Demilitarized(0);   // the start's zones first
+            list.AddRange(demilitarized);
+        }
 
         static bool Demilitarized(int state)
         {
@@ -131,7 +144,7 @@ namespace Hoi4.Scripts
                 if (Silent) return;
                 int id = call.Self<StateScope>().Id;
                 Demilitarized(id);   // the start's zones first, so a later first read doesn't add one back
-                if (call.Bool(1, true)) demilitarized.Add(id); else demilitarized.Remove(id);
+                if (call.Bool(1, true) ? demilitarized.Add(id) : demilitarized.Remove(id)) DemilitarizedVersion++;
             });
             t.SetMethod("is_claimed_by", (ref ScriptCall call) =>
                 call.Return(Hoi4.War.Hoi4Territory.IsClaimedBy(call.Self<StateScope>().Id, CountryArg(ref call, 1).Tag)));

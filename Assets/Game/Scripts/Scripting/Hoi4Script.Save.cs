@@ -171,6 +171,7 @@ namespace Hoi4.Scripts
             demilitarizedLoaded = true;
             n = r.ReadInt32();
             for (int i = 0; i < n; i++) demilitarized.Add(r.ReadInt32());
+            DemilitarizedVersion++;
 
             // dynamic modifiers: those no longer in the data are dropped
             var hadDynamic = new List<ushort>(dynamicModifiers.Keys);
@@ -228,7 +229,7 @@ namespace Hoi4.Scripts
             reapplyDynamic.UnionWith(dynamicModifiers.Keys);
             globalFlags.Clear(); flags.Clear(); variables.Clear(); tempVariables.Clear(); arrays.Clear();
             eventTargets.Clear(); stateFlags.Clear(); dynamicModifiers.Clear(); stateDynamics.Clear(); shining.Clear();
-            demilitarized.Clear(); demilitarizedLoaded = false;
+            demilitarized.Clear(); demilitarizedLoaded = false; DemilitarizedVersion++;
             restoredControllers = null;
             DropCaches();
         }
