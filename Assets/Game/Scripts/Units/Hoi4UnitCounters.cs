@@ -318,6 +318,13 @@ namespace Hoi4.Units
             return centers != null && centers.TryGetProvinceCenter(province, out world);
         }
 
+        /// <summary>Province centre in map pixels (x from the west edge, y from the top).</summary>
+        public bool TryGetProvincePixel(ushort province, out Vector2 pixel)
+        {
+            pixel = default;
+            return centers != null && centers.TryGetPixelCenter(province, out pixel);
+        }
+
         public bool TryGetProvincePoint(ushort province, out Vector3 world)
         {
             world = default;

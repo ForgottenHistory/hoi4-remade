@@ -432,11 +432,11 @@ namespace Hoi4.UI
             return info.Xp >= 0 ? Described(sb, info).ToString() : sb.ToString();
         }
 
-        /// <summary>A spirit's tooltip ends with a dashed line and its description.</summary>
+        /// <summary>A spirit's tooltip ends with a dashed line and its description (shown once the pointer stays).</summary>
         static StringBuilder Described(StringBuilder sb, LawInfo info)
         {
             string desc = Hoi4Modifiers.IdeaDesc(info.Id);
-            if (!string.IsNullOrEmpty(desc)) sb.Append("\n--------------\n§g").Append(desc).Append("§!");
+            if (!string.IsNullOrEmpty(desc)) sb.Append('\n').Append(Hoi4Text.MoreLine).Append("§g").Append(desc).Append("§!");
             return sb;
         }
     }

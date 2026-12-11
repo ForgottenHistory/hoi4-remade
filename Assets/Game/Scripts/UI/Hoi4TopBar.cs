@@ -409,7 +409,7 @@ namespace Hoi4.UI
             sb.Append(Hoi4ModifierText.Lines(Hoi4.Modifiers.Hoi4Stability.Effects(p.Total, false), "\n")).Append("\n");
             sb.Append(Hoi4Text.Format(Hoi4Text.Get("STABILITY_RESISTANCE_PENALTY"),
                 ("PENALTY", R(Hoi4.Modifiers.Hoi4Stability.ResistanceTarget(p.Total)) * 100))).Append("\n");
-            sb.Append("--------------\n").Append(Hoi4Text.Get("STABILITY_DESC"));
+            sb.Append(Hoi4Text.MoreLine).Append(Hoi4Text.Get("STABILITY_DESC"));
             return sb.ToString().Replace("\\n", "\n");
         }
 
@@ -439,7 +439,7 @@ namespace Hoi4.UI
             string line = Hoi4Text.Get("STABILITY") + ": " + Hoi4Text.Format("$V|=+2%$", ("V", penalty));
             string title = Hoi4Text.Get("WAR_SUPPORT_AT_WAR_CURRENTLY_TITLE");
             sb.Append(p.AtWar ? title + "\n" + line : "§g" + title + "\n" + Hoi4Text.Get("STABILITY") + ": §!" + Hoi4Text.Format("$V|=+2%$", ("V", penalty)));
-            sb.Append("\n--------------\n").Append(Hoi4Text.Get("WAR_SUPPORT_DESC"));
+            sb.Append('\n').Append(Hoi4Text.MoreLine).Append(Hoi4Text.Get("WAR_SUPPORT_DESC"));
             return sb.ToString().Replace("\\n", "\n");
         }
 

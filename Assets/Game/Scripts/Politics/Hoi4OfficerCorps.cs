@@ -80,7 +80,7 @@ namespace Hoi4.Politics
                 sb.Append('\n').Append(string.IsNullOrEmpty(name) ? "Other" : Hoi4Loc.Fill(name, country)).Append(": ")
                   .Append(Hoi4Text.Format(format, ("V", value.ToDouble()))).Append(unit);
             }
-            if (!string.IsNullOrEmpty(cell.Desc)) sb.Append("\n--------------\n").Append(cell.Desc);
+            if (!string.IsNullOrEmpty(cell.Desc)) sb.Append('\n').Append(Hoi4.UI.Hoi4Text.MoreLine).Append(cell.Desc);
             return sb.ToString();
         }
 

@@ -5215,7 +5215,8 @@ TOOLTIP_EXTRA_ICONS = ("GFX_manpower_icon",)
 
 def convert_tooltip_gfx(hoi4: Path, out: Path):
     """The tooltip's look for Hoi4Tooltips: gfx/interface/tooltip/box.png (tiles_dialog, 9-sliced) and
-    gfx/texticons/<name>.png, a text icon £name£ by its sprite GFX_name (frame 0).
+    gfx/texticons/<name>.png, a text icon £name£ by its sprite GFX_name (frame 0), and <name>@<n>.png its frame n
+    (1-based, as HOI4's £name|n names it) for a sprite of several frames (£daynight|2, the moon).
     Prototype: Tools/prototypes/politics/render_law_tooltip.py"""
     import re
     import hoi4_gui as gui
@@ -5232,6 +5233,8 @@ def convert_tooltip_gfx(hoi4: Path, out: Path):
         frames = gui.sprite_frames(hoi4, sprites, name)
         if frames:
             frames[0].save(icons / f"{name[4:]}.png")
+            for i, frame in enumerate(frames[1:], 2):
+                frame.save(icons / f"{name[4:]}@{i}.png")
             n += 1
     print(f"Tooltip: {n} text icons")
 
@@ -5318,6 +5321,12 @@ HOI4_TEXT_KEYS = (
     "WAR_SUPPORT_AT_OFFENSIVE_WAR", "WAR_SUPPORT_AT_DEFENSIVE_WAR", "WAR_SUPPORT_TENSION",
     "WAR_SUPPORT_AT_WAR_CURRENTLY_TITLE", "WAR_SUPPORT_WEEKLY_TOTAL_CHANGE",
     "TIMED_IDEA_DATE", "SEPARATION_LINE",
+    # the map's province tooltip (Hoi4ProvinceTooltip)
+    "PROV_TOOLTIP_LOCATION_HEADER", "PROV_TOOLTIP_LOCATION_STATE", "PROV_TOOLTIP_LOCATION_OWNER",
+    "PROV_TOOLTIP_LOCATION_CONTROLLER", "PROVINCE_WEATHER_HEADER", "PROV_TOOLTIP_TEMPERATURE", "PROV_TOOLTIP_LOCAL_TIME",
+    "PROVINCE_VP_TOOLTIP", "PROVINCE_CLICK_VIEW", "weather_none", "weather_mud", "weather_rain_light",
+    "weather_rain_heavy", "weather_snow", "weather_blizzard", "weather_sandstorm", "weather_ground_snow_medium",
+    "weather_ground_snow_high",
     # the law window (Hoi4LawWindow): the slots' names, its subtitle, the tooltip's cost and rules
     "mobilization_laws", "trade_laws", "economy", "industrial_concern", "IDEA_WINDOW_SWITCH", "POLITICS_IDEA_COST", "EFFECT_SET_RULE",
     "POLITICS_IDEA_COST_COMPACT", "POLITICS_IDEA_STAT_TRADE", "POLITICS_IDEA_STAT_ENERGY_CONSUMPTION",

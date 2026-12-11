@@ -321,7 +321,7 @@ namespace Hoi4.UI
                 }
                 foreach (string e in from.FromEquipment) sb.Append("\n  ").Append(Hoi4Doctrines.TextOf("equipment", e));
             }
-            sb.Append("\n--------------\n");
+            sb.Append('\n').Append(Hoi4Text.MoreLine);
             sb.Append(Fill("MASTERY_GAIN_EXPLANATION", "§gMastery is gained by units in action. Training contributes to mastery at a reduced rate ($TRAINING_RATE|%0H$).§!",
                            ("TRAINING_RATE", Hoi4Doctrines.TrainingShare)));
             if (banking)

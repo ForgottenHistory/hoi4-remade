@@ -667,7 +667,7 @@ namespace Hoi4.UI
                 sb.Append('\n').Append(Hoi4Text.Format(line, ("TRACK_NAME", name), ("NUM_REWARDS", t.Rewards),
                                                        ("TOTAL_REWARDS", sub != null ? sub.Rewards.Length : 0)));
             }
-            sb.Append("\n--------------\n").Append(Text("OPEN_DOCTRINE_VIEW_PROMPT", "§GClick§! to open the Doctrine View"));
+            sb.Append('\n').Append(Hoi4Text.MoreLine).Append(Text("OPEN_DOCTRINE_VIEW_PROMPT", "§GClick§! to open the Doctrine View"));
             return sb.ToString().Replace("\\n", "\n");
         }
     }

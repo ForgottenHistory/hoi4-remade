@@ -42,8 +42,11 @@ namespace Hoi4.UI
             ['D'] = "#C8B48C",
         };
         static readonly Regex Field = new Regex(@"\$([A-Za-z_]+)(?:\|([^$]*))?\$", RegexOptions.Compiled);
-        // £name£, or £name ended by a space (which the icon takes: "Cost (£pol_power ): 150")
-        static readonly Regex Icon = new Regex(@"£([A-Za-z0-9_]+)(?:£| ?)", RegexOptions.Compiled);
+        // £name£, or £name ended by a space (which the icon takes: "Cost (£pol_power ): 150"); £name|n is frame n
+        // of a sprite of several (£daynight|2: the moon), drawn from texticons/name@n.png
+        static readonly Regex Icon = new Regex(@"£([A-Za-z0-9_]+)(?:\|(\d+))?(?:£| ?)", RegexOptions.Compiled);
+        // @TAG: the country's small flag in a tooltip (HOI4's "Owner: @GER§HThe German Reich§!")
+        static readonly Regex Flag = new Regex(@"@([A-Z][A-Z0-9]{2})", RegexOptions.Compiled);
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { texts = null; tooltips = null; }
@@ -142,9 +145,19 @@ namespace Hoi4.UI
             s = Icon.Replace(s.Replace("\\n", "\n"), m =>
             {
                 string name = m.Groups[1].Value;
-                if (tooltip) return global::Utils.Tooltips.IconMark(name);
+                if (tooltip)
+                {
+                    string frame = m.Groups[2].Value;
+                    return global::Utils.Tooltips.IconMark(frame.Length > 0 && frame != "1" ? name + "@" + frame : name);
+                }
                 return name == "trigger_yes" ? "§G√§! " : name == "trigger_no" ? "§R×§! " : "";
             });
+            if (s.IndexOf('@') >= 0)
+            {
+                var countries = Engine.ArchonEngine.Instance?.GameState?.Countries;
+                s = Flag.Replace(s, m => countries == null || countries.GetCountryIdFromTag(m.Groups[1].Value) == 0 ? m.Value
+                    : tooltip ? global::Utils.Tooltips.IconMark("@" + m.Groups[1].Value) : "");
+            }
             var colours = tooltip ? TooltipColours : Colours;
             var sb = new StringBuilder(s.Length + 32);
             int open = 0;
@@ -164,6 +177,10 @@ namespace Hoi4.UI
             for (; open > 0; open--) sb.Append("</color>");
             return sb.ToString();
         }
+
+        /// <summary>HOI4's dashed line opening a tooltip's delayed part (Tooltips.MoreMark): what follows shows only
+        /// once the pointer stays a second, as HOI4's pdx_tooltip_delayed texts (descriptions, click hints).</summary>
+        public static readonly string MoreLine = global::Utils.Tooltips.MoreMark + "--------------\n";
 
         /// <summary>A name in yellow (§Y...§!).</summary>
         public static string Yellow(string s) => $"§Y{s}§!";
