@@ -35,6 +35,7 @@ Data, never logic. Comments allowed, so every generated file starts with a line 
 | `map/hoi4_regions.json5` | States, strategic regions, impassable states, capitals |
 | `map/hoi4_state_data.json5` | Building definitions and state categories; per state: category, population, buildings, resources, victory points, cores, continent |
 | `map/hoi4_railways.json5`, `hoi4_ports.json5`, `hoi4_river_crossings.json5`, `hoi4_weather.json5` | Supply network, naval bases, river crossings, weather zones |
+| `map/hoi4_victory_points.json5` | Victory point map icons (`Hoi4VictoryPointIcons`): each victory point's spot (`map/unitstacks.txt` type 38: x, y down, height) and its names (`VICTORY_POINTS_<id>` and the holders' own, `GER_VICTORY_POINTS_692`). Beside it `gfx/map/victory_points/strip.png` (the 20 icons) and HOI4's bitmap font `gfx/fonts/hoi_20bs.fnt` with its page `hoi_20bs.png` |
 | `map/visual_style.json5` | Shader parameters. Master copy: `Tools/hoi4_visual_style.json5`; this copy is hot reloaded in play mode |
 | `common/countries/*.json5`, `history/provinces/*.json5` | Engine country and province files. The country list ends with the first 20 of HOI4's dynamic tags (`D01`...), countries with no land or history that a civil war gives the split-off side (`Hoi4CivilWars`) |
 | `common/hoi4_technologies.json5` | Tech tree: costs, positions, links, modifiers, AI weights |

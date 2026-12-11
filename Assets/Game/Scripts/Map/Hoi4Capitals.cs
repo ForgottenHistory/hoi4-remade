@@ -16,8 +16,11 @@ namespace Hoi4.Map
     {
         static readonly SortedDictionary<string, ushort> moved = new SortedDictionary<string, ushort>(System.StringComparer.Ordinal);
 
+        /// <summary>Counts every move of a capital, a load included (for the map icons).</summary>
+        public static int Version { get; private set; }
+
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() => moved.Clear();
+        static void Reset() { moved.Clear(); Version = 0; }
 
         /// <summary>The section "capitals": the capitals moved in play, by tag (the rest are the history's).</summary>
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -26,8 +29,8 @@ namespace Hoi4.Map
             if (!Hoi4.Hoi4Scenes.Active) return;
             Hoi4.SaveLoad.Hoi4Saves.Register("capitals", 1,
                 w => w.WriteMap(moved, Hoi4.SaveLoad.Hoi4SaveIO.Str, Hoi4.SaveLoad.Hoi4SaveIO.U16),
-                (r, version) => r.ReadMap(moved, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16),
-                missing: () => moved.Clear());
+                (r, version) => { r.ReadMap(moved, Hoi4.SaveLoad.Hoi4SaveIO.ReadStr, Hoi4.SaveLoad.Hoi4SaveIO.ReadU16); Version++; },
+                missing: () => { moved.Clear(); Version++; });
         }
 
         /// <summary>The country's capital province now (0 when unknown).</summary>
@@ -50,6 +53,7 @@ namespace Hoi4.Map
             if (best == 0 || tag == null) return false;
             ushort old = Of(tag);
             moved[tag] = best;
+            Version++;
             ushort country = gameState?.Countries != null ? gameState.Countries.GetCountryIdFromTag(tag) : (ushort)0;
             Core.Recording.SessionRecorder.Note("capital", "set", country, 0, best, old, $"set_capital: state {state}, province {best}");
             return true;
@@ -92,6 +96,7 @@ namespace Hoi4.Map
                 }
                 if (best == 0) continue; // controls nothing: keeps the old capital
                 moved[tag] = best;
+                Version++;
                 Core.Recording.SessionRecorder.Note("capital", "moved", country, 0, best, old,
                     $"capital {old} taken: moved to {best} ({(war != null ? war.VictoryPoints(best) : 0)} victory points)");
             }

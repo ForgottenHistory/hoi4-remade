@@ -107,10 +107,14 @@ namespace Hoi4.War
         /// <summary>A province's victory points (0 when none).</summary>
         public int VictoryPoints(ushort province) => victoryPoints.TryGetValue(province, out int v) ? v : 0;
 
+        /// <summary>Counts every change to the victory points (for the map icons).</summary>
+        public int VictoryPointsVersion { get; private set; }
+
         /// <summary>A province's victory points changed in play (add_victory_points; the state data holds them too).</summary>
         public void SetVictoryPoints(ushort province, int value)
         {
             if (value > 0) victoryPoints[province] = value; else victoryPoints.Remove(province);
+            VictoryPointsVersion++;
         }
 
         // --- Save and load (Docs/save-load.md) -----------------------------------------------------------
@@ -166,6 +170,7 @@ namespace Hoi4.War
                 if (info == null) continue;
                 foreach (var kv in info.VictoryPoints) victoryPoints[(ushort)kv.Key] = kv.Value;
             }
+            VictoryPointsVersion++;
         }
 
         // --- War participation --------------------------------------------------------------------------
